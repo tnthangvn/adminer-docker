@@ -666,7 +666,7 @@ mod tests {
 
         assert_eq!(user(&config, "web").as_deref(), Some("plain"));
         assert_eq!(aliases(&config), Vec::<String>::new());
-        let file = home.path().join(".ssh/config");
+        let file = home.path().join(".ssh").join("config");
         let warning = |line, name| {
             format!(
                 "{}:{line}: \"Match {name}\" is not supported, the block is ignored",

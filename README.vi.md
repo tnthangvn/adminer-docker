@@ -320,7 +320,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | SQLite | Không có chế độ chỉ đọc. Ứng dụng không tạo file mới, và chỉ mở file trên máy đang chạy ứng dụng, không mở qua SSH |
 | Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
 | SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
-| Windows và macOS | GitHub build các file này và chỉ kiểm tra là chạy lên được. Chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
+| Windows và macOS | GitHub build các file này, chạy thử và chạy các test không cần server database, có cả SQLite. Chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
 | Trình duyệt | Đã thử với Chromium. Firefox, Safari và điện thoại thật thì chưa thử |
 
 ## Bảo mật

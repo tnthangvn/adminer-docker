@@ -320,7 +320,7 @@ Other versions may work, but have not been tried.
 | SQLite | There is no read-only mode. The app does not create new files, and opens files only on the machine it runs on, not through SSH |
 | Redis | Values longer than 64 KB cannot be edited. Messages in a stream can be added and removed, not changed. The app does not follow keys to other servers of a Redis Cluster |
 | SSH | `Match exec` in `~/.ssh/config` is not supported: the app skips that block and says so in the terminal. Hosts that ask for a one-time code do not work |
-| Windows and macOS | GitHub builds these files and checks only that they start. No person has used them yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
+| Windows and macOS | GitHub builds these files, starts them and runs the tests that need no database server, SQLite included. No person has used them yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
 | Browsers | Tested in Chromium. Firefox, Safari and real phones have not been tried |
 
 ## Security
