@@ -11,6 +11,9 @@ UI_PORT ?= 7433
 API_CLIENT := ui/src/client/api/generated
 MUSL_TARGET := x86_64-unknown-linux-musl
 RELEASE_BIN := adminer-instrument-linux-x86_64
+MUSL_IMAGE := rust:alpine
+MUSL_CACHE := adminer-instrument-musl-cache
+INSTALL_DIR := $(HOME)/.local/bin
 
 USE_NODE := wanted="$$(tr -d 'v[:space:]' < .nvmrc)"; \
 	case "$$(node -v 2>/dev/null || true)." in \
@@ -95,6 +98,10 @@ test: ## Run the Rust and UI tests
 	@cargo test --workspace --locked
 	@$(UI) test
 
+.PHONY: test-db
+test-db: ## Run the database tests against a temporary PostgreSQL container
+	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres
+
 .PHONY: check
 check: fmt-check lint test api-check ## Run everything CI runs
 
@@ -109,14 +116,34 @@ precommit: ## Run check when the staged files belong to the Rust app
 .PHONY: build
 build: ## Build the static Linux x86_64 file with the UI inside, into dist/
 	@$(UI) build
-	@cargo build --release --locked --package adminer-instrument --target $(MUSL_TARGET)
 	@mkdir -p dist
-	@cp target/$(MUSL_TARGET)/release/adminer-instrument dist/$(RELEASE_BIN)
+	@if command -v musl-gcc > /dev/null; then \
+		cargo build --release --locked --package adminer-instrument --target $(MUSL_TARGET); \
+		install -m 755 target/$(MUSL_TARGET)/release/adminer-instrument dist/$(RELEASE_BIN); \
+	elif command -v docker > /dev/null; then \
+		echo "musl-gcc is missing, building in a $(MUSL_IMAGE) container"; \
+		docker run --rm --platform linux/amd64 --workdir /src \
+			--volume "$(CURDIR):/src:ro" --volume "$(CURDIR)/dist:/dist" --volume $(MUSL_CACHE):/cache \
+			--env CARGO_BUILD_JOBS --env CARGO_HOME=/cache/cargo --env CARGO_TARGET_DIR=/cache/target \
+			$(MUSL_IMAGE) sh -euc "export RUSTUP_TOOLCHAIN=\$$RUST_VERSION; \
+				cargo build --release --locked --package adminer-instrument; \
+				install -o $$(id -u) -g $$(id -g) -m 755 /cache/target/release/adminer-instrument /dist/$(RELEASE_BIN)"; \
+	else \
+		echo "make build needs musl-gcc (package musl-tools) or Docker" >&2; exit 1; \
+	fi
 	@headers="$$(readelf --program-headers --wide dist/$(RELEASE_BIN))"; \
 	if grep -q INTERP <<< "$$headers"; then \
 		echo "dist/$(RELEASE_BIN) is not static" >&2; exit 1; fi
 	@cd dist && sha256sum $(RELEASE_BIN) > SHA256SUMS.txt
 	@ls -lh dist/$(RELEASE_BIN)
+
+.PHONY: install
+install: ## Copy the built file to ~/.local/bin/adminer-instrument
+	@[ -f dist/$(RELEASE_BIN) ] || { echo "dist/$(RELEASE_BIN) is missing, run: make build" >&2; exit 1; }
+	@mkdir -p "$(INSTALL_DIR)"
+	@install -m 755 dist/$(RELEASE_BIN) "$(INSTALL_DIR)/.adminer-instrument.new"
+	@mv -f "$(INSTALL_DIR)/.adminer-instrument.new" "$(INSTALL_DIR)/adminer-instrument"
+	@"$(INSTALL_DIR)/adminer-instrument" --version
 
 .PHONY: clean
 clean: ## Remove target/, dist/ and ui/dist/

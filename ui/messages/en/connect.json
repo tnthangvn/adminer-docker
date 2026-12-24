@@ -1,0 +1,17 @@
+{
+  "title": "Connect to a database",
+  "form": "Connection details",
+  "system": "System",
+  "server": "Server",
+  "username": "Username",
+  "usernameRequired": "Enter a username.",
+  "password": "Password",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "show": "Show",
+  "hide": "Hide",
+  "database": "Database (optional)",
+  "databaseHint": "Choose after login",
+  "logIn": "Log in",
+  "connecting": "Connecting…"
+}

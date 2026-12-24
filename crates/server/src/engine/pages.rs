@@ -1,40 +1,17 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::{Query, State, rejection::QueryRejection},
+    extract::State,
     http::{
         StatusCode, Uri,
-        header::{CACHE_CONTROL, CONTENT_TYPE, SET_COOKIE},
+        header::{CACHE_CONTROL, CONTENT_TYPE},
     },
-    response::{IntoResponse, Redirect, Response},
+    response::{IntoResponse, Response},
 };
-use serde::Deserialize;
 
 use super::config::ServerConfig;
 
 const INDEX: &str = "index.html";
-
-#[derive(Deserialize)]
-pub struct AccessQuery {
-    token: Option<String>,
-}
-
-pub async fn home(
-    State(config): State<Arc<ServerConfig>>,
-    query: Result<Query<AccessQuery>, QueryRejection>,
-) -> Response {
-    let token = query.ok().and_then(|Query(access)| access.token);
-    if !token.is_some_and(|token| config.accepts_token(&token)) {
-        return serve(&config, INDEX);
-    }
-    let cookie = format!(
-        "{}={}; HttpOnly; SameSite=Strict; Path=/",
-        config.session_cookie_name(),
-        config.token
-    );
-    let headers = [(SET_COOKIE, cookie), (CACHE_CONTROL, "no-store".to_owned())];
-    (headers, Redirect::to("/")).into_response()
-}
 
 pub async fn page_or_asset(State(config): State<Arc<ServerConfig>>, uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');

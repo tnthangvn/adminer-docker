@@ -1,6 +1,5 @@
-import { ErrorCode, type ErrorBody } from "@/client/api/generated/model";
-
-export type ApiError = Error & { info?: ErrorBody; status?: number };
+import { ErrorCode } from "@/client/api/generated/model";
+import type { ApiError } from "@/client/api/request";
 
 const knownCodes: readonly string[] = Object.values(ErrorCode);
 

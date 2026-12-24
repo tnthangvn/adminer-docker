@@ -1,0 +1,90 @@
+name: release
+
+on:
+  push:
+    tags: ['app-v*']
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            file: adminer-instrument-linux-x86_64
+          - os: windows-latest
+            file: adminer-instrument-windows-x86_64.exe
+          - os: macos-15
+            file: adminer-instrument-macos-aarch64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      FILE: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack pnpm install --frozen-lockfile
+        working-directory: ui
+      - name: Build the static Linux file
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes musl-tools
+          rustup target add x86_64-unknown-linux-musl
+          make build
+      - name: Build
+        if: runner.os != 'Linux'
+        run: |
+          (cd ui && corepack pnpm build)
+          cargo build --release --locked --package adminer-instrument
+          mkdir -p dist
+          source=target/release/adminer-instrument
+          if [[ "$RUNNER_OS" == Windows ]]; then source+=.exe; fi
+          cp "$source" "dist/$FILE"
+      - name: Check that the version matches the tag
+        run: |
+          version="$("./dist/$FILE" --version)"
+          echo "$version"
+          [[ "$version" == "adminer-instrument ${GITHUB_REF_NAME#app-v}" ]]
+      - name: Run on clean systems
+        if: runner.os == 'Linux'
+        run: |
+          for image in debian:12 ubuntu:22.04; do
+            docker run --rm --volume "$PWD/dist:/dist:ro" "$image" "/dist/$FILE" --version
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum adminer-instrument-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Adminer Instrument ${GITHUB_REF_NAME#app-v}" \
+            adminer-instrument-* SHA256SUMS.txt

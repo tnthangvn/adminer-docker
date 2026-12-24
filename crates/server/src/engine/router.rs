@@ -14,13 +14,20 @@ use ig_core::ErrorCode;
 use utoipa_axum::router::OpenApiRouter;
 
 use super::{config::ServerConfig, error::ApiError, guard, pages};
-use crate::containers::setting;
+use crate::containers::{
+    browse,
+    connection::{self, registry::Registry},
+    setting,
+};
 
 const SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
-pub fn api_routes() -> OpenApiRouter {
-    setting::routes::router()
+pub fn api_routes() -> OpenApiRouter<Registry> {
+    OpenApiRouter::new()
+        .merge(setting::routes::router())
+        .merge(connection::routes::router())
+        .merge(browse::routes::router())
 }
 
 pub fn build_router(config: ServerConfig) -> Router {
@@ -32,10 +39,10 @@ pub fn build_router(config: ServerConfig) -> Router {
     let api = Router::from(api_routes())
         .fallback(route_not_found)
         .method_not_allowed_fallback(route_not_found)
-        .layer(api_access.clone());
+        .layer(api_access.clone())
+        .with_state(Registry::default());
 
     Router::new()
-        .route("/", get(pages::home))
         .fallback(get(pages::page_or_asset))
         .with_state(config.clone())
         .nest("/api", api)

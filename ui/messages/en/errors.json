@@ -6,6 +6,20 @@
   "ROUTE": {
     "NOT_FOUND": "This page was not found."
   },
+  "REQUEST": {
+    "INVALID": "Some of the details are not valid. Check them and try again."
+  },
+  "CONNECTION": {
+    "NOT_FOUND": "This connection has ended. Please log in again.",
+    "UNREACHABLE": "Could not reach the server. Check the address and that the database is running.",
+    "TIMED_OUT": "The server took too long to answer. Check the address, then try again.",
+    "LOGIN_FAILED": "The username or password is not correct.",
+    "DATABASE_NOT_FOUND": "This database does not exist.",
+    "LOST": "The connection to the database was lost. Please try again."
+  },
+  "QUERY": {
+    "FAILED": "The database could not complete this request."
+  },
   "INTERNAL": {
     "UNEXPECTED": "Something went wrong. Please try again."
   }

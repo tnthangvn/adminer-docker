@@ -1,5 +1,6 @@
 use axum::{
     Json,
+    extract::rejection::{JsonRejection, PathRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -15,27 +16,53 @@ pub struct ErrorBody {
 #[derive(Serialize, ToSchema)]
 pub struct ErrorDetail {
     code: ErrorCode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
 }
 
 pub struct ApiError(AppError);
 
-impl<E: Into<AppError>> From<E> for ApiError {
-    fn from(error: E) -> Self {
-        Self(error.into())
+impl From<AppError> for ApiError {
+    fn from(error: AppError) -> Self {
+        Self(error)
+    }
+}
+
+impl From<ErrorCode> for ApiError {
+    fn from(code: ErrorCode) -> Self {
+        Self(code.into())
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(_: JsonRejection) -> Self {
+        ErrorCode::RequestInvalid.into()
+    }
+}
+
+impl From<PathRejection> for ApiError {
+    fn from(_: PathRejection) -> Self {
+        ErrorCode::RequestInvalid.into()
     }
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let code = self.0.code;
+        let AppError { code, message } = self.0;
         let status = match code {
             ErrorCode::TokenRequired => StatusCode::UNAUTHORIZED,
             ErrorCode::ForbiddenOrigin => StatusCode::FORBIDDEN,
-            ErrorCode::RouteNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::RequestInvalid => StatusCode::BAD_REQUEST,
+            ErrorCode::RouteNotFound | ErrorCode::ConnectionNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::LoginFailed | ErrorCode::DatabaseNotFound | ErrorCode::QueryFailed => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
+            ErrorCode::Unreachable | ErrorCode::ConnectionLost => StatusCode::BAD_GATEWAY,
+            ErrorCode::TimedOut => StatusCode::GATEWAY_TIMEOUT,
             ErrorCode::Unexpected => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let body = ErrorBody {
-            error: ErrorDetail { code },
+            error: ErrorDetail { code, message },
         };
         (status, Json(body)).into_response()
     }

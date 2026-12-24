@@ -57,7 +57,7 @@ async fn serve(requested_port: Option<u16>, open_browser: bool) -> Result<(), Bo
     let token = access_token::from_env_or_random()?;
     let listener = listener::bind(requested_port).await?;
     let port = listener.local_addr()?.port();
-    let url = format!("http://127.0.0.1:{port}/?token={token}");
+    let url = format!("http://127.0.0.1:{port}/#token={token}");
     let router = ig_server::build_router(ServerConfig {
         port,
         token,

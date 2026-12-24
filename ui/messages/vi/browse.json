@@ -1,0 +1,46 @@
+{
+  "location": "Vị trí hiện tại",
+  "menu": "Database",
+  "changeDatabase": "Đổi database, đang mở {{name}}",
+  "changeSchema": "Đổi schema, đang mở {{name}}",
+  "databases": {
+    "title": "Chọn database",
+    "filter": "Lọc theo tên database",
+    "empty": "Không có database nào để mở",
+    "emptyHint": "User này không mở được database nào trên server.",
+    "noMatch": "Không có database nào khớp",
+    "loadFailed": "Không tải được danh sách database"
+  },
+  "schemas": {
+    "empty": "Database này không có schema nào",
+    "emptyHint": "Hãy chọn database khác để tiếp tục.",
+    "chooseDatabase": "Chọn database khác",
+    "loadFailed": "Không mở được database"
+  },
+  "tables": {
+    "title": "Bảng",
+    "count_one": "{{value}} bảng",
+    "count_other": "{{value}} bảng",
+    "views_one": "{{value}} view",
+    "views_other": "{{value}} view",
+    "filter": "Lọc theo tên bảng",
+    "estimate": "Số dòng là ước lượng.",
+    "name": "Bảng",
+    "rows": "Số dòng",
+    "rowsUnit": "dòng",
+    "data": "Dữ liệu",
+    "indexes": "Chỉ mục",
+    "total": "Tổng",
+    "unknown": "Không rõ",
+    "kind": {
+      "view": "view",
+      "materializedView": "materialized view"
+    },
+    "empty": "Schema này chưa có bảng nào",
+    "emptyHint": "Hãy chọn schema khác ở đầu trang.",
+    "noMatch": "Không có bảng nào khớp",
+    "loadFailed": "Không tải được danh sách bảng"
+  },
+  "noMatchHint": "Hãy thử tên ngắn hơn hoặc xoá bộ lọc.",
+  "clearFilter": "Xoá bộ lọc"
+}

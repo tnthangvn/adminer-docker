@@ -10,8 +10,10 @@ export default defineConfig({
       client: "react-query",
       httpClient: "fetch",
       clean: true,
+      urlEncodeParameters: true,
       override: {
         enumGenerationType: "const",
+        mutator: { path: "src/client/api/request.ts", name: "request" },
         fetch: { forceSuccessResponse: true, includeHttpResponseReturnType: false },
         query: { signal: true },
       },

@@ -30,24 +30,15 @@ async fn accepts_bearer_token_from_both_local_hosts() {
 }
 
 #[tokio::test]
-async fn accepts_session_cookie_among_others() {
-    let cookie = format!("theme=dark; ig_session_7432={TOKEN}");
-
-    let response = send(get(HEALTH).header("cookie", cookie)).await;
-
-    assert_eq!(response.status(), 200);
-}
-
-#[tokio::test]
 async fn rejects_missing_or_wrong_token() {
     let requests = [
         get(HEALTH),
         get(HEALTH).header("authorization", bearer("wrong")),
         get(HEALTH).header("authorization", bearer("")),
         get(HEALTH).header("authorization", TOKEN),
-        get(HEALTH).header("cookie", "ig_session_7432=wrong"),
-        get(HEALTH).header("cookie", format!("ig_session_9999={TOKEN}")),
+        get(HEALTH).header("cookie", format!("ig_session_7432={TOKEN}")),
         get(&format!("{HEALTH}?token={TOKEN}")),
+        get("/api/connections/unknown"),
         get("/api/unknown"),
         get("/api/"),
     ];

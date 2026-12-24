@@ -8,10 +8,14 @@
   },
   "language": "Ngôn ngữ",
   "loading": "Đang tải…",
-  "running": "Ứng dụng đang chạy",
-  "version": "Phiên bản {{version}}",
   "loadFailed": "Không tải được ứng dụng",
   "accessNeeded": "Hãy mở ứng dụng bằng đường link",
   "unreachable": "Ứng dụng không phản hồi. Hãy kiểm tra ứng dụng còn chạy không rồi thử lại.",
-  "retry": "Thử lại"
+  "retry": "Thử lại",
+  "goHome": "Về trang kết nối",
+  "notFound": "Không tìm thấy trang",
+  "detail": "Thông báo từ database",
+  "account": "Cài đặt và đăng xuất",
+  "logOut": "Đăng xuất",
+  "logOutFailed": "Chưa đăng xuất được. Vui lòng thử lại."
 }

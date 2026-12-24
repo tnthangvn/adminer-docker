@@ -1,0 +1,17 @@
+{
+  "title": "Kết nối tới database",
+  "form": "Thông tin kết nối",
+  "system": "Hệ quản trị",
+  "server": "Server",
+  "username": "Username",
+  "usernameRequired": "Nhập username.",
+  "password": "Mật khẩu",
+  "showPassword": "Hiện mật khẩu",
+  "hidePassword": "Ẩn mật khẩu",
+  "show": "Hiện",
+  "hide": "Ẩn",
+  "database": "Database (không bắt buộc)",
+  "databaseHint": "Chọn sau khi đăng nhập",
+  "logIn": "Đăng nhập",
+  "connecting": "Đang kết nối…"
+}

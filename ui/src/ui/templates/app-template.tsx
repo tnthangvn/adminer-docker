@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
+import { cn } from "@/ui/utils";
 
-export function AppTemplate({ header, children }: { header: ReactNode; children: ReactNode }) {
+type AppTemplateProps = { header: ReactNode; hasNav: boolean; children: ReactNode };
+
+export function AppTemplate({ header, hasNav, children }: AppTemplateProps) {
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className={cn("flex h-dvh flex-col overflow-hidden", hasNav && "max-tablet:pb-[60px]")}>
       {header}
-      <main className="min-h-0 flex-1 overflow-auto p-4 tablet:p-5">{children}</main>
+      <main className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</main>
     </div>
   );
 }

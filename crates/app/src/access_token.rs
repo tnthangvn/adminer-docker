@@ -37,7 +37,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_tokens_that_would_weaken_or_break_the_cookie() {
+    fn rejects_tokens_that_would_weaken_or_break_the_link() {
         for token in ["", " ", "a;b", "a b", "a\nb", "é"] {
             assert!(validate(token).is_err(), "{token:?}");
         }

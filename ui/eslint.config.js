@@ -30,6 +30,7 @@ export default defineConfig([
   js.configs.recommended,
   tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
+  { rules: { "react-hooks/incompatible-library": "off" } },
   {
     files: ["public/**/*.js"],
     languageOptions: { globals: { document: "readonly", localStorage: "readonly", matchMedia: "readonly" } },

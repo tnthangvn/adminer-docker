@@ -1,8 +1,13 @@
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
+import { readStored, writeStored } from "@/client/storage";
 import enApp from "../../messages/en/app.json";
+import enBrowse from "../../messages/en/browse.json";
+import enConnect from "../../messages/en/connect.json";
 import enErrors from "../../messages/en/errors.json";
 import viApp from "../../messages/vi/app.json";
+import viBrowse from "../../messages/vi/browse.json";
+import viConnect from "../../messages/vi/connect.json";
 import viErrors from "../../messages/vi/errors.json";
 
 const STORAGE_KEY = "locale";
@@ -11,8 +16,8 @@ export const LOCALES = ["en", "vi"] as const;
 export type Locale = (typeof LOCALES)[number];
 
 export const resources = {
-  en: { translation: { app: enApp, errors: enErrors } },
-  vi: { translation: { app: viApp, errors: viErrors } },
+  en: { translation: { app: enApp, browse: enBrowse, connect: enConnect, errors: enErrors } },
+  vi: { translation: { app: viApp, browse: viBrowse, connect: viConnect, errors: viErrors } },
 };
 
 declare module "i18next" {
@@ -26,28 +31,16 @@ function toLocale(tag: string | null): Locale | undefined {
   return LOCALES.find((locale) => locale === language);
 }
 
-function readSavedLocale() {
-  try {
-    return toLocale(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return undefined;
-  }
-}
-
-function saveLocale(locale: Locale) {
-  try {
-    localStorage.setItem(STORAGE_KEY, locale);
-  } catch {
-    return;
-  }
-}
-
 export function detectLocale(): Locale {
-  return readSavedLocale() ?? navigator.languages.map(toLocale).find((locale) => locale !== undefined) ?? "en";
+  return (
+    toLocale(readStored("localStorage", STORAGE_KEY)) ??
+    navigator.languages.map(toLocale).find((locale) => locale !== undefined) ??
+    "en"
+  );
 }
 
 export async function changeLocale(locale: Locale) {
-  saveLocale(locale);
+  writeStored("localStorage", STORAGE_KEY, locale);
   await i18next.changeLanguage(locale);
 }
 

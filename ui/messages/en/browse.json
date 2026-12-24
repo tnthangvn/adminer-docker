@@ -1,0 +1,46 @@
+{
+  "location": "Current location",
+  "menu": "Database",
+  "changeDatabase": "Change database, now {{name}}",
+  "changeSchema": "Change schema, now {{name}}",
+  "databases": {
+    "title": "Choose a database",
+    "filter": "Filter by database name",
+    "empty": "There are no databases to open",
+    "emptyHint": "This user cannot open any database on this server.",
+    "noMatch": "No database matches this filter",
+    "loadFailed": "Could not load the databases"
+  },
+  "schemas": {
+    "empty": "This database has no schemas",
+    "emptyHint": "Choose another database to continue.",
+    "chooseDatabase": "Choose another database",
+    "loadFailed": "Could not open the database"
+  },
+  "tables": {
+    "title": "Tables",
+    "count_one": "{{value}} table",
+    "count_other": "{{value}} tables",
+    "views_one": "{{value}} view",
+    "views_other": "{{value}} views",
+    "filter": "Filter by table name",
+    "estimate": "Row counts are estimates.",
+    "name": "Table",
+    "rows": "Rows",
+    "rowsUnit": "rows",
+    "data": "Data",
+    "indexes": "Indexes",
+    "total": "Total",
+    "unknown": "Unknown",
+    "kind": {
+      "view": "view",
+      "materializedView": "materialized view"
+    },
+    "empty": "This schema has no tables",
+    "emptyHint": "Choose another schema at the top of the page.",
+    "noMatch": "No table matches this filter",
+    "loadFailed": "Could not load the tables"
+  },
+  "noMatchHint": "Try a shorter name, or clear the filter.",
+  "clearFilter": "Clear filter"
+}

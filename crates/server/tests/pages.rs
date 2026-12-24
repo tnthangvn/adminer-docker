@@ -3,27 +3,12 @@ mod support;
 use support::{TOKEN, get, send, text};
 
 #[tokio::test]
-async fn exchanges_the_url_token_for_a_session_cookie() {
+async fn ignores_a_token_in_the_query() {
     let response = send(get(&format!("/?token={TOKEN}"))).await;
 
-    assert_eq!(response.status(), 303);
-    assert_eq!(response.headers()["location"], "/");
-    assert_eq!(response.headers()["cache-control"], "no-store");
-    assert_eq!(
-        response.headers()["set-cookie"],
-        "ig_session_7432=test-token; HttpOnly; SameSite=Strict; Path=/"
-    );
-}
-
-#[tokio::test]
-async fn shows_the_page_without_a_cookie_when_the_url_token_is_wrong() {
-    for path in ["/", "/?token=wrong", "/?token=", "/?token=a&token=b"] {
-        let response = send(get(path)).await;
-
-        assert_eq!(response.status(), 200, "{path}");
-        assert!(!response.headers().contains_key("set-cookie"));
-        assert_eq!(text(response).await, "<title>index</title>");
-    }
+    assert_eq!(response.status(), 200);
+    assert!(!response.headers().contains_key("set-cookie"));
+    assert_eq!(text(response).await, "<title>index</title>");
 }
 
 #[tokio::test]

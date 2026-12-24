@@ -6,7 +6,9 @@ publish.workspace = true
 
 [dependencies]
 axum.workspace = true
+getrandom.workspace = true
 ig-core.workspace = true
+ig-drivers.workspace = true
 mime_guess.workspace = true
 serde.workspace = true
 subtle.workspace = true

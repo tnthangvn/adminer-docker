@@ -9,3 +9,10 @@ vi.stubGlobal("matchMedia", (query: string) => ({
 }));
 
 afterEach(cleanup);
+
+for (const [property, value] of [
+  ["clientHeight", 800],
+  ["offsetHeight", 32],
+] as const) {
+  Object.defineProperty(HTMLElement.prototype, property, { configurable: true, value });
+}

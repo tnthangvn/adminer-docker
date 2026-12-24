@@ -6,6 +6,20 @@
   "ROUTE": {
     "NOT_FOUND": "Không tìm thấy trang này."
   },
+  "REQUEST": {
+    "INVALID": "Thông tin chưa hợp lệ. Hãy kiểm tra rồi thử lại."
+  },
+  "CONNECTION": {
+    "NOT_FOUND": "Kết nối này đã kết thúc. Vui lòng đăng nhập lại.",
+    "UNREACHABLE": "Không kết nối được tới server. Hãy kiểm tra địa chỉ và database có đang chạy không.",
+    "TIMED_OUT": "Server phản hồi quá lâu. Hãy kiểm tra địa chỉ rồi thử lại.",
+    "LOGIN_FAILED": "Username hoặc mật khẩu không đúng.",
+    "DATABASE_NOT_FOUND": "Database này không tồn tại.",
+    "LOST": "Mất kết nối tới database. Vui lòng thử lại."
+  },
+  "QUERY": {
+    "FAILED": "Database không thực hiện được yêu cầu này."
+  },
   "INTERNAL": {
     "UNEXPECTED": "Đã có lỗi xảy ra. Vui lòng thử lại."
   }

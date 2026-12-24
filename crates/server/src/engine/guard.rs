@@ -4,7 +4,7 @@ use axum::{
     extract::{Request, State},
     http::{
         HeaderMap,
-        header::{AUTHORIZATION, COOKIE, HOST, ORIGIN},
+        header::{AUTHORIZATION, HOST, ORIGIN},
     },
     middleware::Next,
     response::Response,
@@ -43,21 +43,9 @@ pub async fn require_access(
 }
 
 fn has_valid_token(config: &ServerConfig, headers: &HeaderMap) -> bool {
-    let bearer = headers
+    headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "));
-    let cookie_name = config.session_cookie_name();
-    let cookies = headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .filter(|(name, _)| *name == cookie_name)
-        .map(|(_, value)| value);
-    bearer
-        .into_iter()
-        .chain(cookies)
-        .any(|token| config.accepts_token(token))
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .is_some_and(|token| config.accepts_token(token))
 }

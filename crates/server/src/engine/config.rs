@@ -25,10 +25,6 @@ impl ServerConfig {
             .is_some_and(|host| self.accepts_host(host))
     }
 
-    pub(crate) fn session_cookie_name(&self) -> String {
-        format!("ig_session_{}", self.port)
-    }
-
     fn local_hosts(&self) -> [String; 2] {
         ["127.0.0.1", "localhost"].map(|name| format!("{name}:{}", self.port))
     }
