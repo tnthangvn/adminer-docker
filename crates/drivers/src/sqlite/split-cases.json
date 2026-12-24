@@ -1,0 +1,19 @@
+[
+  { "name": "empty text", "sql": "", "statements": [] },
+  { "name": "only spaces, semicolons and comments", "sql": " ;; \n; -- nothing\n /* at all; */ ;", "statements": [] },
+  { "name": "plain statements", "sql": "SELECT 1;\n\nSELECT 2 ;SELECT 3", "statements": ["SELECT 1", "SELECT 2", "SELECT 3"] },
+  { "name": "strings and quoted names", "sql": "SELECT 'a;''b', \"c;\", `d;`, [e;], [f'] ; SELECT 2", "statements": ["SELECT 'a;''b', \"c;\", `d;`, [e;], [f']", "SELECT 2"] },
+  { "name": "a backslash in a string", "sql": "SELECT 'a\\'; SELECT 2", "statements": ["SELECT 'a\\'", "SELECT 2"] },
+  { "name": "comments", "sql": "-- one; two\nSELECT 1 /* a; /* b; */ -- c;\n+ 1; SELECT 4 - 3 / 2 -- last;", "statements": ["SELECT 1 /* a; /* b; */ -- c;\n+ 1", "SELECT 4 - 3 / 2 -- last;"] },
+  { "name": "a trigger", "sql": "CREATE TRIGGER t AFTER INSERT ON a BEGIN\n  SELECT CASE WHEN 1 THEN 2 END; -- END;\n  DELETE FROM b; END ;\nSELECT 2", "statements": ["CREATE TRIGGER t AFTER INSERT ON a BEGIN\n  SELECT CASE WHEN 1 THEN 2 END; -- END;\n  DELETE FROM b; END", "SELECT 2"] },
+  { "name": "a temporary trigger", "sql": "create temp trigger if not exists t delete on a begin select 1; end; select 2", "statements": ["create temp trigger if not exists t delete on a begin select 1; end", "select 2"] },
+  { "name": "an explained trigger", "sql": "EXPLAIN QUERY PLAN CREATE TRIGGER t DELETE ON a BEGIN SELECT 1; END; SELECT 2", "statements": ["EXPLAIN QUERY PLAN CREATE TRIGGER t DELETE ON a BEGIN SELECT 1; END", "SELECT 2"] },
+  { "name": "a trigger with a column named end", "sql": "CREATE TRIGGER t INSERT ON a BEGIN SELECT 1; SELECT \"end\"; END; SELECT 2", "statements": ["CREATE TRIGGER t INSERT ON a BEGIN SELECT 1; SELECT \"end\"; END", "SELECT 2"] },
+  { "name": "a transaction", "sql": "BEGIN; DELETE FROM a; END; SELECT 1", "statements": ["BEGIN", "DELETE FROM a", "END", "SELECT 1"] },
+  { "name": "a table named trigger", "sql": "CREATE TABLE trigger_log (a); SELECT 1", "statements": ["CREATE TABLE trigger_log (a)", "SELECT 1"] },
+  { "name": "letters outside ASCII", "sql": "SELECT 'ê;', tàu FROM bến; SELECT '😀;'", "statements": ["SELECT 'ê;', tàu FROM bến", "SELECT '😀;'"] },
+  { "name": "an unfinished string", "sql": "SELECT 1; SELECT 'open; x", "statements": ["SELECT 1", "SELECT 'open; x"] },
+  { "name": "an unfinished bracket", "sql": "SELECT [open; x", "statements": ["SELECT [open; x"] },
+  { "name": "an unfinished comment", "sql": "SELECT 1 /* ;", "statements": ["SELECT 1 /* ;"] },
+  { "name": "an unfinished trigger", "sql": "CREATE TRIGGER t INSERT ON a BEGIN SELECT 1; SELECT 2;", "statements": ["CREATE TRIGGER t INSERT ON a BEGIN SELECT 1; SELECT 2;"] }
+]
