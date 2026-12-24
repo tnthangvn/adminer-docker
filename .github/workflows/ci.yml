@@ -71,6 +71,14 @@ jobs:
         working-directory: ui
       - run: cargo build --release --locked
       - run: ./target/release/adminer-instrument --version
+      - name: Refuse a request without a token
+        run: |
+          ADMINER_INSTRUMENT_HOME="$RUNNER_TEMP/profiles" ./target/release/adminer-instrument --no-open --port 17650 > /dev/null &
+          status="$(curl --silent --retry 20 --retry-delay 1 --retry-connrefused --output /dev/null \
+            --write-out '%{http_code}' http://127.0.0.1:17650/api/profiles)"
+          kill $!
+          [[ "$status" == 401 ]]
+      - run: cargo test --workspace --locked
       - run: python3 packaging/test_install.py
         if: runner.os == 'macOS'
       - run: python packaging/test_install.py --powershell powershell --binary target/release/adminer-instrument.exe
