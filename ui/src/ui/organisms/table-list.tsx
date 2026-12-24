@@ -1,13 +1,13 @@
 import { useTranslation } from "react-i18next";
 import { useListTables } from "@/client/api/generated/browse/browse";
+import { useGetSchemaGraph } from "@/client/api/generated/schema/schema";
 import { RequestError } from "@/ui/organisms/request-error";
-import { TableListView } from "@/ui/organisms/table-list-view";
+import { TableListView, type SchemaAddress } from "@/ui/organisms/table-list-view";
 
-type TableListProps = { connectionId: string; database: string; schema: string };
-
-export function TableList({ connectionId, database, schema }: TableListProps) {
+export function TableList({ connectionId, database, schema }: SchemaAddress) {
   const { t } = useTranslation();
   const { data, error, isFetching, refetch } = useListTables(connectionId, database, schema);
+  const graph = useGetSchemaGraph(connectionId, database, schema);
 
   if (error) {
     return (
@@ -22,5 +22,12 @@ export function TableList({ connectionId, database, schema }: TableListProps) {
     );
   }
 
-  return <TableListView schema={schema} tables={data} />;
+  return (
+    <TableListView
+      address={{ connectionId, database, schema }}
+      tables={data}
+      graph={graph.data}
+      hasNoGraph={graph.isError}
+    />
+  );
 }

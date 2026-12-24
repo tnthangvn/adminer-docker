@@ -39,8 +39,66 @@
     "empty": "This schema has no tables",
     "emptyHint": "Choose another schema at the top of the page.",
     "noMatch": "No table matches this filter",
-    "loadFailed": "Could not load the tables"
+    "loadFailed": "Could not load the tables",
+    "select": "Select {{name}}",
+    "selectAll": "Select all tables"
+  },
+  "groups": {
+    "title": "Groups",
+    "all": "All tables",
+    "column": "Group",
+    "show": "Show groups",
+    "hide": "Hide groups",
+    "hint": "Grouped by foreign keys, the same way as on the diagram.",
+    "openDiagram": "Open the diagram"
   },
   "noMatchHint": "Try a shorter name, or clear the filter.",
-  "clearFilter": "Clear filter"
+  "clearFilter": "Clear filter",
+  "search": {
+    "label": "Search data in every table",
+    "submit": "Search data",
+    "running": "Searching every table for “{{text}}”…",
+    "failed": "Could not search the tables",
+    "found": "Tables with “{{text}}”",
+    "none": "No table contains “{{text}}”",
+    "noneHint": "Only text columns are searched. Try a shorter text.",
+    "skipped": "Not searched, no access or not enough time: {{tables}}.",
+    "close": "Back to all tables"
+  },
+  "actions": {
+    "selected_one": "{{value}} table selected",
+    "selected_other": "{{value}} tables selected",
+    "clear": "Clear",
+    "running": "Working…",
+    "cancel": "Cancel",
+    "done": {
+      "analyze_one": "Analyzed {{value}} table",
+      "analyze_other": "Analyzed {{value}} tables",
+      "vacuum_one": "Vacuumed {{value}} table",
+      "vacuum_other": "Vacuumed {{value}} tables",
+      "truncate_one": "Emptied {{value}} table",
+      "truncate_other": "Emptied {{value}} tables",
+      "drop_one": "Dropped {{value}} table",
+      "drop_other": "Dropped {{value}} tables"
+    },
+    "failed": "Not done for {{tables}}.",
+    "truncateTitle_one": "Empty {{name}}?",
+    "truncateTitle_other": "Empty {{value}} tables?",
+    "truncateText_one": "Every row in {{name}} will be deleted. This cannot be undone.",
+    "truncateText_other": "Every row in these {{value}} tables will be deleted. This cannot be undone.",
+    "truncateAction_one": "Truncate {{value}} table",
+    "truncateAction_other": "Truncate {{value}} tables",
+    "truncateCascade": "Also empty tables that refer to these",
+    "truncateCascadeHint": "Without this, nothing changes if another table has a foreign key to them.",
+    "dropTitle_one": "Drop {{name}}?",
+    "dropTitle_other": "Drop {{value}} tables?",
+    "dropText_one": "{{name}} and all its data will be deleted. This cannot be undone.",
+    "dropText_other": "These {{value}} tables and all their data will be deleted. This cannot be undone.",
+    "dropAction_one": "Drop {{value}} table",
+    "dropAction_other": "Drop {{value}} tables",
+    "dropCascade": "Also drop what depends on these",
+    "dropCascadeHint": "This removes views built on them and foreign keys that point to them.",
+    "type_one": "Type the table name {{text}} to confirm",
+    "type_other": "Type the number of tables, {{text}}, to confirm"
+  }
 }

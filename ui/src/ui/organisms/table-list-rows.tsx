@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { TFunction } from "i18next";
 import type { Table } from "@/client/api/generated/model";
 import type { Locale } from "@/client/i18n";
+import type { ListedGroups } from "@/client/table-groups";
 import { TableListRow } from "@/ui/organisms/table-list-row";
 
 const estimateRowHeight = () => {
@@ -14,10 +15,14 @@ type TableListRowsProps = {
   largestBytes: number;
   locale: Locale;
   t: TFunction;
+  selected: ReadonlySet<string>;
+  groupOf?: ListedGroups["groupOf"];
+  pathOf: (table: string) => string;
+  onSelect: (table: string) => void;
   scrollElement: HTMLDivElement | null;
 };
 
-export function TableListRows({ tables, scrollElement, ...rowProps }: TableListRowsProps) {
+export function TableListRows({ tables, selected, groupOf, pathOf, scrollElement, ...rowProps }: TableListRowsProps) {
   const virtualizer = useVirtualizer({
     count: tables.length,
     getScrollElement: () => scrollElement,
@@ -35,7 +40,18 @@ export function TableListRows({ tables, scrollElement, ...rowProps }: TableListR
       {rows.map(({ index, key }) => {
         const table = tables[index];
         return (
-          table && <TableListRow key={key} ref={virtualizer.measureElement} index={index} table={table} {...rowProps} />
+          table && (
+            <TableListRow
+              key={key}
+              ref={virtualizer.measureElement}
+              index={index}
+              table={table}
+              path={pathOf(table.name)}
+              isSelected={selected.has(table.name)}
+              group={groupOf?.get(table.name)}
+              {...rowProps}
+            />
+          )
         );
       })}
       <Spacer height={after} />
@@ -47,7 +63,7 @@ function Spacer({ height }: { height: number }) {
   if (height <= 0) return null;
   return (
     <tr aria-hidden className="max-tablet:block" style={{ height }}>
-      <td colSpan={5} className="p-0" />
+      <td colSpan={7} className="p-0" />
     </tr>
   );
 }

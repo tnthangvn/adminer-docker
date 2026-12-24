@@ -1,0 +1,31 @@
+{
+  "title": "Lệnh SQL",
+  "editor": "SQL cần chạy",
+  "placeholder": "Viết SQL ở đây",
+  "loadFailed": "Không tải được ô soạn SQL",
+  "loadFailedHint": "Hãy kiểm tra ứng dụng còn chạy không rồi thử lại.",
+  "suggestions": "Gợi ý",
+  "run": "Chạy",
+  "runSelection": "Chạy phần đang chọn",
+  "runAll": "Chạy hết",
+  "cancel": "Huỷ",
+  "cancelling": "Đang huỷ…",
+  "running": "Đang chạy…",
+  "explain": "Explain",
+  "explainAnalyze": "Explain analyze",
+  "explainAnalyzeHint": "Chạy câu lệnh để đo, sau đó hoàn tác mọi thay đổi.",
+  "rowLimit": "Số dòng tối đa",
+  "rowLimitHint": "Từ 1 đến {{max}} dòng cho mỗi kết quả.",
+  "stopOnError": "Dừng khi có lỗi",
+  "transaction": "Trong một transaction",
+  "history": {
+    "title": "Lịch sử",
+    "empty": "Các câu lệnh đã chạy sẽ hiện ở đây.",
+    "private": "Chỉ lưu trong trình duyệt này. Câu có mật khẩu thì không lưu.",
+    "clear": "Xoá lịch sử",
+    "clearTitle": "Xoá lịch sử của database này?",
+    "clearHint": "Các câu lệnh đã lưu sẽ bị xoá khỏi trình duyệt này.",
+    "keep": "Giữ lại",
+    "use": "Đưa vào ô soạn"
+  }
+}

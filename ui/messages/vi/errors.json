@@ -21,14 +21,6 @@
   "QUERY": {
     "FAILED": "Database không thực hiện được yêu cầu này."
   },
-  "TABLE": {
-    "NOT_FOUND": "Bảng này không còn nữa."
-  },
-  "ROW": {
-    "NOT_FOUND": "Dòng này không còn nữa.",
-    "CHANGED": "Dòng này đã bị thay đổi sau khi bạn mở. Hãy tải lại trang rồi thử lại.",
-    "NO_KEY": "Bảng này không có khoá để xác định từng dòng nên không sửa được."
-  },
   "PROFILE": {
     "NOT_FOUND": "Profile này không còn nữa.",
     "PASSWORD_REQUIRED": "Nhập mật khẩu để kết nối."
@@ -46,6 +38,14 @@
     "KEY_UNREADABLE": "Không đọc được SSH key này. Hãy kiểm tra đường dẫn và file có đúng là private key không.",
     "KNOWN_HOSTS_UNAVAILABLE": "Không đọc hoặc ghi được ~/.ssh/known_hosts. Hãy kiểm tra quyền của file đó rồi thử lại.",
     "HOST_NOT_OFFERED": "Cần kiểm tra lại SSH host này. Vui lòng đăng nhập lại."
+  },
+  "TABLE": {
+    "NOT_FOUND": "Bảng này không còn nữa."
+  },
+  "ROW": {
+    "NOT_FOUND": "Dòng này không còn nữa. Hãy tải lại để xem dữ liệu hiện tại.",
+    "CHANGED": "Có người đã sửa dòng này sau khi bạn mở.",
+    "NO_KEY": "Bảng này không có khoá nên không sửa được từng dòng."
   },
   "INTERNAL": {
     "UNEXPECTED": "Đã có lỗi xảy ra. Vui lòng thử lại."

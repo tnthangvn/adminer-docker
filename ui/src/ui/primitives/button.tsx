@@ -4,6 +4,7 @@ import { cn } from "@/ui/utils";
 const VARIANTS = {
   default: "border-edge bg-raise px-3.5 text-fg not-disabled:hover:border-wire desktop:px-3",
   primary: "border-amber bg-amber px-5 font-semibold text-on-amber not-disabled:hover:opacity-90",
+  danger: "border-bin bg-bin px-5 font-semibold text-on-amber not-disabled:hover:opacity-90",
   link: "border-transparent px-1 text-link not-disabled:hover:underline",
 };
 

@@ -21,14 +21,6 @@
   "QUERY": {
     "FAILED": "The database could not complete this request."
   },
-  "TABLE": {
-    "NOT_FOUND": "This table no longer exists."
-  },
-  "ROW": {
-    "NOT_FOUND": "This row no longer exists.",
-    "CHANGED": "This row was changed after you opened it. Reload the page, then try again.",
-    "NO_KEY": "This table has no key that identifies a row, so its rows cannot be edited."
-  },
   "PROFILE": {
     "NOT_FOUND": "This profile no longer exists.",
     "PASSWORD_REQUIRED": "Enter the password to connect."
@@ -46,6 +38,14 @@
     "KEY_UNREADABLE": "This SSH key could not be read. Check the path and that the file is a private key.",
     "KNOWN_HOSTS_UNAVAILABLE": "Could not read or write ~/.ssh/known_hosts. Check the permissions of that file, then try again.",
     "HOST_NOT_OFFERED": "This SSH host has to be checked again. Please log in once more."
+  },
+  "TABLE": {
+    "NOT_FOUND": "This table no longer exists."
+  },
+  "ROW": {
+    "NOT_FOUND": "This row no longer exists. Refresh to see the current rows.",
+    "CHANGED": "Someone changed this row after you opened it.",
+    "NO_KEY": "This table has no key, so single rows cannot be changed."
   },
   "INTERNAL": {
     "UNEXPECTED": "Something went wrong. Please try again."

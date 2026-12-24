@@ -39,8 +39,66 @@
     "empty": "Schema này chưa có bảng nào",
     "emptyHint": "Hãy chọn schema khác ở đầu trang.",
     "noMatch": "Không có bảng nào khớp",
-    "loadFailed": "Không tải được danh sách bảng"
+    "loadFailed": "Không tải được danh sách bảng",
+    "select": "Chọn {{name}}",
+    "selectAll": "Chọn mọi bảng"
+  },
+  "groups": {
+    "title": "Nhóm",
+    "all": "Mọi bảng",
+    "column": "Nhóm",
+    "show": "Hiện nhóm",
+    "hide": "Ẩn nhóm",
+    "hint": "Gom theo khoá ngoại, giống trên sơ đồ.",
+    "openDiagram": "Mở sơ đồ"
   },
   "noMatchHint": "Hãy thử tên ngắn hơn hoặc xoá bộ lọc.",
-  "clearFilter": "Xoá bộ lọc"
+  "clearFilter": "Xoá bộ lọc",
+  "search": {
+    "label": "Tìm dữ liệu trong mọi bảng",
+    "submit": "Tìm dữ liệu",
+    "running": "Đang tìm “{{text}}” trong mọi bảng…",
+    "failed": "Không tìm được trong các bảng",
+    "found": "Các bảng có “{{text}}”",
+    "none": "Không bảng nào có “{{text}}”",
+    "noneHint": "Chỉ tìm trong các cột chữ. Hãy thử nội dung ngắn hơn.",
+    "skipped": "Chưa tìm được vì không có quyền hoặc hết thời gian: {{tables}}.",
+    "close": "Về danh sách bảng"
+  },
+  "actions": {
+    "selected_one": "Đã chọn {{value}} bảng",
+    "selected_other": "Đã chọn {{value}} bảng",
+    "clear": "Bỏ chọn",
+    "running": "Đang chạy…",
+    "cancel": "Huỷ",
+    "done": {
+      "analyze_one": "Đã analyze {{value}} bảng",
+      "analyze_other": "Đã analyze {{value}} bảng",
+      "vacuum_one": "Đã vacuum {{value}} bảng",
+      "vacuum_other": "Đã vacuum {{value}} bảng",
+      "truncate_one": "Đã xoá hết dữ liệu của {{value}} bảng",
+      "truncate_other": "Đã xoá hết dữ liệu của {{value}} bảng",
+      "drop_one": "Đã xoá {{value}} bảng",
+      "drop_other": "Đã xoá {{value}} bảng"
+    },
+    "failed": "Chưa thực hiện được với {{tables}}.",
+    "truncateTitle_one": "Xoá hết dữ liệu của {{name}}?",
+    "truncateTitle_other": "Xoá hết dữ liệu của {{value}} bảng?",
+    "truncateText_one": "Mọi dòng trong {{name}} sẽ bị xoá. Không hoàn tác được.",
+    "truncateText_other": "Mọi dòng trong {{value}} bảng này sẽ bị xoá. Không hoàn tác được.",
+    "truncateAction_one": "Truncate {{value}} bảng",
+    "truncateAction_other": "Truncate {{value}} bảng",
+    "truncateCascade": "Xoá cả dữ liệu của các bảng tham chiếu tới",
+    "truncateCascadeHint": "Nếu không chọn mà có bảng khác đang tham chiếu tới thì không bảng nào thay đổi.",
+    "dropTitle_one": "Xoá bảng {{name}}?",
+    "dropTitle_other": "Xoá {{value}} bảng?",
+    "dropText_one": "{{name}} và toàn bộ dữ liệu sẽ bị xoá. Không hoàn tác được.",
+    "dropText_other": "{{value}} bảng này và toàn bộ dữ liệu sẽ bị xoá. Không hoàn tác được.",
+    "dropAction_one": "Drop {{value}} bảng",
+    "dropAction_other": "Drop {{value}} bảng",
+    "dropCascade": "Xoá cả những gì phụ thuộc vào các bảng này",
+    "dropCascadeHint": "Các view dựng trên bảng và khoá ngoại trỏ tới bảng cũng bị xoá.",
+    "type_one": "Gõ tên bảng {{text}} để xác nhận",
+    "type_other": "Gõ số bảng, {{text}}, để xác nhận"
+  }
 }

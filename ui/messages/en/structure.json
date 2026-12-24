@@ -1,0 +1,45 @@
+{
+  "tabs": "Table views",
+  "data": "Data",
+  "structure": "Structure",
+  "showOnDiagram": "Show on diagram",
+  "openFailed": "Could not open this table",
+  "kind": {
+    "partitionedTable": "partitioned table",
+    "view": "view",
+    "materializedView": "materialized view",
+    "foreignTable": "foreign table"
+  },
+  "column": "Column",
+  "type": "Type",
+  "null": "Null",
+  "keyOrDefault": "Key or default",
+  "primaryKey": "primary key",
+  "default": "default",
+  "computed": "computed as",
+  "identity": {
+    "always": "identity, always set by the database",
+    "byDefault": "identity, set when left empty"
+  },
+  "collation": "collation {{name}}",
+  "noColumns": "This table has no columns.",
+  "references": "References",
+  "referencedBy": "Referenced by",
+  "indexes": "Indexes",
+  "checks": "Checks",
+  "triggers": "Triggers",
+  "partitions": "Partitions",
+  "none": "None",
+  "splitBy": "Split by {{key}}",
+  "noPartitions": "No partitions yet",
+  "index": {
+    "primary": "primary",
+    "unique": "unique",
+    "plain": "index"
+  },
+  "viewDefinition": "View query",
+  "createSql": "CREATE statement",
+  "copy": "Copy",
+  "copied": "Copied",
+  "copyFailed": "Could not copy. Allow clipboard access, then try again."
+}

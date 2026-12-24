@@ -1,0 +1,31 @@
+{
+  "title": "SQL command",
+  "editor": "SQL to run",
+  "placeholder": "Write SQL here",
+  "loadFailed": "The editor could not load",
+  "loadFailedHint": "Check that the app is still running, then try again.",
+  "suggestions": "Suggestions",
+  "run": "Run",
+  "runSelection": "Run selection",
+  "runAll": "Run all",
+  "cancel": "Cancel",
+  "cancelling": "Cancelling…",
+  "running": "Running…",
+  "explain": "Explain",
+  "explainAnalyze": "Explain analyze",
+  "explainAnalyzeHint": "Runs the statement to measure it, then undoes its changes.",
+  "rowLimit": "Row limit",
+  "rowLimitHint": "From 1 to {{max}} rows for each result.",
+  "stopOnError": "Stop on error",
+  "transaction": "In one transaction",
+  "history": {
+    "title": "History",
+    "empty": "Statements you run will show up here.",
+    "private": "Kept in this browser only. Statements that contain a password are not saved.",
+    "clear": "Clear history",
+    "clearTitle": "Clear the history of this database?",
+    "clearHint": "The saved statements will be removed from this browser.",
+    "keep": "Keep it",
+    "use": "Put in the editor"
+  }
+}

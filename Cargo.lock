@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "adminer-instrument"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "clap",
@@ -1187,7 +1187,7 @@ dependencies = [
 
 [[package]]
 name = "ig-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -1196,7 +1196,7 @@ dependencies = [
 
 [[package]]
 name = "ig-drivers"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64",
@@ -1214,7 +1214,7 @@ dependencies = [
 
 [[package]]
 name = "ig-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "ig-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64",
  "dirs",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "ig-tunnel"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "glob",
  "ring",

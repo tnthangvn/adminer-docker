@@ -8,6 +8,7 @@ import { getGetConnectionUrl } from "@/client/api/generated/connection/connectio
 import type { Profile } from "@/client/api/generated/model";
 import { getListProfilesQueryKey, useListProfiles } from "@/client/api/generated/profile/profile";
 import { draftOf, profileInputOf, secretsOf } from "@/client/connection-draft";
+import { queriesUnder } from "@/client/api/query-url";
 import { useErrorText } from "@/client/hooks/use-error-text";
 import { useLogin } from "@/client/hooks/use-login";
 import { usePasswordNeeded } from "@/client/hooks/use-password-needed";
@@ -85,9 +86,7 @@ function PasswordForm({ profile, onDone }: { profile: Profile; onDone: () => voi
     onConnected: () => {
       onDone();
       void queryClient.invalidateQueries({ queryKey: getListProfilesQueryKey() });
-      void queryClient.invalidateQueries({
-        predicate: ({ queryKey }) => String(queryKey[0]).startsWith(getGetConnectionUrl(profile.id)),
-      });
+      void queryClient.invalidateQueries(queriesUnder(getGetConnectionUrl(profile.id)));
     },
     onFailed: (error) => {
       if (errorCodeOf(error) === "SSH.PASSPHRASE_REQUIRED" && profile.ssh?.method === "key") setNeedsPassphrase(true);

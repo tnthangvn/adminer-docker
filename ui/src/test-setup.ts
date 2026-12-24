@@ -11,6 +11,7 @@ vi.stubGlobal("matchMedia", (query: string) => ({
 afterEach(cleanup);
 
 for (const [property, value] of [
+  ["clientWidth", 4000],
   ["clientHeight", 800],
   ["offsetHeight", 32],
 ] as const) {

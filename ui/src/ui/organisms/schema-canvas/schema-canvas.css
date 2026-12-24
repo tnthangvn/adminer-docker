@@ -1,0 +1,277 @@
+.schema-canvas {
+  --tint-light: 0.56;
+  --tint-fill: 10%;
+  --tint-head: 14%;
+  --tint-line: 38%;
+  --flow: #ffdca6;
+  --shadow: rgb(29 37 47 / 0.22);
+}
+
+.dark .schema-canvas {
+  --tint-light: 0.74;
+  --tint-fill: 15%;
+  --tint-head: 20%;
+  --tint-line: 34%;
+  --flow: #ffe0a8;
+  --shadow: rgb(0 0 0 / 0.5);
+}
+
+.schema-panel {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px -12px var(--shadow);
+}
+
+.schema-stage {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.schema-stage[data-dragging] {
+  cursor: grabbing;
+}
+
+.schema-world {
+  --k: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.schema-group,
+.schema-card {
+  --tint: oklch(var(--tint-light) var(--chroma) var(--hue));
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.schema-group {
+  border: calc(1px / var(--k)) solid color-mix(in srgb, var(--tint) 22%, var(--edge));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
+}
+
+.schema-group-name {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  max-width: calc(100% - 28px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tint) 5%, var(--ink));
+  font-weight: 600;
+  font-size: min(42px, calc(13px / var(--k)));
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.schema-group-name[data-unlinked] {
+  max-width: none;
+}
+
+.schema-group-name span {
+  margin-left: 0.6em;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.schema-group-name:hover {
+  color: var(--link);
+}
+
+.schema-world[data-detail="map"] .schema-group {
+  z-index: 2;
+  background: color-mix(in srgb, color-mix(in srgb, var(--tint) 26%, var(--panel)) 84%, transparent);
+  cursor: pointer;
+}
+
+.schema-world[data-detail="map"] .schema-group-name {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: none;
+  padding: 0 calc(3px / var(--k));
+  background: none;
+  font-size: calc(12px / var(--k));
+  line-height: 1.12;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.schema-world[data-detail="map"] .schema-group-name span {
+  margin: 0;
+  font-size: 0.92em;
+}
+
+.schema-card {
+  overflow: hidden;
+  border: max(1px, calc(1px / var(--k))) solid color-mix(in srgb, var(--tint) var(--tint-line), var(--edge));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tint) var(--tint-fill), var(--panel));
+  cursor: pointer;
+}
+
+.schema-card[data-shared] {
+  border-color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 34%, var(--panel));
+}
+
+.schema-card[data-rows] {
+  background: var(--panel);
+  box-shadow:
+    0 1px 2px var(--shadow),
+    0 10px 24px -14px var(--shadow);
+}
+
+.schema-card[data-join] {
+  border-color: var(--link);
+  border-style: dashed;
+}
+
+.schema-card[data-emphasis="dim"] {
+  opacity: 0.22;
+}
+
+.schema-card[data-emphasis="near"] {
+  border-color: var(--tint);
+}
+
+.schema-card:hover {
+  border-color: var(--tint);
+  box-shadow: 0 0 0 calc(2px / var(--k)) color-mix(in srgb, var(--tint) 35%, transparent);
+}
+
+.schema-card[data-emphasis="selected"] {
+  border-color: var(--amber);
+  border-style: solid;
+  box-shadow:
+    0 0 0 calc(1px / var(--k)) var(--amber),
+    0 0 0 calc(5px / var(--k)) var(--sel);
+}
+
+.schema-card-name {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  font-size: min(var(--fit), calc(11px / var(--k)));
+  font-weight: 500;
+  line-height: 1.14;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.schema-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tint) var(--tint-line), var(--edge));
+  background: color-mix(in srgb, var(--tint) var(--tint-head), var(--panel));
+}
+
+.schema-wire {
+  fill: none;
+  stroke: var(--wire);
+  stroke-opacity: 0.85;
+  stroke-width: calc(1px / var(--k));
+}
+
+.schema-wire[data-join] {
+  stroke: var(--link);
+}
+
+.schema-wires[data-dim] .schema-wire {
+  stroke-opacity: 0.12;
+}
+
+.schema-lit {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: calc(2px / var(--k));
+}
+
+.schema-lit[data-join] {
+  stroke: var(--link);
+}
+
+.schema-flow {
+  fill: none;
+  stroke: var(--flow);
+  stroke-width: calc(1.3px / var(--k));
+  stroke-linecap: round;
+  stroke-dasharray: calc(5px / var(--k)) calc(19px / var(--k));
+  animation: schema-flow 1s linear infinite;
+}
+
+.schema-end-label {
+  fill: var(--here);
+  stroke: var(--ink);
+  stroke-width: 4px;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .schema-card {
+    transition:
+      opacity 0.18s,
+      border-color 0.18s,
+      box-shadow 0.18s;
+  }
+
+  .schema-wire {
+    transition: stroke-opacity 0.18s;
+  }
+
+  .schema-draw {
+    animation: schema-draw 0.7s cubic-bezier(0.3, 0.7, 0.3, 1) backwards;
+  }
+
+  .schema-appear {
+    animation: schema-appear 0.2s backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schema-flow {
+    display: none;
+  }
+}
+
+@keyframes schema-flow {
+  to {
+    stroke-dashoffset: calc(-24px / var(--k));
+  }
+}
+
+@keyframes schema-draw {
+  from {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes schema-appear {
+  from {
+    opacity: 0;
+  }
+}

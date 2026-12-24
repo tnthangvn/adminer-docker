@@ -16,6 +16,12 @@ export default defineConfig({
         mutator: { path: "src/client/api/request.ts", name: "request" },
         fetch: { forceSuccessResponse: true, includeHttpResponseReturnType: false },
         query: { signal: true },
+        operations: Object.fromEntries(
+          ["searchRows", "countRows", "getRow"].map((name) => [
+            name,
+            { query: { useQuery: true, useMutation: false, signal: true } },
+          ]),
+        ),
       },
     },
   },

@@ -1,0 +1,45 @@
+{
+  "tabs": "Các phần của bảng",
+  "data": "Dữ liệu",
+  "structure": "Cấu trúc",
+  "showOnDiagram": "Xem trên sơ đồ",
+  "openFailed": "Không mở được bảng này",
+  "kind": {
+    "partitionedTable": "bảng phân vùng",
+    "view": "view",
+    "materializedView": "materialized view",
+    "foreignTable": "foreign table"
+  },
+  "column": "Cột",
+  "type": "Kiểu",
+  "null": "Null",
+  "keyOrDefault": "Khoá hoặc mặc định",
+  "primaryKey": "khoá chính",
+  "default": "mặc định",
+  "computed": "tính từ",
+  "identity": {
+    "always": "tự tăng, database luôn tự điền",
+    "byDefault": "tự tăng khi để trống"
+  },
+  "collation": "collation {{name}}",
+  "noColumns": "Bảng này không có cột nào.",
+  "references": "Trỏ tới",
+  "referencedBy": "Được trỏ tới từ",
+  "indexes": "Chỉ mục",
+  "checks": "Điều kiện kiểm tra",
+  "triggers": "Trigger",
+  "partitions": "Phân vùng",
+  "none": "Không có",
+  "splitBy": "Chia theo {{key}}",
+  "noPartitions": "Chưa có phân vùng nào",
+  "index": {
+    "primary": "khoá chính",
+    "unique": "không trùng",
+    "plain": "chỉ mục"
+  },
+  "viewDefinition": "Câu truy vấn của view",
+  "createSql": "Câu lệnh CREATE",
+  "copy": "Chép",
+  "copied": "Đã chép",
+  "copyFailed": "Không chép được. Hãy cho phép dùng clipboard rồi thử lại."
+}

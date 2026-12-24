@@ -73,7 +73,7 @@ test("a direct link lists the tables, largest first, and sorts by a column", asy
 test("filters tables and can clear a filter that finds nothing", async () => {
   open(TABLES_URL);
   await screen.findByText("orders");
-  await userEvent.type(screen.getByRole("searchbox"), "zzz");
+  await userEvent.type(screen.getByRole("searchbox", { name: "Filter by table name" }), "zzz");
   expect(await screen.findByText("No table matches this filter")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Clear filter" }));
   await waitFor(() => expect(rowNames()).toHaveLength(3));

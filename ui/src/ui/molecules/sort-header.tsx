@@ -1,20 +1,21 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { HeaderCell } from "@/ui/primitives/table";
 import { cn } from "@/ui/utils";
 
-type SortHeaderProps = {
+type SortHeaderProps = Omit<ComponentProps<typeof HeaderCell>, "aria-sort"> & {
   label: string;
   direction?: "ascending" | "descending";
   alignEnd?: boolean;
-  className?: string;
   onSort: () => void;
+  children?: ReactNode;
 };
 
-export function SortHeader({ label, direction, alignEnd, className, onSort }: SortHeaderProps) {
+export function SortHeader({ label, direction, alignEnd, className, onSort, children, ...props }: SortHeaderProps) {
   const Arrow = direction === "ascending" ? ArrowUp : ArrowDown;
 
   return (
-    <HeaderCell aria-sort={direction ?? "none"} className={cn("px-0", className)}>
+    <HeaderCell aria-sort={direction ?? "none"} className={cn("px-0", className)} {...props}>
       <button
         type="button"
         onClick={onSort}
@@ -24,9 +25,10 @@ export function SortHeader({ label, direction, alignEnd, className, onSort }: So
           direction && "text-fg",
         )}
       >
-        {label}
+        <span className="truncate">{label}</span>
         {direction && <Arrow aria-hidden className="size-3.5 shrink-0" />}
       </button>
+      {children}
     </HeaderCell>
   );
 }
