@@ -10,3 +10,5 @@ e2e-evidence
 ui/dist
 ui/node_modules
 docs/runs/
+/ecosystem.config.js
+/rv-docker-compose.yml
