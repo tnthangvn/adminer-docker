@@ -9,8 +9,9 @@ export NVM_DIR ?= $(HOME)/.nvm
 API_PORT ?= 7432
 UI_PORT ?= 7433
 API_CLIENT := ui/src/client/api/generated
-MUSL_TARGET := x86_64-unknown-linux-musl
-RELEASE_BIN := adminer-instrument-linux-x86_64
+ARCH := $(subst arm64,aarch64,$(shell uname -m))
+MUSL_TARGET := $(ARCH)-unknown-linux-musl
+RELEASE_BIN := adminer-instrument-linux-$(ARCH)
 MUSL_IMAGE := rust:alpine
 MUSL_CACHE := adminer-instrument-musl-cache
 INSTALL_DIR := $(HOME)/.local/bin
@@ -100,7 +101,11 @@ test: ## Run the Rust and UI tests
 
 .PHONY: test-db
 test-db: ## Run the database and SSH tests against temporary containers
-	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres --test rows --test structure
+	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres --test rows --test structure --test alter --test query --test transfer
+	@crates/drivers/tests/with-mysql.sh cargo test --locked --package ig-drivers --package ig-server --test mysql
+	@MYSQL_IMAGE=mariadb:11 MYSQL_TLS=off MYSQL_SQL_MODE=ANSI_QUOTES,NO_BACKSLASH_ESCAPES \
+		crates/drivers/tests/with-mysql.sh cargo test --locked --package ig-drivers --package ig-server --test mysql
+	@crates/drivers/tests/with-redis.sh cargo test --locked --package ig-drivers --package ig-server --test redis
 	@crates/tunnel/tests/with-ssh.sh cargo test --locked --package ig-tunnel --package ig-server --test ssh
 
 .PHONY: check
@@ -115,7 +120,7 @@ precommit: ## Run check when the staged files belong to the Rust app
 ##@ Release
 
 .PHONY: build
-build: ## Build the static Linux x86_64 file with the UI inside, into dist/
+build: ## Build the static Linux file for this processor with the UI inside, into dist/
 	@$(UI) build
 	@mkdir -p dist
 	@if command -v musl-gcc > /dev/null; then \
@@ -123,7 +128,7 @@ build: ## Build the static Linux x86_64 file with the UI inside, into dist/
 		install -m 755 target/$(MUSL_TARGET)/release/adminer-instrument dist/$(RELEASE_BIN); \
 	elif command -v docker > /dev/null; then \
 		echo "musl-gcc is missing, building in a $(MUSL_IMAGE) container"; \
-		docker run --rm --platform linux/amd64 --workdir /src \
+		docker run --rm --platform linux/$(ARCH) --workdir /src \
 			--volume "$(CURDIR):/src:ro" --volume "$(CURDIR)/dist:/dist" --volume $(MUSL_CACHE):/cache \
 			--env CARGO_BUILD_JOBS --env CARGO_HOME=/cache/cargo --env CARGO_TARGET_DIR=/cache/target \
 			$(MUSL_IMAGE) sh -euc "export RUSTUP_TOOLCHAIN=\$$RUST_VERSION; \

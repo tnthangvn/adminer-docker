@@ -18,6 +18,8 @@ jobs:
         include:
           - os: ubuntu-latest
             file: adminer-instrument-linux-x86_64
+          - os: ubuntu-24.04-arm
+            file: adminer-instrument-linux-aarch64
           - os: windows-latest
             file: adminer-instrument-windows-x86_64.exe
           - os: macos-15
@@ -40,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes musl-tools
-          rustup target add x86_64-unknown-linux-musl
+          rustup target add "$(uname -m)-unknown-linux-musl"
           make build
       - name: Build
         if: runner.os != 'Linux'
@@ -88,3 +90,27 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             --title "Adminer Instrument ${GITHUB_REF_NAME#app-v}" \
             adminer-instrument-* SHA256SUMS.txt
+
+  install:
+    needs: publish
+    if: startsWith(github.ref_name, 'v')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the release
+        if: runner.os != 'Windows'
+        run: |
+          packaging/install.sh --version "$GITHUB_REF_NAME"
+          [[ "$(~/.local/bin/adminer-instrument --version)" == "adminer-instrument ${GITHUB_REF_NAME#v}" ]]
+        shell: bash
+      - name: Install the release
+        if: runner.os == 'Windows'
+        run: |
+          ./packaging/install.ps1 -Version $env:GITHUB_REF_NAME
+          $version = & "$env:LOCALAPPDATA\Programs\adminer-instrument\adminer-instrument.exe" --version
+          if ($version -ne "adminer-instrument $($env:GITHUB_REF_NAME.Substring(1))") { throw $version }
+        shell: powershell

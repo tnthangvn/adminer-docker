@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-MUSL_TARGET=x86_64-unknown-linux-musl
+MUSL_TARGET="$(uname -m)-unknown-linux-musl"
 
 step() { printf '\n== %s\n' "$*"; }
 ok() { printf '   ok: %s\n' "$*"; }
@@ -27,7 +27,7 @@ setup_rust() {
   step "Rust"
   has rustup || fail "rustup is missing, install it from https://rustup.rs and run ./setup.sh again"
   ok "$(rustc --version)"
-  if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
+  if [[ "$(uname -sm)" =~ ^Linux\ (x86_64|aarch64)$ ]]; then
     rustup target add "$MUSL_TARGET"
     ok "target $MUSL_TARGET"
   fi

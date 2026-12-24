@@ -1,0 +1,405 @@
+# Adminer Instrument
+
+[English](README.md) | Tiếng Việt
+
+Ứng dụng quản lý database chạy ngay trên máy của bạn. Cả ứng dụng là một file, giao diện nằm sẵn bên trong: tải về, chạy, rồi dùng trong trình duyệt. Dùng được với PostgreSQL, MySQL, MariaDB, SQLite và Redis. Nối thẳng hoặc qua SSH đều được. Không cần Docker, Node.js hay chương trình `ssh`.
+
+<!-- TODO(0.5.0): take this picture again, the tabs have changed -->
+![Xem dữ liệu của một bảng](docs/images/data.png)
+
+Với PostgreSQL, MySQL, MariaDB và SQLite, bạn có thể:
+
+- xem, lọc và sửa dữ liệu,
+- tạo bảng và sửa cấu trúc bảng,
+- xem quan hệ giữa các bảng trên sơ đồ,
+- chạy SQL,
+- import và export.
+
+Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy lệnh.
+
+## Cài đặt
+
+Có bản cho Linux x64 và arm64, macOS chạy chip Apple, và Windows x64. File cho Linux không cần thư viện nào của hệ thống.
+
+<!-- TODO(0.5.0): size of the file and memory in use -->
+
+### Linux và macOS
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
+```
+
+Máy không có `curl` thì dùng `wget`:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
+```
+
+Script tải bản mới nhất, kiểm tra checksum SHA-256 rồi đặt ứng dụng vào `~/.local/bin/adminer-instrument`. Script không cần `sudo` và không sửa cấu hình shell của bạn. Nếu `~/.local/bin` chưa có trong `PATH`, script sẽ chỉ dòng cần thêm.
+
+### Windows
+
+Trong PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1 | iex
+```
+
+Ứng dụng được đặt vào `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. Không cần quyền quản trị.
+
+### Cài bằng tay
+
+Vào [trang phát hành](https://github.com/tnthangvn/adminer-docker/releases/latest), tải file cho máy của bạn và file `SHA256SUMS.txt`. Để hai file chung một thư mục rồi mở terminal ở đó.
+
+| Hệ điều hành | File |
+| --- | --- |
+| Linux x64 | `adminer-instrument-linux-x86_64` |
+| Linux arm64 | `adminer-instrument-linux-aarch64` |
+| macOS, chip Apple | `adminer-instrument-macos-aarch64` |
+| Windows x64 | `adminer-instrument-windows-x86_64.exe` |
+
+Linux (máy arm64 thì thay bằng tên file tương ứng):
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+chmod +x adminer-instrument-linux-x86_64
+mkdir -p ~/.local/bin
+mv -f adminer-instrument-linux-x86_64 ~/.local/bin/adminer-instrument
+```
+
+macOS:
+
+```sh
+shasum -a 256 --check --ignore-missing SHA256SUMS.txt
+chmod +x adminer-instrument-macos-aarch64
+mkdir -p ~/.local/bin
+mv -f adminer-instrument-macos-aarch64 ~/.local/bin/adminer-instrument
+```
+
+Chỉ làm tiếp khi lệnh đầu tiên trả lời `OK`.
+
+Windows: so kết quả của lệnh này với dòng tương ứng trong `SHA256SUMS.txt`, không phân biệt hoa thường. Giống nhau thì mở file. Bạn để file ở thư mục nào cũng được.
+
+```powershell
+(Get-FileHash adminer-instrument-windows-x86_64.exe).Hash
+```
+
+### Cảnh báo file không ký
+
+Các file chưa được ký bằng chứng chỉ trả phí, nên hệ điều hành có thể cảnh báo khi bạn tải bằng trình duyệt. Hãy kiểm tra checksum trước, sau đó:
+
+- **Windows:** trong cửa sổ SmartScreen màu xanh, chọn **More info** rồi **Run anyway**.
+- **macOS:** xoá dấu "tải từ mạng" rồi mở lại ứng dụng:
+
+  ```sh
+  xattr -d com.apple.quarantine ~/.local/bin/adminer-instrument
+  ```
+
+## Nâng cấp
+
+Chạy lại lệnh cài, rồi tắt ứng dụng và mở lại. Nếu bạn cài bằng tay thì tải file mới và làm lại các bước đó. Các profile đã lưu vẫn còn.
+
+Muốn cài một phiên bản cụ thể, trên Linux và macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.0.0
+```
+
+Trên Windows:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.0.0
+```
+
+## Gỡ cài đặt
+
+Hãy tắt ứng dụng trước. Các lệnh dưới đây gỡ ứng dụng và **giữ lại** profile đã lưu.
+
+Linux và macOS:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --uninstall
+```
+
+Windows:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Uninstall
+```
+
+Muốn **xoá** cả profile đã lưu và khoá của chúng, thêm `--purge` sau `--uninstall` (Windows: `-Purge` sau `-Uninstall`). Script sẽ hỏi lại trước, vì xoá rồi thì không lấy lại được.
+
+Gỡ bằng tay: xoá file ứng dụng (`rm ~/.local/bin/adminer-instrument`). Muốn xoá cả profile thì xoá [thư mục chứa dữ liệu](#dữ-liệu-được-lưu-ở-đâu).
+
+## Chạy
+
+```sh
+adminer-instrument
+```
+
+Ứng dụng mở trong trình duyệt và in đường link ra terminal. Giữ terminal mở khi đang dùng. Bấm Ctrl+C để tắt.
+
+Đường link có mã truy cập, mỗi lần chạy là một mã mới. Đừng gửi link này cho người khác.
+
+| Tuỳ chọn | Tác dụng |
+| --- | --- |
+| `--port 8000` | Dùng port này. Không đặt thì dùng 7432, nếu 7432 đang bận thì dùng một port trống |
+| `--no-open` | Không mở trình duyệt, chỉ in đường link |
+| `--listen 0.0.0.0` | Cho [máy khác](#dùng-từ-máy-khác) mở ứng dụng. Không đặt thì dùng 127.0.0.1 |
+| `--host-name db.example.com` | Chấp nhận tên này trong địa chỉ, dùng khi có reverse proxy. Có thể đặt nhiều lần |
+| `--password-file đường-dẫn` | Đọc mật khẩu truy cập từ file này |
+| `--sqlite-folder đường-dẫn` | Cho mở file SQLite trong thư mục này khi máy khác mở được ứng dụng. Có thể đặt nhiều lần |
+| `--version` | Xem phiên bản |
+| `--help` | Xem mọi tuỳ chọn |
+
+## Dữ liệu được lưu ở đâu
+
+Các profile đã lưu chỉ nằm trên máy đang chạy ứng dụng.
+
+| Hệ điều hành | Thư mục |
+| --- | --- |
+| Linux | `~/.config/adminer-instrument` |
+| macOS | `~/Library/Application Support/adminer-instrument` |
+| Windows | `%APPDATA%\adminer-instrument` |
+
+| File | Nội dung |
+| --- | --- |
+| `profiles.enc` | Các kết nối và mật khẩu đã lưu, mã hoá bằng AES-256-GCM |
+| `master.key` | Khoá để giải mã, tự tạo khi cần tới lần đầu |
+
+- **Sao lưu hoặc chuyển sang máy khác:** tắt ứng dụng rồi chép cả hai file. Thiếu một trong hai thì không dùng được.
+- **Mất `master.key`** thì không đọc lại được các profile. Khi đó ứng dụng có nút **Bắt đầu lại**: bạn có danh sách trống, còn file cũ được giữ dưới tên khác.
+- **Không muốn lưu mật khẩu?** Bỏ chọn **Lưu mật khẩu** trong profile. Ứng dụng sẽ hỏi mật khẩu khi kết nối.
+- **Muốn dùng thư mục khác:** đặt biến `ADMINER_INSTRUMENT_HOME` trước khi chạy ứng dụng.
+
+Theme, ngôn ngữ, các tuỳ chọn hiển thị và lịch sử của trang SQL được lưu trong trình duyệt.
+
+## SSH
+
+Chọn **Qua SSH** trong form kết nối khi chỉ có một máy khác vào được database. Khi đó **Server** là địa chỉ nhìn từ máy đó, ví dụ `localhost:5432`.
+
+Có ba cách đăng nhập:
+
+- bằng key và agent mà `~/.ssh/config` chỉ tới,
+- bằng một key khác, kèm passphrase nếu có,
+- bằng mật khẩu.
+
+Ứng dụng liệt kê các host trong `~/.ssh/config`. Các mục đọc được: `Include`, `HostName`, `User`, `Port`, `IdentityFile`, `IdentitiesOnly`, `IdentityAgent`, `ProxyJump`, `ProxyCommand`, và `Match` với `all`, `host`, `originalhost`, `user` hoặc `localuser`.
+
+Lần đầu kết nối tới một host, ứng dụng hiện fingerprint và hỏi bạn có tin host đó không. Ứng dụng dùng chung file `~/.ssh/known_hosts` với `ssh`. Nếu key của một host đã biết bị thay đổi, ứng dụng từ chối kết nối.
+
+Khi mất tunnel hoặc mất kết nối database, ứng dụng tự nối lại nếu profile có lưu mật khẩu.
+
+## Dùng từ máy khác
+
+Mặc định chỉ máy đang chạy ứng dụng mới mở được. Thường thì vậy là đủ: chạy ứng dụng trên máy của bạn rồi kết nối tới database [qua SSH](#ssh).
+
+### Qua tunnel SSH
+
+Đây là cách an toàn nhất, không cần mật khẩu truy cập. Chạy ứng dụng trên server:
+
+```sh
+adminer-instrument --no-open --port 7432
+```
+
+Chuyển tiếp port từ máy của bạn. Port ở hai bên phải giống nhau:
+
+```sh
+ssh -L 7432:127.0.0.1:7432 you@your-server
+```
+
+Sau đó mở đường link mà ứng dụng đã in ra trên server.
+
+### Bằng mật khẩu truy cập
+
+Muốn mở từ điện thoại hay máy khác, hãy đặt mật khẩu truy cập dài ít nhất 12 ký tự và chọn địa chỉ để nghe:
+
+```sh
+read -rs ADMINER_INSTRUMENT_PASSWORD && export ADMINER_INSTRUMENT_PASSWORD
+adminer-instrument --no-open --listen 0.0.0.0
+```
+
+Sau dòng đầu, gõ mật khẩu rồi bấm Enter. Mật khẩu không hiện ra và không nằm trong lịch sử shell. Không có mật khẩu thì ứng dụng không chạy.
+
+Ứng dụng in ra các địa chỉ mà thiết bị khác mở được. Các địa chỉ đó sẽ hỏi mật khẩu truy cập.
+
+> **Trước khi làm:**
+>
+> - Ai có mật khẩu truy cập cũng dùng được mọi profile đã lưu, xem được mật khẩu trong đó, và dùng được SSH key mà tài khoản chạy ứng dụng đọc được.
+> - Ứng dụng dùng HTTP, không mã hoá. Người ở giữa đường mạng đọc được mọi thứ gửi qua, kể cả mật khẩu. Nếu không tin mạng đó, hãy dùng tunnel SSH hoặc [reverse proxy có TLS](#sau-reverse-proxy).
+
+File SQLite chỉ mở được trong các thư mục bạn khai bằng `--sqlite-folder`.
+
+Phiên hết hạn sau 12 giờ không dùng, khi bạn đăng xuất, hoặc khi ứng dụng tắt. Nhập sai 5 lần từ một địa chỉ thì địa chỉ đó phải chờ: lần đầu 30 giây, lâu nhất 15 phút. Ngoài ra còn một giới hạn chung cho mọi địa chỉ.
+
+### Chạy như dịch vụ trên Linux
+
+Cách này dùng systemd để ứng dụng luôn chạy, kể cả sau khi khởi động lại máy. Trước hết, để mật khẩu truy cập trong một file chỉ bạn đọc được. Gõ mật khẩu sau dòng thứ hai rồi bấm Enter:
+
+```sh
+mkdir -p ~/.config/systemd/user
+(umask 077; read -rs password && printf '%s' "$password" > ~/.config/adminer-instrument-password)
+```
+
+Lưu nội dung này thành `~/.config/systemd/user/adminer-instrument.service`:
+
+```ini
+[Unit]
+Description=Adminer Instrument
+
+[Service]
+ExecStart=%h/.local/bin/adminer-instrument --no-open --port 7432 --listen 0.0.0.0 --password-file %h/.config/adminer-instrument-password
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+Chạy dịch vụ. Dòng cuối cho phép nó chạy cả khi bạn chưa đăng nhập vào máy:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now adminer-instrument
+sudo loginctl enable-linger "$USER"
+```
+
+- Xem thông báo của ứng dụng: `journalctl --user -u adminer-instrument`
+- Sau khi nâng cấp: `systemctl --user restart adminer-instrument`
+- Trước khi gỡ cài đặt: `systemctl --user disable --now adminer-instrument`, rồi xoá file dịch vụ và file mật khẩu.
+
+### Sau reverse proxy
+
+Có thể mở ứng dụng bằng địa chỉ IP. Muốn mở bằng tên, hãy khai tên đó bằng `--host-name`. Nếu proxy chạy cùng máy thì bỏ `--listen` để không ai đi vòng qua proxy được:
+
+```sh
+adminer-instrument --no-open --port 7432 --host-name db.example.com --password-file ~/.config/adminer-instrument-password
+```
+
+Với nginx, thêm đoạn này vào khối `server` đang có chứng chỉ của bạn:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:7432;
+    proxy_set_header Host $http_host;
+    proxy_read_timeout 1h;
+    client_max_body_size 0;
+}
+```
+
+`proxy_read_timeout` dành cho câu lệnh chạy lâu, không có dòng này thì nginx ngắt sau 60 giây. `client_max_body_size 0` cho phép import file lớn.
+
+Ứng dụng không tin `X-Forwarded-For`, nên khi đứng sau proxy, mọi người dùng chung một giới hạn số lần nhập sai.
+
+## Database được hỗ trợ
+
+| Database | Đã thử với | Nhập gì vào ô Server |
+| --- | --- | --- |
+| PostgreSQL | 16, 17, 18 | `host:5432` |
+| MySQL | 8.4 | `host:3306` |
+| MariaDB | 11 | `host:3306` |
+| SQLite | phiên bản có sẵn trong ứng dụng | đường dẫn đầy đủ của file đã có, ví dụ `~/data/app.db` |
+| Redis | 7 | `host:6379`, hoặc `rediss://host:6379` nếu dùng TLS |
+| Valkey | 8 | giống Redis |
+
+<!-- TODO(0.5.0): add MySQL 5.7 and MariaDB 10.6 if they pass, and the form of a SQLite path on Windows -->
+
+Phiên bản cũ hơn có thể vẫn dùng được, nhưng chưa được thử.
+
+## Chưa có và giới hạn
+
+| Mục | Cần biết |
+| --- | --- |
+| Chưa có màn riêng, hãy dùng trang SQL | Tạo, đổi tên, xoá database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
+| Sửa cấu trúc bảng | Chưa có ô cho engine, collation, phân vùng, giá trị auto increment kế tiếp, thứ tự cột, và index FULLTEXT, SPATIAL, partial. Hãy dùng trang SQL |
+| Chưa có | Nhân bản nhiều dòng một lần. Chọn giá trị khoá ngoại từ danh sách. So sánh các dòng. Sửa nhiều ô rồi lưu một lần. Import file nằm trên server. Export nhiều database một lần, export XML hoặc bz2. Link đăng nhập điền sẵn thông tin |
+| Không hỗ trợ | Database khác, plugin, image Docker, ngôn ngữ khác ngoài tiếng Anh và tiếng Việt |
+| TLS tới database | Kết nối được mã hoá nhưng chứng chỉ không được kiểm tra. Xem [Bảo mật](#bảo-mật) |
+| Mật khẩu truy cập | Phiên hết hạn sau 12 giờ không dùng. Phần bạn đang gõ dở khi đó sẽ mất |
+| Export | File `.sql` không có owner, quyền và definer. Đầu file có liệt kê những gì bị bỏ ra. Dữ liệu PostgreSQL được ghi bằng `COPY`, không phải `INSERT` |
+| Kết quả của trang SQL | Nhiều nhất 10.000 dòng cho mỗi câu lệnh |
+| File trong một ô | Nhiều nhất 64 MB |
+| MySQL và MariaDB: hoàn tác | Server lưu ngay các thay đổi cấu trúc, ví dụ `CREATE TABLE`. Các thay đổi đó vẫn còn, kể cả khi bạn chạy trong một transaction và bị lỗi |
+| MySQL và MariaDB: file lớn | Server từ chối file lớn hơn `max_allowed_packet` của nó |
+| MySQL: `sha256_password` | Tài khoản dùng cách này không đăng nhập được. `caching_sha2_password`, mặc định của MySQL 8, thì được |
+| SQLite | Không có chế độ chỉ đọc. Ứng dụng không tạo file mới, và chỉ mở file trên máy đang chạy ứng dụng, không mở qua SSH |
+| Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
+| SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
+| Windows và macOS | GitHub build các file này và chỉ kiểm tra là chạy lên được. Chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
+| Trình duyệt | Đã thử với Chromium. Firefox, Safari và điện thoại thật thì chưa thử |
+
+## Bảo mật
+
+- Ứng dụng chỉ nghe ở `127.0.0.1`, trừ khi bạn [chọn địa chỉ khác](#dùng-từ-máy-khác), lúc đó bắt buộc có mật khẩu truy cập.
+- Mọi yêu cầu lấy dữ liệu đều cần mã truy cập hoặc phiên mở bằng mật khẩu truy cập. Đường link có mã chỉ dùng được trên máy đang chạy ứng dụng, hoặc qua tunnel SSH tới máy đó.
+- Ứng dụng không ghi mật khẩu vào log, đường link hay bộ nhớ của trình duyệt. Câu lệnh trông như có mật khẩu thì không được lưu vào lịch sử của trang SQL.
+- File mã hoá bảo vệ mật khẩu khi chỉ riêng file đó bị lộ, ví dụ từ một bản sao lưu. Nó không chặn được người đã dùng được tài khoản của bạn trên máy này, vì khoá cũng nằm ở đó.
+- Với PostgreSQL, MySQL và MariaDB, ứng dụng dùng TLS khi server có, giống `sslmode=prefer`. Với Redis, ứng dụng dùng TLS khi địa chỉ bắt đầu bằng `rediss://`. Chứng chỉ không được kiểm tra, nên người ở giữa có thể giả làm server. Muốn chắc chắn, hãy kết nối qua SSH.
+
+## Xử lý sự cố
+
+| Vấn đề | Cách xử lý |
+| --- | --- |
+| `adminer-instrument: command not found` | Thêm `~/.local/bin` vào `PATH`, hoặc chạy `~/.local/bin/adminer-instrument` |
+| "Hãy mở ứng dụng bằng đường link" | Ứng dụng đã được chạy lại nên link cũ hết dùng được. Hãy mở link trong terminal |
+| "Địa chỉ này không được phép" | Bạn đã mở ứng dụng bằng tên hoặc port mà ứng dụng không biết. Hãy dùng link trong terminal, hoặc chạy ứng dụng với `--host-name` |
+| "Nhập sai mật khẩu quá nhiều lần" | Chờ hết thời gian ghi trên màn hình, hoặc chạy lại ứng dụng |
+| `port 7432 is already in use` | Tắt chương trình đang dùng port đó, hoặc chọn port khác bằng `--port` |
+| Trình duyệt không tự mở | Tự mở đường link được in ra |
+| "Key của SSH host này đã thay đổi" | Hỏi người quản lý host vì sao. Nếu đúng là có thay đổi, xoá key cũ bằng `ssh-keygen -R your-host`, hoặc `ssh-keygen -R '[your-host]:2222'` khi port khác 22 |
+| "Không tải được các kết nối đã lưu" | Chép lại đúng file `master.key`, hoặc chọn **Bắt đầu lại** |
+| PostgreSQL báo database "is being accessed by other users" khi đổi tên hoặc xoá | Ứng dụng vẫn đang mở database đó. Hãy đăng xuất, đăng nhập lại rồi chạy câu lệnh từ database khác |
+| Script cài báo checksum sai | Chưa có gì được cài. Hãy chạy lại. Nếu vẫn bị, hãy [tạo issue](https://github.com/tnthangvn/adminer-docker/issues) |
+
+## Chuyển từ image Docker
+
+Ứng dụng này thay cho image Docker `adminer-instrument` (dựa trên Adminer và PHP). Ứng dụng không đọc cấu hình hay volume của image.
+
+1. Trước khi xoá container, hãy ghi lại các kết nối và host SSH đang dùng. Image không xuất được mật khẩu.
+2. [Cài đặt](#cài-đặt) ứng dụng trên máy bạn sẽ dùng, rồi chạy.
+3. Nhập lại từng kết nối một lần và lưu thành profile. Các host trong `~/.ssh/config` tự hiện trong danh sách.
+4. Muốn nhiều thiết bị dùng chung một ứng dụng, hãy [đặt mật khẩu truy cập](#bằng-mật-khẩu-truy-cập).
+5. Xem [những gì chưa có](#chưa-có-và-giới-hạn). MongoDB không còn được hỗ trợ.
+
+Các biến của image không còn tác dụng:
+
+| Biến | Dùng gì thay |
+| --- | --- |
+| `ADMINER_DEFAULT_*`, `ADMINER_PERMANENT_KEY`, `ADMINER_SSH_PROFILES` | Profile đã lưu |
+| `ADMINER_SSH_CONFIG_DIR`, `ADMINER_SSH_KEY`, `ADMINER_SSH_KNOWN_HOSTS`, `ADMINER_SSH_OPTS` | `~/.ssh` của tài khoản chạy ứng dụng |
+| `ADMINER_SSH_TUNNELS` và các biến `ADMINER_SSH_*` còn lại | Không cần đặt: ứng dụng mở tunnel khi bạn kết nối |
+| `ADMINER_THEME` | Nút đổi giao diện trong ứng dụng |
+| `ADMINER_PLUGINS*`, `ADMINER_DRIVERS`, `ADMINER_PASSWORDLESS`, `PHP_CLI_SERVER_WORKERS` | Không cần đặt |
+
+## Build từ source
+
+Cần Git, Make, trình biên dịch C, [rustup](https://rustup.rs) và Node.js 24. File cho Linux cần thêm `musl-gcc` (gói `musl-tools`) hoặc Docker.
+
+Trên Linux:
+
+```sh
+git clone https://github.com/tnthangvn/adminer-docker.git
+cd adminer-docker
+make setup
+make build
+make install
+```
+
+`make build` tạo file cho đúng loại chip của máy (x64 hoặc arm64) trong `dist/`, `make install` chép file đó vào `~/.local/bin`.
+
+Trên macOS và Windows, chạy trong thư mục của dự án:
+
+```sh
+cd ui
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+cd ..
+cargo build --release --locked
+```
+
+File kết quả nằm trong `target/release/`.
+
+Chạy `make help` để xem các lệnh khác, và đọc [ARCHITECTURE.md](ARCHITECTURE.md) trước khi sửa code.
+
+## Giấy phép
+
+Apache License 2.0. [NOTICE](NOTICE) liệt kê phần của người khác mà dự án này sử dụng.
