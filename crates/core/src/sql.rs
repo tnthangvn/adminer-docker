@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::{AppError, RowDriver, SchemaDriver};
+use crate::{AlterDriver, AppError, QueryDriver, RowDriver, SchemaDriver, TransferDriver};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Database {
@@ -40,7 +40,7 @@ pub struct Table {
 }
 
 #[async_trait]
-pub trait SqlDriver: RowDriver + SchemaDriver {
+pub trait SqlDriver: RowDriver + SchemaDriver + AlterDriver + QueryDriver + TransferDriver {
     async fn wait_until_connected(&self);
     async fn databases(&self) -> Result<Vec<Database>, AppError>;
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError>;

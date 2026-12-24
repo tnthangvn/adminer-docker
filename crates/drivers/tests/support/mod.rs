@@ -42,7 +42,8 @@ impl Server {
     }
 
     pub async fn driver(&self, database: &str) -> Arc<dyn SqlDriver> {
-        open(self.login(Some(database))).await.unwrap().driver
+        let session = open(self.login(Some(database))).await.unwrap();
+        session.driver.sql().unwrap()
     }
 
     pub async fn create_database(&self, name: &str) -> Client {

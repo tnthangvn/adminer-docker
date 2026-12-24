@@ -4,6 +4,7 @@ mod engine;
 pub use engine::{
     config::{AssetLoader, ServerConfig},
     launch_code::LaunchCode,
+    network::{AccessPassword, NetworkAccess, PasswordError},
     openapi::openapi,
     router::build_router,
 };

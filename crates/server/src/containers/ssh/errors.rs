@@ -8,10 +8,12 @@ pub fn app_error(error: Error) -> AppError {
         Error::Unreachable => ErrorCode::SshUnreachable,
         Error::LoginFailed => ErrorCode::SshLoginFailed,
         Error::PassphraseRequired => ErrorCode::PassphraseRequired,
+        Error::PassphraseWrong => ErrorCode::PassphraseWrong,
         Error::KeyUnreadable => ErrorCode::KeyUnreadable,
         Error::HostNotOffered => ErrorCode::HostNotOffered,
         Error::KnownHostsUnavailable => ErrorCode::KnownHostsUnavailable,
         Error::TargetUnreachable => ErrorCode::Unreachable,
+        Error::InvalidName => ErrorCode::RequestInvalid,
     };
     code.into()
 }

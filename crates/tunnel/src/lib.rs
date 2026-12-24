@@ -1,6 +1,8 @@
 mod auth;
+mod command;
 mod config;
 mod error;
+mod held;
 mod known_hosts;
 mod pattern;
 mod route;

@@ -17,6 +17,8 @@ function setup(props: Partial<ExportFormProps> = {}) {
   render(
     <ExportForm
       schema="public"
+      place="public"
+      hasSchemas
       tables={TABLES}
       status={{ state: "idle" }}
       onExport={onExport}
@@ -30,8 +32,23 @@ function setup(props: Partial<ExportFormProps> = {}) {
 const start = () => screen.getByRole<HTMLButtonElement>("button", { name: "Export" });
 
 describe("ExportForm", () => {
-  it("exports everything as SQL by default, without data for a view", async () => {
+  it("exports the whole schema by default", async () => {
     const { user, onExport } = setup();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    await user.click(start());
+    const rest = { format: "sql", gzip: false, dropExisting: false };
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", everything: true }, ...rest });
+
+    await user.click(screen.getByRole("checkbox", { name: "Compress with gzip" }));
+    await user.click(screen.getByRole("button", { name: "JSON" }));
+    expect(screen.getByText("The tables come as one .zip file.")).toBeTruthy();
+    await user.click(start());
+    expect(onExport).toHaveBeenLastCalledWith(expect.objectContaining({ format: "json", gzip: false }));
+  });
+
+  it("exports the chosen tables, without data for a view", async () => {
+    const { user, onExport } = setup();
+    await user.click(screen.getByRole("button", { name: "Chosen tables" }));
     await user.click(start());
     expect(onExport).toHaveBeenCalledExactlyOnceWith({
       scope: {
@@ -50,6 +67,7 @@ describe("ExportForm", () => {
 
   it("exports only data in the other formats, as a zip when there are several tables", async () => {
     const { user, onExport } = setup();
+    await user.click(screen.getByRole("button", { name: "Chosen tables" }));
     await user.click(screen.getByRole("checkbox", { name: "Compress with gzip" }));
     await user.click(screen.getByRole("checkbox", { name: /Drop existing/ }));
     await user.click(screen.getByRole("button", { name: "CSV" }));
@@ -83,6 +101,7 @@ describe("ExportForm", () => {
 
   it("changes only the tables the filter shows", async () => {
     const { user, onExport } = setup();
+    await user.click(screen.getByRole("button", { name: "Chosen tables" }));
     await user.type(screen.getByRole("searchbox"), "vessel");
     await user.click(screen.getByRole("checkbox", { name: "Structure of all tables shown" }));
     await user.click(screen.getByRole("checkbox", { name: "Data of all tables shown" }));
@@ -94,7 +113,7 @@ describe("ExportForm", () => {
   });
 
   it("shows progress with Cancel, then the saved file or the reason it failed", async () => {
-    const { user, onCancel } = setup({ status: { state: "running", bytes: 5 * 1024 ** 2, cancelling: false } });
+    const { user, onCancel } = setup({ status: { state: "running", bytes: 5 * 1024 ** 2 } });
     expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("5.0 MB so far");
     expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Cancel" }));

@@ -14,6 +14,8 @@
   "filterOp": "Phép so sánh",
   "filterValue": "Giá trị",
   "onePerLine": "Mỗi dòng một giá trị.",
+  "nullLeftOut": "Bỏ qua dòng có NULL ở cột này.",
+  "regexLength": "Dùng tối đa 1.000 ký tự.",
   "valueCount_one": "{{count}} giá trị",
   "valueCount_other": "{{count}} giá trị",
   "apply": "Áp dụng",
@@ -25,8 +27,12 @@
     "gt": ">",
     "ge": "≥",
     "contains": "chứa",
+    "notContains": "không chứa",
     "startsWith": "bắt đầu bằng",
     "in": "là một trong",
+    "notIn": "không nằm trong",
+    "matches": "khớp regex",
+    "notMatches": "không khớp regex",
     "isNull": "là NULL",
     "isNotNull": "khác NULL"
   },
@@ -97,7 +103,61 @@
   "problem": {
     "required": "Nhập giá trị. Cột này không nhận NULL.",
     "number": "Nhập một số, ví dụ 1234.5.",
-    "json": "JSON chưa đúng cú pháp."
+    "json": "JSON chưa đúng cú pháp.",
+    "expression": "Nhập một biểu thức.",
+    "expressionLength": "Dùng tối đa 10.000 ký tự."
+  },
+  "fillWith": "Cách điền {{name}}",
+  "function": {
+    "value": "Giá trị",
+    "default": "Mặc định",
+    "now": "Giờ hiện tại",
+    "today": "Ngày hiện tại",
+    "uuid": "UUID mới",
+    "increase": "Tăng thêm",
+    "decrease": "Giảm bớt",
+    "sql": "SQL tự viết"
+  },
+  "functionNote": {
+    "sql": "Một biểu thức, chạy đúng như bạn viết.",
+    "amount": "Cộng hoặc trừ vào giá trị lúc lưu. NULL vẫn là NULL.",
+    "utc": "SQLite dùng giờ UTC."
+  },
+  "file": {
+    "download": "Tải xuống",
+    "downloading": "Đang tải xuống…",
+    "cut": "Tải xuống bị ngắt giữa chừng nên chưa lưu được file. Hãy thử lại.",
+    "upload": "Tải file lên…",
+    "replace": "Thay bằng file…",
+    "choose": "File cho ô này",
+    "limit": "Một file, tối đa {{size}}",
+    "limitOfServer": "Một file, tối đa {{size}} hoặc mức server cho phép, nếu nhỏ hơn",
+    "tooLarge": "File này nặng {{size}}. Giới hạn là {{limit}}.",
+    "save": "Lưu file",
+    "saving": "Đang lưu…",
+    "notInForm": "Quá lớn để sửa dạng chữ: {{columns}}. Hãy huỷ rồi dùng các nút file."
+  },
+  "related": {
+    "title": "Các dòng trỏ tới dòng này",
+    "none": "Không có bảng nào trỏ tới bảng này.",
+    "noValue": "Không có giá trị",
+    "notCounted": "Chưa đếm được",
+    "rows_one": "{{value}} dòng",
+    "rows_other": "{{value}} dòng",
+    "aboutRows_one": "khoảng {{value}} dòng",
+    "aboutRows_other": "khoảng {{value}} dòng"
+  },
+  "export": {
+    "open": "Export",
+    "title": "Export các dòng này",
+    "rows_one": "Sẽ export {{value}} dòng",
+    "rows_other": "Sẽ export {{value}} dòng",
+    "aboutRows_one": "Sẽ export khoảng {{value}} dòng",
+    "aboutRows_other": "Sẽ export khoảng {{value}} dòng",
+    "matching": "Sẽ export mọi dòng khớp bộ lọc",
+    "everyRow": "Sẽ export mọi dòng",
+    "filters": "Bộ lọc",
+    "about": "Gồm mọi trang và mọi cột, kể cả cột đang ẩn."
   },
   "changedNow": "Có người đã đổi giá trị này sau khi bạn mở. Giá trị hiện tại:",
   "keepMine": "Giữ của tôi",

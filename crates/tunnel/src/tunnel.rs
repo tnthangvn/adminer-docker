@@ -1,24 +1,21 @@
 use std::collections::HashMap;
-use std::io;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 use russh::ChannelStream;
 use russh::client::{self, Handle, Msg};
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-use crate::auth;
 use crate::config::Config;
+use crate::held::Held;
 use crate::known_hosts::{KnownHosts, Verdict};
 use crate::route::{Hop, route};
-use crate::{Error, HostKey, Local, Ssh, SshHost};
+use crate::{Error, HostKey, Local, Ssh, SshHost, auth, command};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(30);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 const KEEPALIVE_MAX: usize = 3;
@@ -38,9 +35,12 @@ pub struct Tunnel {
     hops: Vec<Handle<HostCheck>>,
 }
 
-pub struct TunnelStream {
-    channel: ChannelStream<Msg>,
-    _tunnel: Arc<Tunnel>,
+pub type TunnelStream = Held<ChannelStream<Msg>, Arc<Tunnel>>;
+
+enum Via<'a> {
+    Socket,
+    Command(&'a str),
+    Hop(&'a Handle<HostCheck>),
 }
 
 struct HostCheck {
@@ -61,7 +61,7 @@ impl Tunnels {
     }
 
     pub fn hosts(&self) -> Vec<SshHost> {
-        Config::read(&self.local.home).hosts()
+        Config::read(&self.local).hosts()
     }
 
     pub fn trust_host(&self, host: &str, port: u16, fingerprint: &str) -> Result<(), Error> {
@@ -107,8 +107,13 @@ impl Tunnels {
             .await
             .unwrap()?;
         let mut hops: Vec<Handle<HostCheck>> = Vec::new();
-        for hop in &route {
-            let mut handle = timeout(CONNECT_TIMEOUT, self.greet(hop, hops.last()))
+        for hop in &route.hops {
+            let (via, limit) = match (hops.last(), &route.command) {
+                (Some(previous), _) => (Via::Hop(previous), CONNECT_TIMEOUT),
+                (None, Some(command)) => (Via::Command(command), COMMAND_TIMEOUT),
+                (None, None) => (Via::Socket, CONNECT_TIMEOUT),
+            };
+            let mut handle = timeout(limit, self.greet(hop, via))
                 .await
                 .map_err(|_| Error::Unreachable)??;
             let signing_in = auth::sign_in(&mut handle, &hop.user, &hop.sign_in);
@@ -120,11 +125,7 @@ impl Tunnels {
         Ok(Tunnel { hops })
     }
 
-    async fn greet(
-        &self,
-        hop: &Hop,
-        via: Option<&Handle<HostCheck>>,
-    ) -> Result<Handle<HostCheck>, Error> {
+    async fn greet(&self, hop: &Hop, via: Via<'_>) -> Result<Handle<HostCheck>, Error> {
         let mut config = client::Config::default();
         config.preferred = self.known_hosts.preferred(&hop.host, hop.port)?;
         config.keepalive_interval = Some(KEEPALIVE_INTERVAL);
@@ -138,11 +139,14 @@ impl Tunnels {
             offered: self.offered.clone(),
         };
         match via {
-            Some(previous) => {
+            Via::Hop(previous) => {
                 let channel = open_channel(previous, &hop.host, hop.port).await?;
                 client::connect_stream(config, channel.into_stream(), check).await
             }
-            None => {
+            Via::Command(command) => {
+                client::connect_stream(config, command::run(command)?, check).await
+            }
+            Via::Socket => {
                 let socket = TcpStream::connect((hop.host.as_str(), hop.port))
                     .await
                     .map_err(|_| Error::Unreachable)?;
@@ -163,10 +167,7 @@ impl Tunnel {
                 russh::Error::ChannelOpenFailure(_) => Error::TargetUnreachable,
                 _ => Error::Unreachable,
             })?;
-        Ok(TunnelStream {
-            channel: channel.into_stream(),
-            _tunnel: self.clone(),
-        })
+        Ok(Held::new(channel.into_stream(), self.clone()))
     }
 
     fn is_closed(&self) -> bool {
@@ -208,33 +209,5 @@ impl client::Handler for HostCheck {
                 Err(Error::HostUnknown(described))
             }
         }
-    }
-}
-
-impl AsyncRead for TunnelStream {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        context: &mut Context<'_>,
-        buffer: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.channel).poll_read(context, buffer)
-    }
-}
-
-impl AsyncWrite for TunnelStream {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        context: &mut Context<'_>,
-        bytes: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.channel).poll_write(context, bytes)
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.channel).poll_flush(context)
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.channel).poll_shutdown(context)
     }
 }

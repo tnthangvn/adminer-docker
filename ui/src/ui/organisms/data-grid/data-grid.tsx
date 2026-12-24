@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useState, type MouseEvent } from
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import type { Cell, Sort } from "@/client/api/generated/model";
+import { useDevice } from "@/client/hooks/use-device";
 import { MIN_COLUMN_WIDTH } from "@/client/table-data/column-layout";
 import { SortHeader } from "@/ui/molecules/sort-header";
 import {
@@ -13,7 +14,6 @@ import {
   type PlacedColumn,
 } from "@/ui/organisms/data-grid/data-grid-row";
 import { ResizeHandle } from "@/ui/organisms/data-grid/resize-handle";
-import { useDevice } from "@/ui/organisms/schema-canvas/use-device";
 import { Checkbox } from "@/ui/primitives/checkbox";
 import { HeaderCell, Table } from "@/ui/primitives/table";
 import { cn } from "@/ui/utils";

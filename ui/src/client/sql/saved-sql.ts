@@ -8,6 +8,9 @@ const MAX_HISTORY_LENGTH = 1_000_000;
 const MAX_DRAFT_LENGTH = 1_000_000;
 
 const PASSWORD = [
+  /\bset\s+password\b/i,
+  /\bidentified\s+(?:by|with|via)\b/i,
+  /password\b["'`]?\s*(?::=|=>?|:|\()\s*["']/i,
   /\bpassword\b["']?\s*(?:=|:=|=>|:)?\s*(?:(?:e|u&)?'|\$)/i,
   /\bpassword\s*=\s*[^\s,)]/i,
   /:\/\/[^\s/@:]*:[^\s/@]+@/,

@@ -1,5 +1,8 @@
 {
   "AUTH": {
+    "PASSWORD_REQUIRED": "Hãy nhập mật khẩu truy cập để tiếp tục.",
+    "PASSWORD_WRONG": "Mật khẩu truy cập chưa đúng.",
+    "TOO_MANY_ATTEMPTS": "Nhập sai mật khẩu quá nhiều lần. Hãy chờ một lát rồi thử lại.",
     "TOKEN_REQUIRED": "Hãy vào cửa sổ terminal đang chạy ứng dụng và mở đường link được in ra ở đó.",
     "FORBIDDEN_ORIGIN": "Địa chỉ này không được phép. Hãy vào cửa sổ terminal đang chạy ứng dụng và mở đường link được in ra ở đó."
   },
@@ -14,12 +17,21 @@
     "UNREACHABLE": "Không kết nối được tới server. Hãy kiểm tra địa chỉ và database có đang chạy không.",
     "TIMED_OUT": "Server phản hồi quá lâu. Hãy kiểm tra địa chỉ rồi thử lại.",
     "LOGIN_FAILED": "Username hoặc mật khẩu không đúng.",
+    "SIGN_IN_NOT_SUPPORTED": "Ứng dụng chưa hỗ trợ kiểu đăng nhập của tài khoản này. Hãy dùng tài khoản khác hoặc nhờ người quản trị database đổi kiểu đăng nhập.",
     "DATABASE_NOT_FOUND": "Database này không tồn tại.",
+    "FILE_NOT_FOUND": "Không có file này. Hãy kiểm tra đường dẫn.",
+    "FILE_NOT_A_DATABASE": "File này không phải database SQLite.",
+    "FILE_NOT_ALLOWED": "Không mở được file này qua mạng. Muốn cho phép thư mục chứa file, hãy chạy app với --sqlite-folder.",
     "LOST": "Mất kết nối tới database. Vui lòng thử lại.",
-    "PASSWORD_NEEDED": "Nhập mật khẩu để tiếp tục."
+    "PASSWORD_NEEDED": "Nhập mật khẩu để tiếp tục.",
+    "UNSUPPORTED": "Loại database này không có màn này."
   },
   "QUERY": {
-    "FAILED": "Database không thực hiện được yêu cầu này."
+    "FAILED": "Database không thực hiện được yêu cầu này.",
+    "CANCELLED": "Đã huỷ câu lệnh."
+  },
+  "IMPORT": {
+    "UNREADABLE": "Không đọc được file này. Hãy kiểm tra file có bị hỏng không và có đúng định dạng không."
   },
   "PROFILE": {
     "NOT_FOUND": "Profile này không còn nữa.",
@@ -33,6 +45,7 @@
     "UNREACHABLE": "Không kết nối được tới SSH host. Hãy kiểm tra địa chỉ rồi thử lại.",
     "LOGIN_FAILED": "SSH host không chấp nhận cách đăng nhập này.",
     "PASSPHRASE_REQUIRED": "Key này cần passphrase. Hãy chọn “Key khác” rồi nhập passphrase.",
+    "PASSPHRASE_WRONG": "Passphrase này không mở được key. Hãy nhập lại.",
     "HOST_UNKNOWN": "SSH host này chưa được tin cậy.",
     "HOST_CHANGED": "Key của SSH host này đã thay đổi nên ứng dụng không kết nối. Có thể ai đó đang giả làm host này. Nếu bạn biết vì sao key thay đổi, hãy xoá key cũ trong ~/.ssh/known_hosts rồi thử lại.",
     "KEY_UNREADABLE": "Không đọc được SSH key này. Hãy kiểm tra đường dẫn và file có đúng là private key không.",
@@ -40,12 +53,20 @@
     "HOST_NOT_OFFERED": "Cần kiểm tra lại SSH host này. Vui lòng đăng nhập lại."
   },
   "TABLE": {
-    "NOT_FOUND": "Bảng này không còn nữa."
+    "NOT_FOUND": "Bảng này không còn nữa.",
+    "EXISTS": "Đã có bảng trùng tên này.",
+    "CHANGED": "Bảng này đã thay đổi sau khi bạn mở. Hãy tải lại để xem cấu trúc hiện tại."
   },
   "ROW": {
     "NOT_FOUND": "Dòng này không còn nữa. Hãy tải lại để xem dữ liệu hiện tại.",
     "CHANGED": "Có người đã sửa dòng này sau khi bạn mở.",
     "NO_KEY": "Bảng này không có khoá nên không sửa được từng dòng."
+  },
+  "KEY": {
+    "NOT_FOUND": "Key này không còn nữa.",
+    "EXISTS": "Đã có key trùng tên này.",
+    "FIELD_EXISTS": "Key đã có phần tử này nên chưa lưu gì.",
+    "WRONG_TYPE": "Key này giờ chứa kiểu giá trị khác. Hãy tải lại để xem."
   },
   "INTERNAL": {
     "UNEXPECTED": "Đã có lỗi xảy ra. Vui lòng thử lại."

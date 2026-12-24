@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Structure, TableIndex } from "@/client/api/generated/model";
 import { structurePath, type TableAddress } from "@/client/paths";
+import { referencedTable } from "@/client/table-data/referenced-table";
 import { ColumnTable } from "@/ui/organisms/structure/column-table";
 import { SqlBlock } from "@/ui/organisms/structure/sql-block";
 import { cn } from "@/ui/utils";
@@ -17,7 +18,7 @@ export function StructureView({ address, structure }: { address: TableAddress; s
   const isView = kind === "view" || kind === "materializedView";
   const hasDetails = !isView || indexes.length + checks.length + triggers.length > 0;
   const linkTo = (schema: string, table: string) => (
-    <Link to={structurePath({ ...address, schema, table })} className={LINK}>
+    <Link to={structurePath(referencedTable(address, { schema, table }))} className={LINK}>
       {schema === address.schema ? table : `${schema}.${table}`}
     </Link>
   );

@@ -14,7 +14,7 @@ use axum::{
     http::{Request, Response, request::Builder},
 };
 use http_body_util::BodyExt;
-use ig_server::{LaunchCode, Local, ServerConfig, Store, build_router};
+use ig_server::{LaunchCode, Local, NetworkAccess, ServerConfig, Store, build_router};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -61,10 +61,19 @@ impl Machine {
     }
 
     pub fn start_with(&self, launch_code: Option<LaunchCode>) -> Router {
+        self.start_on(None, launch_code)
+    }
+
+    pub fn start_on(
+        &self,
+        network: Option<NetworkAccess>,
+        launch_code: Option<LaunchCode>,
+    ) -> Router {
         build_router(ServerConfig {
             port: 7432,
             token: TOKEN.to_owned(),
             launch_code,
+            network,
             assets: load_asset,
             store: Store::new(self.path("config")),
             ssh: Local {

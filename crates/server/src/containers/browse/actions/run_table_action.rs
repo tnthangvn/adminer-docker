@@ -7,7 +7,7 @@ pub async fn run(
     path: &SchemaParams,
     action: &TableAction,
 ) -> Result<ActionResults, AppError> {
-    let driver = &registry.find(&path.connection_id)?.driver;
+    let driver = registry.sql(&path.connection_id)?;
     driver
         .run_table_action(&path.database, &path.schema, action)
         .await

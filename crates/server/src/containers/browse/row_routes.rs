@@ -6,8 +6,8 @@ use axum::{
     http::StatusCode,
 };
 use ig_core::{
-    ActionResults, Affected, CellInput, Filter, InsertedRow, RowCells, RowCount, RowKey, RowPage,
-    RowSearch, RowUpdate, TableAction, TableColumns, TablePath, TextMatches,
+    ActionResults, Affected, CellInput, CellPath, Filter, InsertedRow, RowCells, RowCount, RowKey,
+    RowPage, RowSearch, RowUpdate, TableAction, TableColumns, TablePath, TextMatches,
 };
 use serde::Deserialize;
 use utoipa::{IntoParams, IntoResponses, ToSchema};
@@ -54,6 +54,14 @@ impl TableParams {
             table: &self.table,
         }
     }
+
+    pub fn cell<'a>(&'a self, key: &'a RowKey, column: &'a str) -> CellPath<'a> {
+        CellPath {
+            table: self.path(),
+            key,
+            column,
+        }
+    }
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -71,8 +79,11 @@ pub struct RowFilters {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RowSelection {
     key: RowKey,
+    #[serde(default)]
+    binary_limit: Option<u32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -87,7 +98,7 @@ pub struct NewRow {
 
 #[derive(IntoResponses)]
 #[expect(dead_code)]
-enum Refused {
+pub enum Refused {
     #[response(status = 400, description = "Request is invalid")]
     Invalid(ErrorBody),
     #[response(status = 401, description = "Access token missing or wrong")]
@@ -184,7 +195,9 @@ async fn get(
     ApiPath(table): ApiPath<TableParams>,
     ApiJson(request): ApiJson<RowSelection>,
 ) -> Result<Json<RowCells>, ApiError> {
-    Ok(Json(get_row::run(&registry, &table, &request.key).await?))
+    let RowSelection { key, binary_limit } = &request;
+    let row = get_row::run(&registry, &table, key, *binary_limit).await?;
+    Ok(Json(row))
 }
 
 #[utoipa::path(

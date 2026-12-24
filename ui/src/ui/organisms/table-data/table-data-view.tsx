@@ -1,30 +1,35 @@
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import type { Cell, Column, RowKey, RowPage, TableColumns } from "@/client/api/generated/model";
+import type { Cell, Column, Connection, RowKey, RowPage, TableColumns } from "@/client/api/generated/model";
 import { formatNumber } from "@/client/format";
 import { useColumnLayout } from "@/client/hooks/use-column-layout";
+import { useDevice } from "@/client/hooks/use-device";
 import { useErrorText } from "@/client/hooks/use-error-text";
+import { useFilterCheck } from "@/client/hooks/use-filter-check";
 import { useLocale } from "@/client/hooks/use-locale";
 import { useRowChanges } from "@/client/hooks/use-row-changes";
 import { useTableRows } from "@/client/hooks/use-table-rows";
 import { useTableView } from "@/client/hooks/use-table-view";
+import { useUnsavedChanges } from "@/client/hooks/use-unsaved-changes";
 import { tablePath, type TableAddress } from "@/client/paths";
 import { guessWidth, shownColumns } from "@/client/table-data/column-layout";
 import { writeRows, type CopyFormat } from "@/client/table-data/copy-rows";
+import { referencedTable } from "@/client/table-data/referenced-table";
 import { draftOfNewRow, keyAfter, type RowDraft } from "@/client/table-data/row-draft";
 import { nextSorts, writeTableView } from "@/client/table-data/table-view";
 import type { ApiError } from "@/client/api/request";
+import { writeClipboard } from "@/client/write-clipboard";
 import { ConfirmDialog } from "@/ui/molecules/confirm-dialog";
 import { EmptyState } from "@/ui/molecules/empty-state";
 import { DataGrid, type CellEvent, type GridColumn } from "@/ui/organisms/data-grid/data-grid";
 import { RequestError } from "@/ui/organisms/request-error";
-import { useDevice } from "@/ui/organisms/schema-canvas/use-device";
 import { TableHeading } from "@/ui/organisms/structure/table-heading";
 import { CellEditor } from "@/ui/organisms/table-data/cell-editor";
 import { MutationError } from "@/ui/organisms/table-data/mutation-error";
 import { RowForm, type RowSubmit } from "@/ui/organisms/table-data/row-form";
 import { RowPanel } from "@/ui/organisms/table-data/row-panel";
+import { RowsExport } from "@/ui/organisms/table-data/rows-export";
 import { RowsFooter } from "@/ui/organisms/table-data/rows-footer";
 import { SidePanel } from "@/ui/organisms/table-data/side-panel";
 import { ViewBar } from "@/ui/organisms/table-data/view-bar";
@@ -34,20 +39,23 @@ import { Skeleton } from "@/ui/primitives/skeleton";
 type Panel =
   { mode: "row"; index: number; key?: RowKey } | { mode: "new"; copied?: RowDraft } | { mode: "bulk"; keys: RowKey[] };
 type EditedCell = { index: number; key?: RowKey; column: Column; anchor: DOMRect };
-type Question =
-  | { kind: "discard"; action: () => void }
-  | { kind: "delete"; keys: RowKey[] }
-  | { kind: "update"; keys: RowKey[]; row: RowSubmit };
+type Question = { kind: "delete"; keys: RowKey[] } | { kind: "update"; keys: RowKey[]; row: RowSubmit };
 
 const ignore = () => {};
 const NO_ROWS: (Cell | null)[][] = [];
 const PANEL_OPEN = { panel: true };
 const idOf = (key: RowKey) => JSON.stringify(Object.values(key));
 
-type TableDataViewProps = { address: TableAddress; info: TableColumns; layoutName: string };
+type TableDataViewProps = {
+  address: TableAddress;
+  connection: Connection;
+  info: TableColumns;
+  layoutName: string;
+};
 
-export function TableDataView({ address, info, layoutName }: TableDataViewProps) {
+export function TableDataView({ address, connection, info, layoutName }: TableDataViewProps) {
   const { connectionId, database, schema, table } = address;
+  const { system, capabilities } = connection;
   const { columns, rowKey, kind } = info;
   const { t } = useTranslation();
   const { locale } = useLocale();
@@ -58,12 +66,13 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
   const { view, change } = useTableView();
   const { layout, change: changeLayout } = useColumnLayout(layoutName);
   const { search, page, offset, count } = useTableRows(address, view);
+  const checkFilter = useFilterCheck(address);
   const changes = useRowChanges(address);
+  const { setDirty, guard } = useUnsavedChanges();
   const [sample, setSample] = useState<RowPage>();
   const [selection, setSelection] = useState({ scope: "", ids: new Set<string>() });
   const [panel, setPanel] = useState<Panel>();
   const [panelCount, setPanelCount] = useState(0);
-  const [isDirty, setIsDirty] = useState(false);
   const [editedCell, setEditedCell] = useState<EditedCell>();
   const [question, setQuestion] = useState<Question>();
   const [notice, setNotice] = useState<string>();
@@ -89,12 +98,12 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
   const hrefOf = useCallback(
     ({ references }: Column) => {
       if (!references) return undefined;
-      const target = tablePath({ connectionId, database, schema: references.schema, table: references.table });
+      const target = tablePath(referencedTable({ connectionId, database, schema, table }, references));
       return (value: string) =>
         target +
         writeTableView({ ...FIRST_PAGE, filters: value ? [{ column: references.column, op: "eq", value }] : [] });
     },
-    [connectionId, database],
+    [connectionId, database, schema, table],
   );
   const shown = useMemo(() => shownColumns(columns, layout), [columns, layout]);
   const gridColumns = useMemo<GridColumn[]>(
@@ -113,22 +122,23 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
 
   const showPanel = (next: Panel) => {
     setNotice(undefined);
-    setIsDirty(false);
+    setDirty(false);
+    setEditedCell(undefined);
     setPanel(next);
     setPanelCount(panelCount + 1);
     if (!isPanelOpen) void navigate({ search: location.search }, { state: PANEL_OPEN });
   };
   const closePanel = () => {
-    setIsDirty(false);
+    setDirty(false);
     setPanel(undefined);
     if (isPanelOpen) void navigate(-1);
   };
-  const guarded = (action: () => void) =>
-    isPanelOpen && isDirty ? setQuestion({ kind: "discard", action }) : action();
-  const openRow = (index: number) => guarded(() => showPanel({ mode: "row", index, key: keys?.[index] }));
+  const openRow = (index: number) => guard(() => showPanel({ mode: "row", index, key: keys?.[index] }));
   const openCell = ({ row, column: name, element }: CellEvent) => {
     const column = columns.find((candidate) => candidate.name === name);
-    if (column) setEditedCell({ index: row, key: keys?.[row], column, anchor: element.getBoundingClientRect() });
+    if (!column) return;
+    const anchor = element.getBoundingClientRect();
+    guard(() => setEditedCell({ index: row, key: keys?.[row], column, anchor }));
   };
   const clickCell = (event: CellEvent) => {
     const isJson = columns.some(({ name, kind }) => name === event.column && kind === "json");
@@ -159,7 +169,7 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
     setIsCopying(true);
     try {
       const { text, done } = await read();
-      await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
       setNotice(done);
     } catch (failure) {
       setNotice((failure as ApiError).status === undefined ? t("data.copyFailed") : errorText(failure as ApiError));
@@ -178,7 +188,7 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
           })
         : rows.filter((_, index) => checked.has(index));
       return {
-        text: writeRows(format, { schema, table }, shown, picked),
+        text: writeRows(format, { system, schema, table }, shown, picked),
         done: t("data.copied", { count: picked.length, value: formatNumber(picked.length, locale) }),
       };
     });
@@ -187,23 +197,26 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
   const saveRow = async ({ values, original }: RowSubmit) => {
     if (panel?.mode !== "row" || !panel.key) return;
     await changes.update.mutateAsync({ keys: [panel.key], values, original });
-    setIsDirty(false);
-    setPanel({ ...panel, key: keyAfter(panel.key, values) });
+    setDirty(false);
+    const key = keyAfter(panel.key, values);
+    if (key) setPanel({ ...panel, key });
+    else closePanel();
+    setNotice(t("data.saved"));
+  };
+  const finishFile = (columnName: string) => {
+    void changes.refresh();
+    if (rowKey.includes(columnName)) closePanel();
     setNotice(t("data.saved"));
   };
   const insertRow = async ({ values }: RowSubmit) => {
     const { key } = await changes.insert.mutateAsync({ values });
-    setIsDirty(false);
+    setDirty(false);
     if (key) setPanel({ mode: "row", index: -1, key });
     else closePanel();
     setNotice(t("data.inserted"));
   };
   const answer = () => {
-    if (question?.kind === "discard") {
-      setQuestion(undefined);
-      setIsDirty(false);
-      question.action();
-    } else if (question?.kind === "delete") {
+    if (question?.kind === "delete") {
       changes.remove.mutate(question.keys, {
         onSuccess: ({ affected }) => {
           setQuestion(undefined);
@@ -237,7 +250,7 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
 
   const renderPanel = () => {
     if (!panel || !isPanelOpen) return null;
-    const close = () => guarded(closePanel);
+    const close = () => guard(closePanel);
     if (panel.mode === "row") {
       const position = panelIndex ?? -1;
       return (
@@ -255,15 +268,19 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
             key={panel.key ? idOf(panel.key) : panel.index}
             address={address}
             info={info}
+            system={system}
+            hasRelated={capabilities.structure && canInsert}
             rowKey={canChange ? panel.key : undefined}
             cells={rows[position]}
             canInsert={canInsert}
             hrefOf={hrefOf}
             onSave={saveRow}
             onReadLatest={() => changes.readRow(panel.key ?? {})}
-            onDirtyChange={setIsDirty}
-            onLeaveEdit={guarded}
-            onClone={(copied) => showPanel({ mode: "new", copied })}
+            onDirtyChange={setDirty}
+            onLeaveEdit={guard}
+            onFileSaved={finishFile}
+            onClone={(copied) => guard(() => showPanel({ mode: "new", copied }))}
+            onReadWhole={() => changes.readWholeRow(panel.key ?? {})}
             onDelete={() => panel.key && ask({ kind: "delete", keys: [panel.key] })}
           />
         </SidePanel>
@@ -275,11 +292,12 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
           <RowForm
             key={panelCount}
             columns={columns}
+            system={system}
             base={draftOfNewRow(columns, panel.copied, rowKey)}
             isNew
             submitLabel={t("data.insert")}
             onSubmit={insertRow}
-            onDirtyChange={setIsDirty}
+            onDirtyChange={setDirty}
             onCancel={close}
           />
         </SidePanel>
@@ -293,9 +311,10 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
         <RowForm
           key={panelCount}
           columns={columns}
+          system={system}
           submitLabel={t("data.review")}
           onSubmit={async (row) => ask({ kind: "update", keys: panel.keys, row })}
-          onDirtyChange={setIsDirty}
+          onDirtyChange={setDirty}
           onCancel={close}
         />
       </SidePanel>
@@ -305,17 +324,6 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
   const renderQuestion = () => {
     if (!question) return null;
     const cancel = { cancel: t("data.cancel"), onCancel: () => setQuestion(undefined), onConfirm: answer };
-    if (question.kind === "discard") {
-      return (
-        <ConfirmDialog
-          title={t("data.discardTitle")}
-          description={t("data.discardText")}
-          action={t("data.discard")}
-          isDangerous
-          {...cancel}
-        />
-      );
-    }
     const amount = { count: question.keys.length, value: formatNumber(question.keys.length, locale), table };
     const isDelete = question.kind === "delete";
     const { error, isPending } = isDelete ? changes.remove : changes.update;
@@ -403,14 +411,17 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col [font-variant-ligatures:none]">
       <TableHeading address={address} current="data" kind={kind}>
-        {canInsert && <Button onClick={() => guarded(() => showPanel({ mode: "new" }))}>{t("data.newRow")}</Button>}
+        <RowsExport address={address} kind={kind} filters={view.filters} total={count.data} />
+        {canInsert && <Button onClick={() => guard(() => showPanel({ mode: "new" }))}>{t("data.newRow")}</Button>}
       </TableHeading>
       <ViewBar
         columns={columns}
         view={view}
         layout={layout}
         isLoading={page.isFetching}
-        onViewChange={(next) => guarded(() => change(next))}
+        hasRegex={capabilities.regex}
+        onCheckFilter={checkFilter}
+        onViewChange={change}
         onLayoutChange={changeLayout}
         onRefresh={() => void changes.refresh()}
       />
@@ -434,9 +445,9 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
           canChange={canChange}
           isCopying={isCopying}
           notice={notice}
-          onPage={(next) => guarded(() => change({ page: next }))}
+          onPage={(next) => change({ page: next })}
           onCopy={copyRows}
-          onEdit={() => guarded(() => showPanel({ mode: "bulk", keys: checkedKeys }))}
+          onEdit={() => guard(() => showPanel({ mode: "bulk", keys: checkedKeys }))}
           onDelete={() => ask({ kind: "delete", keys: checkedKeys })}
           onClear={clearSelection}
         />
@@ -445,6 +456,7 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
         <CellEditor
           key={`${editedCell.index}/${editedCell.column.name}`}
           address={address}
+          system={system}
           column={editedCell.column}
           columnIndex={editedIndex}
           cell={rows[editedCell.index]?.[editedIndex] ?? null}
@@ -452,6 +464,7 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
           canEdit={canChange && !editedCell.column.generated}
           startsInView={editedCell.column.kind === "json"}
           anchor={editedCell.anchor}
+          onDirtyChange={setDirty}
           onSave={async (value, original) => {
             if (!editedCell.key) return;
             const { name } = editedCell.column;
@@ -462,9 +475,16 @@ export function TableDataView({ address, info, layoutName }: TableDataViewProps)
             });
             setNotice(t("data.saved"));
           }}
+          onFileSaved={() => {
+            finishFile(editedCell.column.name);
+            setEditedCell(undefined);
+          }}
           onReadLatest={async () => (await changes.readRow(editedCell.key ?? {}))[editedIndex] ?? null}
           onCopy={(text) => void copyText(async () => ({ text, done: t("data.copiedValue") }))}
-          onClose={() => setEditedCell(undefined)}
+          onClose={() => {
+            setDirty(false);
+            setEditedCell(undefined);
+          }}
         />
       )}
       {renderQuestion()}

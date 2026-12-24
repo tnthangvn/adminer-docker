@@ -2,18 +2,20 @@ import { useState, type KeyboardEvent, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCodeOf } from "@/client/api/error-code";
 import { useGetRow } from "@/client/api/generated/browse/browse";
-import type { Cell, CellInput, Column, RowKey } from "@/client/api/generated/model";
+import type { Cell, CellInput, Column, RowKey, System } from "@/client/api/generated/model";
 import type { ApiError } from "@/client/api/request";
+import { shownRow } from "@/client/hooks/use-row-changes";
 import type { TableAddress } from "@/client/paths";
 import { formatJson } from "@/client/table-data/format-json";
 import {
   checkField,
   draftOfCell,
   isSameDraft,
-  originalOf,
+  textOfDraft,
   type FieldDraft,
   type FieldProblem,
 } from "@/client/table-data/row-draft";
+import { BinaryFile } from "@/ui/organisms/table-data/binary-file";
 import { ChangedValue } from "@/ui/organisms/table-data/changed-value";
 import { FieldEditor } from "@/ui/organisms/table-data/field-editor";
 import { MutationError } from "@/ui/organisms/table-data/mutation-error";
@@ -25,6 +27,7 @@ type SaveCell = (value: CellInput, original: string | null) => Promise<unknown>;
 
 type CellEditorProps = {
   address: TableAddress;
+  system: System;
   column: Column;
   columnIndex: number;
   cell: Cell | null;
@@ -33,26 +36,29 @@ type CellEditorProps = {
   startsInView: boolean;
   anchor: DOMRect;
   onSave: SaveCell;
+  onFileSaved: () => void;
   onReadLatest: () => Promise<Cell | null>;
+  onDirtyChange: (isDirty: boolean) => void;
   onCopy: (text: string) => void;
   onClose: () => void;
 };
 
 export function CellEditor(props: CellEditorProps) {
-  const { address, column, columnIndex, cell, rowKey, canEdit, startsInView, anchor, onCopy, onClose } = props;
+  const { address, column, columnIndex, cell, rowKey, canEdit, startsInView, anchor } = props;
+  const { onFileSaved, onDirtyChange, onCopy, onClose } = props;
   const { connectionId, database, schema, table } = address;
   const { t } = useTranslation();
   const [isViewing, setIsViewing] = useState(startsInView);
   const [isDirty, setIsDirty] = useState(false);
+  const [fileIsDirty, setFileIsDirty] = useState(false);
   const isCut = cell?.truncated === true && rowKey !== undefined;
-  const { data, error } = useGetRow(
-    connectionId,
-    database,
-    schema,
-    table,
-    { key: rowKey ?? {} },
-    { query: { enabled: isCut } },
-  );
+  const { data, error } = useGetRow(connectionId, database, schema, table, shownRow(rowKey ?? {}), {
+    query: { enabled: isCut },
+  });
+  const changeDirty = (next: boolean) => {
+    setIsDirty(next);
+    onDirtyChange(next);
+  };
   const whole = isCut ? data?.cells[columnIndex] : cell;
 
   return (
@@ -91,17 +97,38 @@ export function CellEditor(props: CellEditorProps) {
           </div>
         </div>
       ) : (
-        <CellForm {...props} cell={whole} onDirtyChange={setIsDirty} />
+        <>
+          {!whole?.truncated && !fileIsDirty && <CellForm {...props} cell={whole} onDirtyChange={changeDirty} />}
+          {column.kind === "binary" && rowKey && (
+            <div className="border-t border-edge p-2.5 first:border-t-0">
+              <BinaryFile
+                address={address}
+                system={props.system}
+                columnName={column.name}
+                rowKey={rowKey}
+                isNull={whole === null}
+                canReplace={canEdit && (!isDirty || fileIsDirty)}
+                startsOpen={whole === null || whole.truncated}
+                onSaved={onFileSaved}
+                onDirtyChange={(next) => {
+                  setFileIsDirty(next);
+                  changeDirty(next);
+                }}
+              />
+            </div>
+          )}
+        </>
       )}
     </Popover>
   );
 }
 
-type CellFormProps = Pick<CellEditorProps, "column" | "cell" | "onSave" | "onReadLatest" | "onClose"> & {
-  onDirtyChange: (isDirty: boolean) => void;
-};
+type CellFormProps = Pick<
+  CellEditorProps,
+  "system" | "column" | "cell" | "onSave" | "onReadLatest" | "onDirtyChange" | "onClose"
+>;
 
-function CellForm({ column, cell, onSave, onReadLatest, onDirtyChange, onClose }: CellFormProps) {
+function CellForm({ system, column, cell, onSave, onReadLatest, onDirtyChange, onClose }: CellFormProps) {
   const { t } = useTranslation();
   const [base, setBase] = useState(() => draftOfCell(cell));
   const [draft, setDraft] = useState(base);
@@ -118,12 +145,12 @@ function CellForm({ column, cell, onSave, onReadLatest, onDirtyChange, onClose }
   const save = async () => {
     if (isPending) return;
     if (isSameDraft(draft, base)) return onClose();
-    const checked = checkField(column, draft);
+    const checked = checkField(column, draft, system);
     if (typeof checked === "string") return setProblem(checked);
     setIsPending(true);
     setError(null);
     try {
-      await onSave(checked, originalOf({ [column.name]: base }, [column.name])[column.name] ?? null);
+      await onSave(checked, textOfDraft(base));
       onClose();
     } catch (failure) {
       try {
@@ -150,8 +177,19 @@ function CellForm({ column, cell, onSave, onReadLatest, onDirtyChange, onClose }
 
   return (
     <form onSubmit={submit} onKeyDown={saveOnEnter} className="flex flex-col gap-2 p-2.5">
-      <FieldEditor column={column} draft={draft} problem={problem} autoFocus onChange={change} />
-      {hasChanged && <ChangedValue latest={base} isPending={isPending} onKeepMine={save} onTakeLatest={onClose} />}
+      <FieldEditor
+        column={column}
+        system={system}
+        mode="edit"
+        draft={draft}
+        base={base}
+        problem={problem}
+        autoFocus
+        onChange={change}
+      />
+      {hasChanged && (
+        <ChangedValue latest={textOfDraft(base)} isPending={isPending} onKeepMine={save} onTakeLatest={onClose} />
+      )}
       {error && <MutationError error={error} />}
       {!hasChanged && (
         <div className="flex gap-2">

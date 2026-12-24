@@ -24,7 +24,7 @@ const rows = [
   [cell("12345678901234567890"), cell('it\'s "ok",\nyes'), cell('{"a": 1.10}'), cell("true"), cell("3")],
   [cell("NaN"), cell(""), null, null, null],
 ];
-const target = { schema: "public", table: 'odd"name' };
+const target = { system: "postgresql" as const, schema: "public", table: 'odd"name' };
 
 test("CSV tells an empty string from NULL", () => {
   expect(writeRows("csv", target, columns, rows)).toBe(

@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{AppError, Column, TableKind};
+use crate::{AppError, ByteSink, Column, ErrorCode, TableKind};
 
 #[derive(Clone, Copy)]
 pub struct TablePath<'a> {
@@ -43,10 +44,23 @@ pub enum FilterOp {
     Gt,
     Ge,
     Contains,
+    NotContains,
     StartsWith,
     In,
+    NotIn,
+    Matches,
+    NotMatches,
     IsNull,
     IsNotNull,
+}
+
+impl FilterOp {
+    pub fn is_negative(self) -> bool {
+        matches!(
+            self,
+            Self::Ne | Self::NotContains | Self::NotIn | Self::NotMatches | Self::IsNotNull
+        )
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
@@ -126,6 +140,19 @@ pub struct Affected {
     pub affected: u64,
 }
 
+#[derive(Clone, Copy)]
+pub struct CellPath<'a> {
+    pub table: TablePath<'a>,
+    pub key: &'a RowKey,
+    pub column: &'a str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct FileVersion {
+    pub bytes: Option<u64>,
+    pub version: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum ActionKind {
@@ -183,6 +210,36 @@ pub trait RowDriver: Send + Sync {
     ) -> Result<RowCount, AppError>;
 
     async fn get_row(&self, table: TablePath<'_>, key: &RowKey) -> Result<RowCells, AppError>;
+
+    async fn get_row_start(
+        &self,
+        table: TablePath<'_>,
+        key: &RowKey,
+        _binary_limit: u32,
+    ) -> Result<RowCells, AppError> {
+        self.get_row(table, key).await
+    }
+
+    async fn file_version(&self, _cell: CellPath<'_>) -> Result<FileVersion, AppError> {
+        Err(ErrorCode::Unsupported.into())
+    }
+
+    async fn read_file(
+        &self,
+        _cell: CellPath<'_>,
+        _sink: &mut dyn ByteSink,
+    ) -> Result<(), AppError> {
+        Err(ErrorCode::Unsupported.into())
+    }
+
+    async fn write_file(
+        &self,
+        _cell: CellPath<'_>,
+        _version: &str,
+        _content: Bytes,
+    ) -> Result<Affected, AppError> {
+        Err(ErrorCode::Unsupported.into())
+    }
 
     async fn insert_row(
         &self,

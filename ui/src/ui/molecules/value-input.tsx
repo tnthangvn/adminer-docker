@@ -1,4 +1,5 @@
 import type { KeyboardEventHandler } from "react";
+import { useTranslation } from "react-i18next";
 import type { ColumnKind } from "@/client/api/generated/model";
 import { DateInput } from "@/ui/molecules/date-input";
 import { DecimalInput } from "@/ui/primitives/decimal-input";
@@ -33,11 +34,13 @@ export function ValueInput({
   onNull,
   ...props
 }: ValueInputProps) {
+  const { t } = useTranslation();
   if (kind === "boolean" || kind === "enum") {
     const known = kind === "boolean" ? ["true", "false"] : (enumValues ?? []);
     const values = value && !known.includes(value) ? [value, ...known] : known;
     const isNull = value === null && onNull !== undefined && emptyLabel === "NULL";
-    const current = value ? optionOf(value) : isNull ? NULL_OPTION : "";
+    const isChosen = value !== null && values.includes(value);
+    const current = isChosen ? optionOf(value) : isNull ? NULL_OPTION : "";
 
     return (
       <Select
@@ -52,7 +55,7 @@ export function ValueInput({
         {current === "" && <option value="">{emptyLabel}</option>}
         {values.map((option) => (
           <option key={option} value={optionOf(option)}>
-            {option}
+            {option || t("data.emptyText")}
           </option>
         ))}
         {onNull && <option value={NULL_OPTION}>NULL</option>}

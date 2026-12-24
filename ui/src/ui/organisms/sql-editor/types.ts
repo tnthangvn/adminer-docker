@@ -1,3 +1,5 @@
+import type { System } from "@/client/api/generated/model";
+
 export type SqlTable = { name: string; columns: string[] };
 
 export type SqlMark = { from: number; message: string };
@@ -9,7 +11,8 @@ export type CodeAreaProps = {
   label: string;
   hint: string;
   suggestionsLabel: string;
-  schema: string;
+  system: System;
+  place: string;
   tables: SqlTable[];
   marks: SqlMark[];
   onChange: (value: string) => void;

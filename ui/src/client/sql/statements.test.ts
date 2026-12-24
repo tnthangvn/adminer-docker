@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { databaseOffset, splitStatements, statementAt } from "@/client/sql/statements";
+import mysqlCases from "../../../../crates/drivers/src/mysql/split-cases.json";
+import sqliteCases from "../../../../crates/drivers/src/sqlite/split-cases.json";
+import { databaseOffset, splitStatements, statementAt, takePart } from "@/client/sql/statements";
 
-const pieces = (sql: string) => splitStatements(sql).map(({ from, to }) => sql.slice(from, to));
+const pieces = (sql: string) => splitStatements(sql, "postgresql").map(({ from, to }) => sql.slice(from, to));
 
 describe("splitStatements", () => {
   it.each([
@@ -46,7 +48,7 @@ describe("splitStatements", () => {
   it("reads a megabyte of statements quickly", () => {
     const sql = "insert into box values (1, 'a;b', $$c;d$$);\n".repeat(24_000);
     const start = performance.now();
-    expect(splitStatements(sql)).toHaveLength(24_000);
+    expect(splitStatements(sql, "postgresql")).toHaveLength(24_000);
     expect(performance.now() - start).toBeLessThan(500);
   });
 });
@@ -54,7 +56,7 @@ describe("splitStatements", () => {
 describe("statementAt", () => {
   const sql = "select 1;  \n\nselect 2; select 3;\n\n";
   const at = (position: number) => {
-    const found = statementAt(sql, splitStatements(sql), position);
+    const found = statementAt(sql, splitStatements(sql, "postgresql"), position);
     return found && sql.slice(found.from, found.to);
   };
 
@@ -78,4 +80,48 @@ it("turns a database position into a place in the text", () => {
   expect(sql.slice(databaseOffset(sql, 12))).toBe("frm");
   expect(databaseOffset(sql, 1)).toBe(0);
   expect(databaseOffset(sql, 999)).toBe(sql.length);
+});
+
+describe.each([
+  ["mysql", mysqlCases],
+  ["sqlite", sqliteCases],
+] as const)("splitStatements for %s, with the cases the server uses", (system, cases) => {
+  it.each(cases)("handles $name", ({ sql, statements }) => {
+    const found = splitStatements(sql, system).map(({ from, to }) => sql.slice(from, to));
+    expect(found).toHaveLength(statements.length);
+    found.forEach((piece, index) => {
+      const statement = statements[index]!;
+      expect(piece.startsWith(statement)).toBe(true);
+      expect(piece.slice(statement.length)).toMatch(/^\s*(?:;|;;|\$\$|\/\/)?$/);
+    });
+  });
+
+  it("reads a megabyte of statements quickly", () => {
+    const sql = "insert into box values (1, 'a;b', \"c;d\");\n".repeat(24_000);
+    const start = performance.now();
+    expect(splitStatements(sql, system)).toHaveLength(24_000);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("reads a very long string", () => {
+    const sql = `select '${"''\\\\x".repeat(300_000)}'; select 2`;
+    expect(splitStatements(sql, system)).toHaveLength(2);
+  });
+});
+
+describe("takePart", () => {
+  const sql = "select 1;\ndelimiter //\ncreate trigger t begin a; b; end//\ndelimiter ;\nselect 2;";
+
+  it("keeps the delimiter of a MySQL statement, and its place in the text", () => {
+    const [first, trigger, last] = splitStatements(sql, "mysql").map((statement) => takePart(sql, statement, "mysql"));
+    expect(first).toEqual({ sql: "select 1;", from: 0 });
+    expect(trigger?.sql).toBe("DELIMITER //\ncreate trigger t begin a; b; end//");
+    expect(splitStatements(trigger!.sql, "mysql")).toHaveLength(1);
+    expect(trigger!.from + trigger!.sql.indexOf("create")).toBe(sql.indexOf("create"));
+    expect(last?.sql).toBe("select 2;");
+  });
+
+  it("changes nothing for other systems", () => {
+    expect(takePart(sql, { from: 10, to: 22 }, "postgresql")).toEqual({ sql: "delimiter //", from: 10 });
+  });
 });

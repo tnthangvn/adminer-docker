@@ -71,11 +71,16 @@
     "clear": "Bỏ chọn",
     "running": "Đang chạy…",
     "cancel": "Huỷ",
+    "vacuumFile": "Vacuum cả file",
     "done": {
       "analyze_one": "Đã analyze {{value}} bảng",
       "analyze_other": "Đã analyze {{value}} bảng",
       "vacuum_one": "Đã vacuum {{value}} bảng",
       "vacuum_other": "Đã vacuum {{value}} bảng",
+      "optimize_one": "Đã optimize {{value}} bảng",
+      "optimize_other": "Đã optimize {{value}} bảng",
+      "vacuumFile_one": "Đã vacuum cả file",
+      "vacuumFile_other": "Đã vacuum cả file",
       "truncate_one": "Đã xoá hết dữ liệu của {{value}} bảng",
       "truncate_other": "Đã xoá hết dữ liệu của {{value}} bảng",
       "drop_one": "Đã xoá {{value}} bảng",
@@ -98,6 +103,8 @@
     "dropAction_other": "Drop {{value}} bảng",
     "dropCascade": "Xoá cả những gì phụ thuộc vào các bảng này",
     "dropCascadeHint": "Các view dựng trên bảng và khoá ngoại trỏ tới bảng cũng bị xoá.",
+    "dropKeys": "Xoá cả khoá ngoại trỏ tới các bảng này",
+    "dropKeysHint": "Nếu không chọn mà có bảng khác đang trỏ tới thì không bảng nào thay đổi. View dựng trên bảng vẫn còn nhưng không chạy được nữa.",
     "type_one": "Gõ tên bảng {{text}} để xác nhận",
     "type_other": "Gõ số bảng, {{text}}, để xác nhận"
   }

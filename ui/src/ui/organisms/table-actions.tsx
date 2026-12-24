@@ -1,14 +1,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { getListTablesQueryKey, useRunTableAction } from "@/client/api/generated/browse/browse";
-import { ActionKind, type ActionResult, type Table } from "@/client/api/generated/model";
+import { useGetConnection } from "@/client/api/generated/connection/connection";
+import { ActionKind, type ActionResult, System, type Table } from "@/client/api/generated/model";
 import { queriesUnder } from "@/client/api/query-url";
 import { formatNumber } from "@/client/format";
 import { useLocale } from "@/client/hooks/use-locale";
+import { schemaPagePath } from "@/client/paths";
 import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ConfirmDialog } from "@/ui/molecules/confirm-dialog";
 import { ErrorDetail } from "@/ui/molecules/error-detail";
+import { MoveTables } from "@/ui/organisms/alter/move-tables";
+import type { ExportPageState } from "@/ui/organisms/export-form/schema-export";
 import { MutationError } from "@/ui/organisms/table-data/mutation-error";
 import { Button } from "@/ui/primitives/button";
 
@@ -26,10 +31,17 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [asked, setAsked] = useState<DangerousAction>();
   const [isCascading, setIsCascading] = useState(false);
+  const [isMoving, setIsMoving] = useState(false);
   const [done, setDone] = useState<string>();
   const { connectionId, database, schema } = address;
+  const { data: connection } = useGetConnection(connectionId);
+  const canMove = connection?.capabilities?.alter && connection.capabilities.schemas;
+  const isMysql = connection?.system === System.mysql;
+  const isSqlite = connection?.system === System.sqlite;
+  const vacuum = isMysql ? "optimize" : isSqlite ? "vacuumFile" : "vacuum";
 
   const { mutate, reset, isPending, error, data, variables } = useRunTableAction({
     mutation: {
@@ -38,7 +50,7 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
         void queryClient.invalidateQueries(queriesUnder(url));
         if (results.some((result) => result.error)) return;
         const amount = { count: results.length, value: formatNumber(results.length, locale) };
-        setDone(t(`browse.actions.done.${action}`, amount));
+        setDone(t(`browse.actions.done.${action === ActionKind.vacuum ? vacuum : action}`, amount));
         setAsked(undefined);
         onClear();
       },
@@ -78,8 +90,23 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
               Analyze
             </Button>
             <Button className="shrink-0" disabled={isPending} onClick={() => run(ActionKind.vacuum)}>
-              Vacuum
+              {isMysql ? "Optimize" : isSqlite ? t("browse.actions.vacuumFile") : "Vacuum"}
             </Button>
+            <Button
+              className="shrink-0"
+              onClick={() =>
+                void navigate(schemaPagePath(address, "export"), {
+                  state: { tables: names } satisfies ExportPageState,
+                })
+              }
+            >
+              {t("transfer.export.menu")}
+            </Button>
+            {canMove && (
+              <Button className="shrink-0" disabled={isPending} onClick={() => setIsMoving(true)}>
+                {t("alter.move.action")}
+              </Button>
+            )}
             <Button variant="link" className="shrink-0" onClick={onClear}>
               {t("browse.actions.clear")}
             </Button>
@@ -99,6 +126,18 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
           </>
         )}
       </div>
+      {isMoving && names.length > 0 && (
+        <MoveTables
+          address={address}
+          names={names}
+          onMoved={(toSchema) => {
+            setDone(t("alter.move.done", { count: names.length, schema: toSchema }));
+            setIsMoving(false);
+            onClear();
+          }}
+          onCancel={() => setIsMoving(false)}
+        />
+      )}
       {asked && names.length > 0 && (
         <ConfirmDialog
           key={asked}
@@ -119,12 +158,16 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
           {names.length > 1 && (
             <p className="max-h-28 overflow-auto font-mono text-xs wrap-anywhere text-muted">{names.join(", ")}</p>
           )}
-          <CheckboxField
-            label={t(`browse.actions.${asked}Cascade`)}
-            hint={t(`browse.actions.${asked}CascadeHint`)}
-            checked={isCascading}
-            onChange={setIsCascading}
-          />
+          {!isSqlite && (
+            <CheckboxField
+              label={t(isMysql && asked === "drop" ? "browse.actions.dropKeys" : `browse.actions.${asked}Cascade`)}
+              hint={t(
+                isMysql && asked === "drop" ? "browse.actions.dropKeysHint" : `browse.actions.${asked}CascadeHint`,
+              )}
+              checked={isCascading}
+              onChange={setIsCascading}
+            />
+          )}
         </ConfirmDialog>
       )}
     </div>

@@ -145,22 +145,46 @@ SELECT json_build_object(
             ),
             'unique', i.indisunique,
             'primary', i.indisprimary,
-            'method', m.amname,
             'identifier', t.schema_identifier || '.' || quote_ident(c.relname),
             'definition', replace(
                 pg_get_indexdef(c.oid),
                 format('INDEX %I ON ONLY ', c.relname),
                 format('INDEX %I ON ', c.relname)
             ),
-            'constraint', EXISTS (
-                SELECT FROM pg_constraint k
-                WHERE k.conindid = c.oid AND k.conrelid = t.oid AND k.contype IN ('p', 'u', 'x')
-            ),
+            'constraint', k.oid IS NOT NULL,
+            'method', m.amname,
+            'rest', CASE WHEN starts_with(w.definition, w.usual_start)
+                THEN substr(w.definition, length(w.usual_start) + 1) END,
             'comment', quote_literal(obj_description(c.oid, 'pg_class'))
         )
         FROM pg_index i
         JOIN pg_class c ON c.oid = i.indexrelid
         JOIN pg_am m ON m.oid = c.relam
+        LEFT JOIN pg_constraint k ON k.conindid = c.oid AND k.conrelid = t.oid
+            AND k.contype IN ('p', 'u', 'x')
+        CROSS JOIN LATERAL (
+            SELECT CASE
+                WHEN k.oid IS NULL THEN replace(
+                    pg_get_indexdef(c.oid),
+                    format('INDEX %I ON ONLY ', c.relname),
+                    format('INDEX %I ON ', c.relname)
+                )
+                ELSE pg_get_constraintdef(k.oid)
+            END AS definition,
+            CASE
+                WHEN i.indisprimary THEN 'PRIMARY KEY '
+                WHEN k.contype = 'u' THEN 'UNIQUE '
+                ELSE format(
+                    'CREATE %sINDEX %I ON %s USING %I ',
+                    CASE WHEN i.indisunique THEN 'UNIQUE ' END, c.relname, t.identifier, m.amname
+                )
+            END || (
+                SELECT '(' || string_agg(quote_ident(a.attname), ', ' ORDER BY u.position) || ')'
+                FROM unnest(i.indkey) WITH ORDINALITY u (attnum, position)
+                JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = u.attnum
+                WHERE u.position <= i.indnkeyatts
+            ) AS usual_start
+        ) w
         WHERE i.indrelid = t.oid
         ORDER BY i.indisprimary DESC, c.relname
     ),
@@ -176,11 +200,26 @@ SELECT json_build_object(
             'identifier', quote_ident(k.conname),
             'definition', pg_get_constraintdef(k.oid),
             'inherited', k.conparentid <> 0,
+            'rest', CASE WHEN starts_with(w.definition, w.usual_start)
+                THEN substr(w.definition, length(w.usual_start) + 1) END,
             'comment', quote_literal(obj_description(k.oid, 'pg_constraint'))
         )
         FROM foreign_key k
         JOIN pg_class c ON c.oid = k.confrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL (
+            SELECT pg_get_constraintdef(k.oid) AS definition,
+                format(
+                    'FOREIGN KEY (%s) REFERENCES %I.%I(%s)',
+                    (SELECT string_agg(quote_ident(x), ', ') FROM unnest(k.columns) x),
+                    n.nspname, c.relname,
+                    (SELECT string_agg(quote_ident(x), ', ') FROM unnest(k.referenced_columns) x)
+                )
+                || (SELECT CASE WHEN x.code <> 'a' THEN ' ON UPDATE ' || x.name ELSE '' END
+                    FROM action x WHERE x.code = k.confupdtype::text)
+                || (SELECT CASE WHEN x.code <> 'a' THEN ' ON DELETE ' || x.name ELSE '' END
+                    FROM action x WHERE x.code = k.confdeltype::text) AS usual_start
+        ) w
         WHERE k.conrelid = t.oid AND NOT EXISTS (
             SELECT FROM pg_constraint p WHERE p.oid = k.conparentid AND p.conrelid = k.conrelid
         )
@@ -250,7 +289,7 @@ FROM target t";
 
 const DEPENDENCIES: &str = "\
 WITH RECURSIVE edge AS (
-    SELECT 0::oid AS from_class, 0::oid AS from_id, 'pg_class'::regclass::oid AS class, $1 AS id
+    SELECT 0::oid AS from_class, 0::oid AS from_id, unnest($1) AS class, unnest($2) AS id
     UNION
     SELECT e.class, e.id, next.class, next.id
     FROM edge e
@@ -275,6 +314,7 @@ WITH RECURSIVE edge AS (
                 d.classid IN (
                     'pg_attrdef'::regclass, 'pg_constraint'::regclass, 'pg_trigger'::regclass
                 )
+                OR d.classid = 'pg_rewrite'::regclass AND d.deptype = 'i'
                 OR d.classid = 'pg_class'::regclass AND EXISTS (
                     SELECT FROM pg_class r WHERE r.oid = d.objid AND r.relkind IN ('i', 'I', 'c')
                 )
@@ -345,7 +385,7 @@ WITH RECURSIVE edge AS (
             FROM pg_depend d
             JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
             WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'a'
-                AND d.refclassid = 'pg_class'::regclass AND d.refobjid = $1
+                AND d.refclassid = 'pg_class'::regclass AND d.refobjid = ANY ($2)
         )
     )
     FROM needed o
@@ -475,7 +515,9 @@ SELECT json_build_object(
     )
 )::text";
 
-type Node = (u32, u32);
+pub const PG_CLASS: u32 = 1259;
+
+pub type Node = (u32, u32);
 
 #[derive(Deserialize)]
 struct Details {
@@ -556,13 +598,23 @@ struct Requirements {
 }
 
 #[derive(Deserialize)]
-struct Object {
-    node: Node,
-    schema: Option<String>,
-    definition: ddl::Dependency,
+pub struct Object {
+    pub node: Node,
+    pub schema: Option<String>,
+    pub definition: ddl::Dependency,
+}
+
+pub struct Loaded {
+    pub oid: u32,
+    pub structure: Structure,
+    pub relation: ddl::Relation,
 }
 
 pub async fn read(client: &Client, table: TablePath<'_>) -> Result<Structure, AppError> {
+    Ok(load(client, table).await?.structure)
+}
+
+pub async fn load(client: &Client, table: TablePath<'_>) -> Result<Loaded, AppError> {
     execute(client, QUALIFY_NAMES).await?;
     let answer = query(
         client,
@@ -573,17 +625,14 @@ pub async fn read(client: &Client, table: TablePath<'_>) -> Result<Structure, Ap
     .ok_or(ErrorCode::TableNotFound)?;
     let details: Details = parse(&answer)?;
     let relation: ddl::Relation = parse(&answer)?;
-    let answer = query(client, DEPENDENCIES, &[(&details.oid, Type::OID)])
-        .await?
-        .ok_or(ErrorCode::Unexpected)?;
-    let requirements: Requirements = parse(&answer)?;
     execute(client, USUAL_NAMES).await?;
+    let requirements = requirements(client, &[(PG_CLASS, details.oid)]).await?;
     let columns = column::columns(client, details.oid).await?;
 
-    let (dependency_schemas, dependencies): (Vec<_>, Vec<_>) = in_creation_order(requirements)
+    let (dependency_schemas, dependencies): (Vec<_>, Vec<_>) = requirements
         .into_iter()
-        .filter(|object| !relation.needs_other_tables() || object.definition.is_repeatable())
         .map(|object| (object.schema, object.definition))
+        .filter(|(_, object)| !relation.needs_other_tables() || object.is_repeatable())
         .unzip();
     let schemas: BTreeSet<_> = dependency_schemas
         .into_iter()
@@ -594,7 +643,7 @@ pub async fn read(client: &Client, table: TablePath<'_>) -> Result<Structure, Ap
         .collect();
     let create_sql = ddl::script(&relation, &schemas, &dependencies);
 
-    Ok(Structure {
+    let structure = Structure {
         kind: table_kind(details.kind as u8 as i8),
         comment: details.comment_text,
         columns: columns
@@ -670,10 +719,29 @@ pub async fn read(client: &Client, table: TablePath<'_>) -> Result<Structure, Ap
             .filter(|partition| partition.direct)
             .map(|partition| partition.name)
             .collect(),
-        partition_key: relation.partition_key,
-        view_definition: relation.view_definition,
+        partition_key: relation.partition_key.clone(),
+        view_definition: relation.view_definition.clone(),
         create_sql,
+    };
+    Ok(Loaded {
+        oid: details.oid,
+        structure,
+        relation,
     })
+}
+
+pub async fn requirements(client: &Client, roots: &[Node]) -> Result<Vec<Object>, AppError> {
+    let (classes, ids): (Vec<_>, Vec<_>) = roots.iter().copied().unzip();
+    execute(client, QUALIFY_NAMES).await?;
+    let answer = query(
+        client,
+        DEPENDENCIES,
+        &[(&classes, Type::OID_ARRAY), (&ids, Type::OID_ARRAY)],
+    )
+    .await?
+    .ok_or(ErrorCode::Unexpected)?;
+    execute(client, USUAL_NAMES).await?;
+    Ok(in_creation_order(parse(&answer)?))
 }
 
 async fn execute(client: &Client, statement: &str) -> Result<(), AppError> {

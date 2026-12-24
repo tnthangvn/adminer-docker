@@ -60,7 +60,7 @@ const details = () => screen.getByRole("complementary", { name: "Table details" 
 describe("SchemaCanvas", () => {
   it("says so when the schema has no tables", () => {
     setup({ tables: [], foreignKeys: [] });
-    expect(screen.getByText("This schema has no tables yet")).toBeTruthy();
+    expect(screen.getByText("There are no tables yet")).toBeTruthy();
   });
 
   it("offers every table as text and opens the chosen one", async () => {

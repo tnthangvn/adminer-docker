@@ -5,17 +5,24 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = ["postgres"]
-postgres = ["dep:rustls", "dep:serde", "dep:serde_json", "dep:tokio-postgres", "dep:tokio-postgres-rustls"]
+default = ["mysql", "postgres", "redis", "sqlite"]
+mysql = ["dep:bytes", "dep:futures-util", "dep:mysql_async", "dep:rustls", "dep:serde", "dep:serde_json", "tokio/io-util"]
+postgres = ["dep:bytes", "dep:futures-util", "dep:rustls", "dep:serde", "dep:serde_json", "dep:tokio-postgres", "dep:tokio-postgres-rustls"]
 redis = ["dep:base64", "dep:getrandom", "dep:redis", "dep:rustls", "dep:tokio-rustls"]
+sqlite = ["dep:bytes", "dep:ring", "dep:rusqlite"]
 
 [dependencies]
 async-trait.workspace = true
 base64 = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
 ig-core.workspace = true
-redis = { workspace = true, optional = true }
-rustls = { workspace = true, optional = true }
+mysql_async = { workspace = true, optional = true }
+redis= { workspace = true, optional = true }
+ring = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
+rustls= { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
@@ -24,5 +31,11 @@ tokio-postgres-rustls = { workspace = true, optional = true }
 tokio-rustls = { workspace = true, optional = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util", "time"] }
+async-trait.workspace = true
+bytes.workspace = true
+mysql_async.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "process", "test-util", "time"] }
 tokio-postgres.workspace = true

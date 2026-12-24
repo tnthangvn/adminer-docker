@@ -8,7 +8,7 @@ import { PasswordNeededContext } from "@/client/hooks/use-password-needed";
 
 export type ConnectState = { connectionEnded?: boolean } | null;
 
-const openConnectionId = () => matchPath("/c/:connectionId/*", location.pathname)?.params.connectionId ?? null;
+const openConnectionId = () => matchPath("/:area/:connectionId/*", location.pathname)?.params.connectionId ?? null;
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const navigate = useNavigate();

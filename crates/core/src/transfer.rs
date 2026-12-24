@@ -1,0 +1,138 @@
+use async_trait::async_trait;
+use bytes::Bytes;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+
+use crate::{AppError, Filter, TablePath};
+
+#[derive(Clone, Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query)]
+pub struct SqlImport {
+    pub schema: String,
+    pub stop_on_error: bool,
+    pub transaction: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlImportReport {
+    pub statements: u64,
+    pub failed: u64,
+    #[schema(max_items = 100)]
+    pub errors: Vec<SqlImportError>,
+    pub elapsed_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SqlImportError {
+    pub statement: u64,
+    pub line: u64,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ImportProgress {
+    pub statements: u64,
+    pub saved: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RowFormat {
+    Csv,
+    Tsv,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RowImportMode {
+    Insert,
+    Upsert,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RowImport {
+    #[param(inline)]
+    pub format: RowFormat,
+    pub header: bool,
+    #[param(inline)]
+    pub mode: RowImportMode,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ImportedRows {
+    pub rows: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ExportFormat {
+    Sql,
+    Csv,
+    Tsv,
+    Json,
+}
+
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+pub struct ExportScope {
+    pub schema: String,
+    #[serde(default)]
+    pub everything: bool,
+    #[serde(default)]
+    pub tables: Vec<ExportedTable>,
+}
+
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+pub struct ExportedTable {
+    pub name: String,
+    pub structure: bool,
+    pub data: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRequest {
+    pub scope: ExportScope,
+    pub format: ExportFormat,
+    pub gzip: bool,
+    pub drop_existing: bool,
+    #[serde(default)]
+    pub filters: Vec<Filter>,
+}
+
+#[async_trait]
+pub trait ByteSource: Send {
+    async fn next(&mut self) -> Result<Option<Bytes>, AppError>;
+}
+
+#[async_trait]
+pub trait ByteSink: Send {
+    async fn start_file(&mut self, table: &str) -> Result<(), AppError>;
+    async fn write(&mut self, bytes: Bytes) -> Result<(), AppError>;
+}
+
+#[async_trait]
+pub trait TransferDriver: Send + Sync {
+    async fn export(
+        &self,
+        database: &str,
+        request: &ExportRequest,
+        sink: &mut dyn ByteSink,
+    ) -> Result<(), AppError>;
+
+    async fn import_sql(
+        &self,
+        database: &str,
+        options: &SqlImport,
+        source: &mut dyn ByteSource,
+    ) -> Result<SqlImportReport, AppError>;
+
+    async fn import_rows(
+        &self,
+        table: TablePath<'_>,
+        options: &RowImport,
+        source: &mut dyn ByteSource,
+    ) -> Result<ImportedRows, AppError>;
+}

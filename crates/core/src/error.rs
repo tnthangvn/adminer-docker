@@ -3,12 +3,20 @@ use std::fmt;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::ImportProgress;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub enum ErrorCode {
     #[serde(rename = "AUTH.TOKEN_REQUIRED")]
     TokenRequired,
     #[serde(rename = "AUTH.FORBIDDEN_ORIGIN")]
     ForbiddenOrigin,
+    #[serde(rename = "AUTH.PASSWORD_REQUIRED")]
+    AccessPasswordRequired,
+    #[serde(rename = "AUTH.PASSWORD_WRONG")]
+    AccessPasswordWrong,
+    #[serde(rename = "AUTH.TOO_MANY_ATTEMPTS")]
+    TooManyAttempts,
     #[serde(rename = "ROUTE.NOT_FOUND")]
     RouteNotFound,
     #[serde(rename = "REQUEST.INVALID")]
@@ -21,12 +29,22 @@ pub enum ErrorCode {
     TimedOut,
     #[serde(rename = "CONNECTION.LOGIN_FAILED")]
     LoginFailed,
+    #[serde(rename = "CONNECTION.SIGN_IN_NOT_SUPPORTED")]
+    SignInNotSupported,
     #[serde(rename = "CONNECTION.DATABASE_NOT_FOUND")]
     DatabaseNotFound,
+    #[serde(rename = "CONNECTION.FILE_NOT_FOUND")]
+    FileNotFound,
+    #[serde(rename = "CONNECTION.FILE_NOT_A_DATABASE")]
+    FileNotADatabase,
+    #[serde(rename = "CONNECTION.FILE_NOT_ALLOWED")]
+    FileNotAllowed,
     #[serde(rename = "CONNECTION.LOST")]
     ConnectionLost,
     #[serde(rename = "CONNECTION.PASSWORD_NEEDED")]
     PasswordNeeded,
+    #[serde(rename = "CONNECTION.UNSUPPORTED")]
+    Unsupported,
     #[serde(rename = "PROFILE.NOT_FOUND")]
     ProfileNotFound,
     #[serde(rename = "PROFILE.PASSWORD_REQUIRED")]
@@ -41,6 +59,8 @@ pub enum ErrorCode {
     SshLoginFailed,
     #[serde(rename = "SSH.PASSPHRASE_REQUIRED")]
     PassphraseRequired,
+    #[serde(rename = "SSH.PASSPHRASE_WRONG")]
+    PassphraseWrong,
     #[serde(rename = "SSH.KEY_UNREADABLE")]
     KeyUnreadable,
     #[serde(rename = "SSH.KNOWN_HOSTS_UNAVAILABLE")]
@@ -53,14 +73,30 @@ pub enum ErrorCode {
     HostChanged,
     #[serde(rename = "TABLE.NOT_FOUND")]
     TableNotFound,
+    #[serde(rename = "TABLE.EXISTS")]
+    TableExists,
+    #[serde(rename = "TABLE.CHANGED")]
+    TableChanged,
     #[serde(rename = "ROW.NOT_FOUND")]
     RowNotFound,
     #[serde(rename = "ROW.CHANGED")]
     RowChanged,
     #[serde(rename = "ROW.NO_KEY")]
     RowNoKey,
+    #[serde(rename = "KEY.NOT_FOUND")]
+    KeyNotFound,
+    #[serde(rename = "KEY.EXISTS")]
+    KeyExists,
+    #[serde(rename = "KEY.FIELD_EXISTS")]
+    KeyFieldExists,
+    #[serde(rename = "KEY.WRONG_TYPE")]
+    KeyWrongType,
     #[serde(rename = "QUERY.FAILED")]
     QueryFailed,
+    #[serde(rename = "QUERY.CANCELLED")]
+    QueryCancelled,
+    #[serde(rename = "IMPORT.UNREADABLE")]
+    ImportUnreadable,
     #[serde(rename = "INTERNAL.UNEXPECTED")]
     Unexpected,
 }
@@ -78,22 +114,28 @@ pub struct AppError {
     pub code: ErrorCode,
     pub message: Option<String>,
     pub host_key: Option<HostKey>,
+    pub progress: Option<Box<ImportProgress>>,
 }
 
 impl AppError {
     pub fn with_message(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
-            code,
             message: Some(message.into()),
-            host_key: None,
+            ..code.into()
         }
     }
 
     pub fn with_host_key(code: ErrorCode, host_key: HostKey) -> Self {
         Self {
-            code,
-            message: None,
             host_key: Some(host_key),
+            ..code.into()
+        }
+    }
+
+    pub fn with_progress(self, progress: ImportProgress) -> Self {
+        Self {
+            progress: Some(Box::new(progress)),
+            ..self
         }
     }
 }
@@ -104,6 +146,7 @@ impl From<ErrorCode> for AppError {
             code,
             message: None,
             host_key: None,
+            progress: None,
         }
     }
 }

@@ -13,7 +13,7 @@ pub async fn run(
     if search.text.is_empty() || search.limit_per_table == 0 {
         return Err(ErrorCode::RequestInvalid.into());
     }
-    let driver = &registry.find(&path.connection_id)?.driver;
+    let driver = registry.sql(&path.connection_id)?;
     driver
         .find_text(
             &path.database,

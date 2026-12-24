@@ -43,6 +43,14 @@ async fn opens_browses_and_closes_a_connection() {
             "username": request["username"],
             "database": "postgres",
             "via": null,
+            "capabilities": {
+                "sql": true,
+                "schemas": true,
+                "structure": true,
+                "alter": true,
+                "keys": false,
+                "regex": true,
+            },
         })
     );
 
@@ -71,6 +79,10 @@ async fn opens_browses_and_closes_a_connection() {
     let tables = format!("{schemas}/public/tables");
     let (status, answer) = call(&router, "GET", &tables, "").await;
     assert_eq!((status, answer.as_str()), (200, "[]"));
+
+    let (status, answer) = call(&router, "GET", &format!("{path}/redis"), "").await;
+    assert_eq!(status, 422);
+    assert_eq!(json_body(&answer), error_body("CONNECTION.UNSUPPORTED"));
 
     let missing = format!("{path}/databases/kh%C3%B4ng%20c%C3%B3%2F/schemas");
     let (status, answer) = call(&router, "GET", &missing, "").await;

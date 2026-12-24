@@ -118,6 +118,8 @@ pub struct Check {
 pub struct Index {
     pub identifier: String,
     pub definition: String,
+    pub method: String,
+    pub rest: Option<String>,
     pub constraint: bool,
     pub comment: Option<String>,
 }
@@ -127,6 +129,7 @@ pub struct ForeignKey {
     pub identifier: String,
     pub definition: String,
     pub inherited: bool,
+    pub rest: Option<String>,
     pub comment: Option<String>,
 }
 
@@ -294,7 +297,7 @@ impl Relation {
         self.view_definition.is_some() || !self.parents.is_empty()
     }
 
-    fn object_kind(&self) -> &'static str {
+    pub fn object_kind(&self) -> &'static str {
         match self.kind.as_str() {
             "v" => "VIEW",
             "m" => "MATERIALIZED VIEW",
@@ -311,7 +314,7 @@ impl Check {
 }
 
 impl Column {
-    fn definition(&self) -> String {
+    pub fn definition(&self) -> String {
         let mut definition = format!("{} {}", self.identifier, self.type_name);
         if let Some(options) = &self.options {
             definition.push_str(&format!(" OPTIONS ({options})"));
@@ -510,12 +513,12 @@ pub fn add_foreign_keys(relation: &Relation) -> Vec<String> {
     statements
 }
 
-fn add_constraint(relation: &Relation, clause: &str) -> String {
+pub fn add_constraint(relation: &Relation, clause: &str) -> String {
     let kind = relation.object_kind();
     format!("ALTER {kind} {} ADD {clause};", relation.identifier)
 }
 
-fn comment_on(kind: &str, target: &str, text: &str) -> String {
+pub fn comment_on(kind: &str, target: &str, text: &str) -> String {
     format!("COMMENT ON {kind} {target} IS {text};")
 }
 

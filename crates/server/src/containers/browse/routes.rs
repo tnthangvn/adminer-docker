@@ -4,7 +4,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
     actions::{list_databases, list_schemas, list_tables},
-    row_routes,
+    file_routes, row_routes,
 };
 use crate::{
     containers::connection::registry::Registry,
@@ -20,6 +20,7 @@ pub fn router() -> OpenApiRouter<Registry> {
         .routes(routes!(schemas))
         .routes(routes!(tables))
         .merge(row_routes::router())
+        .merge(file_routes::router())
 }
 
 #[utoipa::path(

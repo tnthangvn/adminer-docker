@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { Profile } from "@/client/api/generated/model";
 import { connectsWithoutAsking } from "@/client/profiles";
+import { addressOf } from "@/client/systems";
 import { Button } from "@/ui/primitives/button";
 import { Skeleton } from "@/ui/primitives/skeleton";
 import { cn } from "@/ui/utils";
@@ -41,9 +42,7 @@ export function ProfileList({ profiles, selectedId, onPick, onConnect }: Profile
                   className="min-h-[72px] min-w-0 flex-1 py-2 pl-5 text-left -outline-offset-2! tablet:min-h-15"
                 >
                   <span className="block truncate font-medium">{profile.name}</span>
-                  <span className="block truncate font-mono text-[11px] text-muted">
-                    PostgreSQL, {profile.ssh ? `SSH ${profile.ssh.host}` : profile.server || "localhost:5432"}
-                  </span>
+                  <span className="block truncate font-mono text-[11px] text-muted">{addressOf(profile)}</span>
                   <span className="block text-[11px] text-muted">{noteOf(profile)}</span>
                 </button>
                 {connectsWithoutAsking(profile) && (

@@ -8,6 +8,7 @@ use super::{
     errors::while_querying,
     pool::Lease,
 };
+use crate::common::{refusal, same_result};
 
 const TARGETS: &str = "\
 SELECT c.relname, c.relkind, quote_ident(n.nspname) || '.' || quote_ident(c.relname) AS path
@@ -47,16 +48,6 @@ pub async fn change(
     Ok(same_result(action, None))
 }
 
-pub fn same_result(action: &TableAction, error: Option<&str>) -> ActionResults {
-    let results = action.tables.iter().map(|table| ActionResult {
-        table: table.clone(),
-        error: error.map(str::to_owned),
-    });
-    ActionResults {
-        results: results.collect(),
-    }
-}
-
 pub async fn maintain(
     lease: &Lease,
     schema: &str,
@@ -88,17 +79,6 @@ pub async fn maintain(
         });
     }
     Ok(ActionResults { results })
-}
-
-pub fn refusal(error: AppError) -> Result<String, AppError> {
-    match error {
-        AppError {
-            code: ErrorCode::QueryFailed,
-            message: Some(message),
-            ..
-        } => Ok(message),
-        error => Err(error),
-    }
 }
 
 async fn find(client: &Client, schema: &str, tables: &[String]) -> Result<Vec<Target>, AppError> {

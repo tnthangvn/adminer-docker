@@ -43,6 +43,19 @@ impl TryFrom<ConnectionInput> for ig_store::Connection {
     type Error = ErrorCode;
 
     fn try_from(input: ConnectionInput) -> Result<Self, ErrorCode> {
+        if input.system == System::Sqlite {
+            if input.ssh.is_some() {
+                return Err(ErrorCode::RequestInvalid);
+            }
+            return Ok(Self {
+                system: input.system,
+                server: required(&input.server)?,
+                username: String::new(),
+                password: Some(Secret::new(String::new())),
+                database: None,
+                ssh: None,
+            });
+        }
         Ok(Self {
             system: input.system,
             server: input.server,

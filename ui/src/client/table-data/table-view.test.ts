@@ -44,6 +44,10 @@ test("sends one list item for each line", () => {
   expect(requestFilters([{ column: "note", op: "in", value: 'a\r\n\n b, "c"\n' }])).toEqual([
     { column: "note", op: "in", value: '"a"," b, ""c"""' },
   ]);
+  expect(requestFilters([{ column: "note", op: "notIn", value: "a\nb" }])).toEqual([
+    { column: "note", op: "notIn", value: '"a","b"' },
+  ]);
+  expect(requestFilters([{ column: "note", op: "matches", value: " a,b " }])[0]!.value).toBe(" a,b ");
 });
 
 test("a header goes from ascending to descending to unsorted", () => {

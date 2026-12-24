@@ -7,6 +7,6 @@ pub async fn run(
     table: &TableParams,
     keys: &[RowKey],
 ) -> Result<Affected, AppError> {
-    let driver = &registry.find(&table.connection_id)?.driver;
+    let driver = registry.sql(&table.connection_id)?;
     driver.delete_rows(table.path(), keys).await
 }

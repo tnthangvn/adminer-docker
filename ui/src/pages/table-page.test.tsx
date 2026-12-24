@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
@@ -52,6 +52,7 @@ const cut = (text: string | null, limit: number): Cell | null =>
 let rows: Row[];
 let calls: Call[];
 let replies: Record<string, Reply>;
+let hasRegex: boolean;
 const user = userEvent.setup();
 
 const sent = (method: string, end: string) =>
@@ -59,7 +60,8 @@ const sent = (method: string, end: string) =>
 const lastSearch = () => sent("POST", "/rows/search").at(-1) as RowSearch;
 
 vi.stubGlobal("fetch", async (url: string, { method = "GET", body }: RequestInit) => {
-  const call = { method, path: decodeURIComponent(url), body: (body ? JSON.parse(String(body)) : {}) as Body };
+  const sentBody = typeof body === "string" ? JSON.parse(body) : (body ?? {});
+  const call = { method, path: decodeURIComponent(url), body: sentBody as Body };
   calls.push(call);
   const reply = replies[`${method} ${call.path}`];
   if (!reply) throw new TypeError(`No reply for ${method} ${call.path}`);
@@ -72,6 +74,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   await changeLocale("en");
   calls = [];
+  hasRegex = true;
   rows = [
     ["1", "7", "open", "first", '{"a":1}', "2026-01-02", "10.50"],
     ["2", null, "paid", "", null, "2026-01-03", "3"],
@@ -81,7 +84,13 @@ beforeEach(async () => {
   replies = {
     "GET /api/connections/k1": () => [
       200,
-      { id: "k1", system: "postgresql", server: "db.local:5432", username: "ann" },
+      {
+        id: "k1",
+        system: "postgresql",
+        server: "db.local:5432",
+        username: "ann",
+        capabilities: { sql: true, schemas: true, structure: true, alter: true, keys: false, regex: hasRegex },
+      },
     ],
     [`GET ${BASE}/tables`]: () => [
       200,
@@ -135,6 +144,9 @@ const cell = (row: number, name: string) =>
   grid().querySelector<HTMLElement>(`[data-row="${row}"] [data-column="${name}"]`)!;
 const field = (panel: HTMLElement, name: string) => within(panel).getByLabelText(new RegExp(`^${name} `));
 
+const fillOf = (panel: HTMLElement, name: string) =>
+  within(panel).getByRole<HTMLSelectElement>("combobox", { name: `How to fill ${name}` });
+
 test("shows NULL, empty text, numbers and links to other rows", async () => {
   await open();
   expect(cell(1, "buyer_id").textContent).toBe("NULL");
@@ -172,6 +184,225 @@ test("adds a filter, and a pasted list becomes one of several values", async () 
   await user.click(screen.getByRole("button", { name: "Apply" }));
   await waitFor(() => expect(lastSearch().filters).toEqual([{ column: "note", op: "in", value: '"a,b"," ""c"""' }]));
   expect(screen.getByRole("button", { name: "Change filter on note" }).textContent).toContain("is one of");
+});
+
+async function pickFilter(column: string, op: string) {
+  await user.click(screen.getByRole("button", { name: "Add filter" }));
+  await user.type(screen.getByRole("searchbox", { name: "Find a column" }), `${column}{Enter}`);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Comparison" }), op);
+}
+const apply = () => screen.getByRole<HTMLButtonElement>("button", { name: "Apply" });
+
+test("leaves out a list of values and says that NULL is left out too", async () => {
+  await open();
+  await pickFilter("note", "notIn");
+  expect(screen.getByText("Rows with NULL here are left out.")).toBeTruthy();
+  expect(apply().disabled).toBe(true);
+  await user.type(screen.getByRole("textbox", { name: "Value" }), "a{Enter}b");
+  await user.click(apply());
+  await waitFor(() => expect(lastSearch().filters).toEqual([{ column: "note", op: "notIn", value: '"a","b"' }]));
+  expect(screen.getByRole("button", { name: "Change filter on note" }).textContent).toContain("a, b");
+});
+
+test("shows what is wrong with a regex before using it", async () => {
+  await open();
+  await pickFilter("note", "matches");
+  expect(apply().disabled).toBe(true);
+  const value = screen.getByRole("textbox", { name: "Value" });
+  await user.type(value, "a(");
+  const count = `POST ${BASE}/tables/orders/rows/count`;
+  const counted = replies[count]!;
+  replies[count] = () => [422, { error: { code: "QUERY.FAILED", message: "parentheses () not balanced" } }];
+  await user.click(apply());
+  expect((await screen.findByRole("alert")).textContent).toBe("parentheses () not balanced");
+  expect(value.getAttribute("aria-invalid")).toBe("true");
+  expect(lastSearch().filters).toEqual([]);
+
+  replies[count] = counted;
+  await user.type(value, ") ");
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(apply());
+  await waitFor(() => expect(lastSearch().filters).toEqual([{ column: "note", op: "matches", value: "a() " }]));
+});
+
+test("offers no regex when the database has none", async () => {
+  hasRegex = false;
+  await open();
+  await pickFilter("note", "notContains");
+  expect(screen.queryByRole("option", { name: "matches regex" })).toBeNull();
+});
+
+test("fills a cell with a function of the database", async () => {
+  await open();
+  const panel = await startEditing();
+  const options = (name: string) => Array.from(fillOf(panel, name).options, ({ text }) => text);
+  expect(options("buyer_id")).toEqual(["Value", "NULL", "Increase by", "Decrease by", "SQL"]);
+  expect(options("due")).toEqual(["Value", "Today", "SQL"]);
+
+  await user.selectOptions(fillOf(panel, "due"), "Today");
+  expect((field(panel, "due") as HTMLInputElement).value).toBe("current_date");
+  await user.selectOptions(fillOf(panel, "buyer_id"), "Increase by");
+  await user.selectOptions(fillOf(panel, "note"), "SQL");
+  await press("Save");
+  expect(within(panel).getByText("Enter a number, for example 1234.5.")).toBeTruthy();
+  expect(within(panel).getByText("Enter an expression.")).toBeTruthy();
+  await user.type(field(panel, "buyer_id"), "2");
+  await user.type(field(panel, "note"), " upper(note) ");
+  await press("Save");
+  await screen.findByText("Saved");
+  expect(sent("PATCH", "/rows")[0]!.values).toEqual({
+    buyer_id: { kind: "expression", sql: '"buyer_id" + 2' },
+    due: { kind: "expression", sql: "current_date" },
+    note: { kind: "expression", sql: " upper(note) " },
+  });
+});
+
+test("shows the reason next to the only expression the database refuses", async () => {
+  await open();
+  const panel = await startEditing();
+  await user.selectOptions(fillOf(panel, "note"), "SQL");
+  await user.type(field(panel, "note"), "nope()");
+  replies[`PATCH ${BASE}/tables/orders/rows`] = () => [
+    422,
+    { error: { code: "QUERY.FAILED", message: "function nope() does not exist" } },
+  ];
+  await press("Save");
+  const reason = await within(panel).findByRole("alert");
+  expect(reason.textContent).toContain("function nope() does not exist");
+  expect(field(panel, "note").getAttribute("aria-describedby")).toBe(reason.parentElement!.id);
+});
+
+test("closes the row when its new key is not known", async () => {
+  await open();
+  const panel = await startEditing();
+  await user.selectOptions(fillOf(panel, "id"), "Increase by");
+  await user.type(field(panel, "id"), "10");
+  await press("Save");
+  await screen.findByText("Saved");
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Row 1" })).toBeNull());
+});
+
+const FILE = `${BASE}/tables/orders/rows/file`;
+
+async function openRowWithFile(text: string | null) {
+  const photo = column("photo", "binary");
+  const read = replies[`POST ${BASE}/tables/orders/rows/get`]!;
+  replies[`GET ${BASE}/tables/orders/columns`] = () => [
+    200,
+    { kind: "table", columns: [...columns, photo], rowKey: ["id"], comment: null },
+  ];
+  replies[`POST ${BASE}/tables/orders/rows/get`] = async (body) => {
+    const [status, row] = await read(body);
+    return [status, { cells: [...(row as { cells: Cell[] }).cells, cut(text, body.binaryLimit!)] }];
+  };
+  replies[`GET ${FILE}/version?column=photo&key={"id":"1"}`] = () => [200, { bytes: 3, version: "v1" }];
+  await open();
+  await user.click(screen.getByRole("button", { name: "Open row 1" }));
+  return screen.findByRole("complementary", { name: "Row 1" });
+}
+
+test("replaces a file, and asks when someone else changed it", async () => {
+  const panel = await openRowWithFile("\\x010203");
+  await user.click(await within(panel).findByRole("button", { name: "Replace with a file…" }));
+  await within(panel).findByText("3 B");
+  const input = within(panel).getByLabelText<HTMLInputElement>("File for this cell");
+  const large = new File(["x"], "large.bin");
+  Object.defineProperty(large, "size", { value: 64 * 1024 ** 2 + 1 });
+  await user.upload(input, large);
+  expect(within(panel).getByRole("alert").textContent).toBe("This file is 64.0 MB. The limit is 64.0 MB.");
+  expect(within(panel).queryByRole("button", { name: "Save file" })).toBeNull();
+
+  const file = new File(["mine"], "photo.png");
+  await user.upload(input, file);
+  expect(within(panel).getByText("photo.png")).toBeTruthy();
+  expect(blocksClosingTheTab()).toBe(true);
+  const put = (version: string) => `PUT ${FILE}?column=photo&key={"id":"1"}&version=${version}`;
+  replies[put("v1")] = () => [409, { error: { code: "ROW.CHANGED", message: null } }];
+  replies[put("v2")] = () => [200, { affected: 1 }];
+  replies[`GET ${FILE}/version?column=photo&key={"id":"1"}`] = () => [200, { bytes: 2048, version: "v2" }];
+  await press("Save file");
+  const conflict = await within(panel).findByRole("alert");
+  expect(conflict.textContent).toContain("2 kB");
+  await user.click(within(conflict).getByRole("button", { name: "Keep mine" }));
+  await screen.findByText("Saved");
+  const puts = calls.filter(({ method }) => method === "PUT");
+  expect(puts.map(({ body }) => body)).toEqual([file, file]);
+  expect(blocksClosingTheTab()).toBe(false);
+});
+
+test.each([
+  ["mysql", "One file, up to 64.0 MB, or the limit of the server if that is smaller"],
+  ["postgresql", "One file, up to 64.0 MB"],
+])("tells how large a file %s can take", async (system, limit) => {
+  const read = replies["GET /api/connections/k1"]!;
+  replies["GET /api/connections/k1"] = async (body) => {
+    const [status, connection] = await read(body);
+    return [status, { ...(connection as object), system }];
+  };
+  const panel = await openRowWithFile("\\x010203");
+  await user.click(await within(panel).findByRole("button", { name: "Replace with a file…" }));
+  expect(await within(panel).findByText(limit)).toBeTruthy();
+});
+
+test("a large binary value is changed only with a file", async () => {
+  const panel = await openRowWithFile(`\\x${"ab".repeat(3000)}`);
+  await user.click(await within(panel).findByRole("button", { name: "Edit row" }));
+  expect(within(panel).queryByLabelText(/^photo /)).toBeNull();
+  expect(within(panel).getByText(/^Too large to edit as text: photo\./)).toBeTruthy();
+});
+
+test("counts the rows that refer to this one and links to them", async () => {
+  const reference = {
+    schema: "crm",
+    table: "visits",
+    name: "visits_order_fkey",
+    columns: ["order_id"],
+    referencedColumns: ["id"],
+  };
+  const byBuyer = { ...reference, name: "visits_buyer_fkey", columns: ["buyer"], referencedColumns: ["buyer_id"] };
+  replies[`GET ${BASE}/tables/orders/structure`] = () => [200, { referencedBy: [reference, byBuyer] }];
+  const count = "/api/connections/k1/databases/shop/schemas/crm/tables/visits/rows/count";
+  replies[`POST ${count}`] = () => [200, { count: 12, exact: true }];
+  await open();
+  await user.click(screen.getByRole("button", { name: "Open row 2" }));
+  const panel = await screen.findByRole("complementary", { name: "Row 2" });
+  await user.click(await within(panel).findByRole("button", { name: "Rows that refer to this one" }));
+  expect(await within(panel).findByText("12 rows")).toBeTruthy();
+  expect(within(panel).getByText("No value")).toBeTruthy();
+  expect(sent("POST", count)).toEqual([{ filters: [{ column: "order_id", op: "eq", value: "2" }] }]);
+  const link = within(panel).getByRole("link", { name: "crm.visits" });
+  expect(link.getAttribute("href")).toBe("/c/k1/shop/crm/visits?filter=eq%3Aorder_id%3A2");
+});
+
+test("exports the rows that match the filters", async () => {
+  await open("?filter=in:state:open%0Apaid&filter=isNotNull:note");
+  await user.click(screen.getByRole("button", { name: "Export" }));
+  const panel = await screen.findByRole("dialog", { name: "Export these rows" });
+  expect(await within(panel).findByText("3 rows will be exported")).toBeTruthy();
+  const filters = within(within(panel).getByRole("list", { name: "Filters" })).getAllByRole("listitem");
+  expect(filters.map(({ textContent }) => textContent?.trim())).toEqual([
+    "state is one of open, paid",
+    "note is not NULL",
+  ]);
+  await user.click(within(panel).getByRole("button", { name: "SQL" }));
+  expect(within(panel).queryByRole("checkbox", { name: /Drop existing tables/ })).toBeNull();
+  await user.click(within(panel).getByRole("button", { name: "CSV" }));
+  replies["POST /api/connections/k1/databases/shop/export"] = () => [200, "content"];
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:file", revokeObjectURL: () => {} }));
+  await user.click(within(panel).getByRole("button", { name: "Export" }));
+  expect(await within(panel).findByText(/^Saved orders\.csv/)).toBeTruthy();
+  expect(sent("POST", "/shop/export")).toEqual([
+    {
+      scope: { schema: "public", tables: [{ name: "orders", structure: false, data: true }] },
+      format: "csv",
+      gzip: false,
+      dropExisting: false,
+      filters: [
+        { column: "state", op: "in", value: '"open","paid"' },
+        { column: "note", op: "isNotNull", value: null },
+      ],
+    },
+  ]);
 });
 
 test("searches every column without trimming", async () => {
@@ -320,6 +551,103 @@ test("asks before dropping unsaved changes, and Back closes the row", async () =
   expect(location.pathname).toBe(PAGE);
 });
 
+const askToDiscard = () => screen.findByRole("alertdialog", { name: "Discard your changes?" });
+const press = async (name: string) => user.click(await screen.findByRole("button", { name }));
+const blocksClosingTheTab = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+async function startEditing() {
+  await user.click(screen.getByRole("button", { name: "Open row 1" }));
+  const panel = await screen.findByRole("complementary", { name: "Row 1" });
+  await user.click(await within(panel).findByRole("button", { name: "Edit row" }));
+  return panel;
+}
+
+test.each([
+  ["another table", () => user.click(screen.getByRole("link", { name: "events" })), "/c/k1/shop/public/events"],
+  ["another screen", () => user.click(screen.getAllByRole("link", { name: "Tables" })[0]!), "/c/k1/shop/public"],
+  ["the structure", () => user.click(screen.getByRole("link", { name: "Structure" })), `${PAGE}/structure`],
+  ["Back", async () => history.back(), PAGE],
+  ["another order", () => press("due"), `${PAGE}?sort=asc:due`],
+])("asks before unsaved changes are lost to %s", async (_, leave, path) => {
+  await open();
+  const panel = await startEditing();
+  await user.type(field(panel, "note"), "!");
+  expect(blocksClosingTheTab()).toBe(true);
+
+  await leave();
+  await askToDiscard();
+  await press("Cancel");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(location.pathname + location.search).toBe(PAGE);
+  expect((field(panel, "note") as HTMLTextAreaElement).value).toBe("first!");
+
+  await leave();
+  await askToDiscard();
+  await press("Discard");
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Row 1" })).toBeNull());
+  await waitFor(() => expect(decodeURIComponent(location.pathname + location.search)).toBe(path));
+  expect(blocksClosingTheTab()).toBe(false);
+});
+
+test("leaves without a question when nothing is unsaved", async () => {
+  await open();
+  const panel = await startEditing();
+  const note = field(panel, "note");
+  await user.type(note, "!");
+  await user.type(note, "{Backspace}");
+  expect(blocksClosingTheTab()).toBe(false);
+  await user.type(note, "!");
+  await user.click(within(panel).getByRole("button", { name: "Save" }));
+  await screen.findByText("Saved");
+  expect(blocksClosingTheTab()).toBe(false);
+  await user.click(screen.getByRole("link", { name: "events" }));
+  await waitFor(() => expect(location.pathname).toBe("/c/k1/shop/public/events"));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("asks before a new row or an edited cell is lost", async () => {
+  await open();
+  await press("New row");
+  const panel = await screen.findByRole("complementary", { name: "New row" });
+  await user.type(field(panel, "note"), "new");
+  await user.click(screen.getByRole("link", { name: "events" }));
+  await askToDiscard();
+  await press("Discard");
+  await waitFor(() => expect(location.pathname).toBe("/c/k1/shop/public/events"));
+
+  cleanup();
+  await open();
+  await user.dblClick(cell(0, "note"));
+  const editor = await screen.findByRole("dialog", { name: "note" });
+  await user.type(within(editor).getByRole("textbox"), "?");
+  await user.click(screen.getByRole("link", { name: "events" }));
+  await askToDiscard();
+  await press("Cancel");
+  expect(within(editor).getByRole<HTMLTextAreaElement>("textbox").value).toBe("first?");
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("link", { name: "events" }));
+  await waitFor(() => expect(location.pathname).toBe("/c/k1/shop/public/events"));
+});
+
+test("does not log out before the question is answered", async () => {
+  await open();
+  const panel = await startEditing();
+  await user.type(field(panel, "note"), "!");
+  await user.click(screen.getByRole("button", { name: "Log out" }));
+  await askToDiscard();
+  expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
+});
+
+test("keeps the changes when the row cannot be read again", async () => {
+  await open();
+  const panel = await startEditing();
+  await user.type(field(panel, "note"), "!");
+  replies[`POST ${BASE}/tables/orders/rows/get`] = () => [502, { error: { code: "CONNECTION.LOST" } }];
+  await press("Refresh");
+  await waitFor(() => expect(sent("POST", "/rows/get").length).toBeGreaterThan(1));
+  expect((field(panel, "note") as HTMLTextAreaElement).value).toBe("first!");
+});
+
 test("a cloned row takes a new key and leaves default values to the database", async () => {
   await open();
   await user.click(screen.getByRole("button", { name: "Open row 1" }));
@@ -330,6 +658,69 @@ test("a cloned row takes a new key and leaves default values to the database", a
   expect(await screen.findByText("Row added")).toBeTruthy();
   const [added] = sent("POST", "/orders/rows");
   expect(Object.keys(added!.values)).toEqual(["buyer_id", "state", "note", "extra", "due"]);
+});
+
+test("a row the server cannot send whole is not cloned", async () => {
+  const read = replies[`POST ${BASE}/tables/orders/rows/get`]!;
+  replies[`POST ${BASE}/tables/orders/rows/get`] = async (body) => {
+    if (!body.binaryLimit) return [422, { error: { code: "QUERY.FAILED", message: "The file is too large" } }];
+    const [status, row] = await read(body);
+    return [status, { cells: (row as { cells: Cell[] }).cells.map((value) => value && { ...value, truncated: true }) }];
+  };
+  await open();
+  await user.click(screen.getByRole("button", { name: "Open row 1" }));
+  const row = await screen.findByRole("complementary", { name: "Row 1" });
+  await waitFor(() => expect(within(row).getByRole("button", { name: "Clone" })).toHaveProperty("disabled", false));
+  await user.click(within(row).getByRole("button", { name: "Clone" }));
+  expect((await within(row).findByRole("alert")).textContent).toContain("The file is too large");
+  expect(screen.queryByRole("complementary", { name: "New row" })).toBeNull();
+});
+
+test("an edited text keeps its kind of line breaks", async () => {
+  rows[0]![3] = "a\r\nb";
+  await open();
+  const panel = await startEditing();
+  const save = within(panel).getByRole<HTMLButtonElement>("button", { name: "Save" });
+  await user.type(field(panel, "note"), "c{Backspace}");
+  expect(save.disabled).toBe(true);
+  await user.type(field(panel, "note"), "{Enter}c");
+  expect(within(panel).queryByText(/mixes kinds of line breaks/)).toBeNull();
+  await user.click(save);
+  await screen.findByText("Saved");
+  expect(sent("PATCH", "/rows")).toEqual([
+    { keys: [{ id: "1" }], values: { note: { kind: "value", text: "a\r\nb\r\nc" } }, original: { note: "a\r\nb" } },
+  ]);
+});
+
+test("warns before the line breaks of a cell become all the same", async () => {
+  rows[0]![3] = "a\r\nb\nc";
+  await open();
+  await user.dblClick(cell(0, "note"));
+  const input = await screen.findByRole("textbox", { name: /^note/ });
+  expect(screen.queryByText(/mixes kinds of line breaks/)).toBeNull();
+  await user.type(input, "!");
+  expect(screen.getByText(/mixes kinds of line breaks/)).toBeTruthy();
+  await press("Save");
+  await screen.findByText("Saved");
+  expect(sent("PATCH", "/rows")[0]!.values).toEqual({ note: { kind: "value", text: "a\nb\nc!" } });
+});
+
+test("an enum can have an empty value that is not NULL", async () => {
+  const [id, , , ...others] = columns;
+  const size = column("state", "enum", { enumValues: ["", "open"] });
+  replies[`GET ${BASE}/tables/orders/columns`] = () => [
+    200,
+    { kind: "table", columns: [id, columns[1], size, ...others], rowKey: ["id"], comment: null },
+  ];
+  await open();
+  const panel = await startEditing();
+  const state = field(panel, "state") as HTMLSelectElement;
+  expect(Array.from(state.options, ({ text }) => text)).toEqual(["Empty text", "open", "NULL"]);
+  await user.selectOptions(state, "Empty text");
+  expect(state.selectedOptions[0]!.text).toBe("Empty text");
+  await press("Save");
+  await screen.findByText("Saved");
+  expect(sent("PATCH", "/rows")[0]!.values).toEqual({ state: { kind: "value", text: "" } });
 });
 
 test("copies the selected rows whole and deletes them after a question", async () => {
@@ -359,7 +750,7 @@ test("changes several rows at once, only the columns that were touched", async (
   await user.click(screen.getByRole("checkbox", { name: "Select every row on this page" }));
   await user.click(screen.getByRole("button", { name: "Edit…" }));
   const panel = await screen.findByRole("complementary", { name: "Edit 3 rows" });
-  await user.click(within(panel).getAllByRole("button", { name: "NULL" })[1]!);
+  await user.selectOptions(fillOf(panel, "note"), "null");
   await user.click(within(panel).getByRole("button", { name: "Review…" }));
   const question = await screen.findByRole("alertdialog", { name: "Change 3 rows?" });
   expect(question.textContent).toContain("3 rows in orders");

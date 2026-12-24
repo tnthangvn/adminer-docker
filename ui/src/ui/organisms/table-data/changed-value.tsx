@@ -1,10 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { FieldDraft } from "@/client/table-data/row-draft";
 import { Button } from "@/ui/primitives/button";
 
 type ChangedValueProps = {
-  latest: FieldDraft;
+  latest: ReactNode;
   isNext?: boolean;
   isPending?: boolean;
   onKeepMine: () => void;
@@ -28,7 +27,7 @@ export function ChangedValue({ latest, isNext = false, isPending, onKeepMine, on
     >
       <p>{t("data.changedNow")}</p>
       <p className="max-h-32 overflow-auto font-mono wrap-anywhere whitespace-pre-wrap">
-        {latest.kind === "value" ? latest.text : <span className="text-muted italic">NULL</span>}
+        {latest ?? <span className="text-muted italic">NULL</span>}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button disabled={isPending} onClick={onKeepMine}>

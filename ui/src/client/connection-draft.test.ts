@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { Profile } from "@/client/api/generated/model";
 import {
   changeMethod,
+  changeSystem,
   connectionInputOf,
   draftOf,
   isChanged,
@@ -64,6 +65,24 @@ test("a saved SSH secret belongs only to the sign-in method it was saved for", (
   expect(changeMethod(other, "password", profile).sshSecret).toBeNull();
 });
 
+test("each system keeps its own server, username and database, and no password moves along", () => {
+  const mysql = { ...newDraft({ system: "mysql", server: "db", username: "root" }), database: "shop", password: "a" };
+  const redis = changeSystem(mysql, "redis");
+  expect(redis).toMatchObject({ system: "redis", server: "", username: "", database: "", password: "" });
+  const back = changeSystem({ ...redis, server: "cache", username: "reader", password: "b" }, "mysql");
+  expect(back).toMatchObject({ system: "mysql", server: "db", username: "root", database: "shop", password: "" });
+  expect(changeSystem(back, "redis")).toMatchObject({ server: "cache", username: "reader", password: "" });
+});
+
+test("a saved password belongs only to the system it was saved for", () => {
+  const other = changeSystem(saved, "redis", profile);
+  expect(other).toMatchObject({ server: "", username: "", password: "" });
+  expect(connectionInputOf(other).ssh).toMatchObject({ host: "staging" });
+  const back = changeSystem(other, "postgresql", profile);
+  expect(back).toMatchObject({ server: "localhost:5432", username: "app", password: null });
+  expect(isChanged(back, profile)).toBe(false);
+});
+
 test("a host typed by hand sends only the parts that were filled in", () => {
   const draft = { ...newDraft(), usesSsh: true, sshOther: true, sshHost: " bastion ", sshUser: " ", sshPort: "2222" };
   expect(connectionInputOf(draft).ssh).toEqual({ host: "bastion", port: 2222, signIn: { method: "config" } });
@@ -73,6 +92,25 @@ test("a profile without a name takes the server name", () => {
   expect(profileInputOf({ ...newDraft(), server: " db " }, "Untitled").name).toBe("db");
   expect(profileInputOf(newDraft(), "Untitled").name).toBe("Untitled");
 });
+
+test.each([
+  "/data/boats.db",
+  "~/boats.db",
+  String.raw`C:\data\boats.db`,
+  "d:/boats.db",
+  String.raw`\\nas\data\boats.db`,
+])("%s is a full path to an SQLite file", (server) => {
+  const draft = { ...newDraft(), system: "sqlite" as const, server };
+  expect(problemsOf(draft, true)).toEqual([]);
+  expect(connectionInputOf(draft).server).toBe(server);
+});
+
+test.each(["", "boats.db", "data/boats.db", String.raw`data\boats.db`, "C:boats.db", "~boats.db"])(
+  "%j is not a full path to an SQLite file",
+  (server) => {
+    expect(problemsOf({ ...newDraft(), system: "sqlite", server }, true)).toEqual(["server"]);
+  },
+);
 
 test("finds what is missing before saving and before connecting", () => {
   const draft = { ...newDraft(), usesSsh: true, sshOther: true, sshPort: "70000", method: "key" as const };

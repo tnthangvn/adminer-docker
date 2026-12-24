@@ -7,5 +7,5 @@ pub async fn run(
     id: &str,
     table: TablePath<'_>,
 ) -> Result<Structure, AppError> {
-    registry.find(id)?.driver.structure(table).await
+    registry.sql(id)?.structure(table).await
 }

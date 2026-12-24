@@ -9,7 +9,7 @@ export function DatabasesPage() {
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-3 p-4 tablet:py-8">
       <h1 className="text-lg font-semibold">{t("browse.databases.title")}</h1>
-      <DatabaseList connectionId={connectionId} />
+      <DatabaseList key={connectionId} connectionId={connectionId} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { ErrorCode } from "@/client/api/generated/model";
+import { ErrorCode } from "@/client/api/redis";
 import type { ApiError } from "@/client/api/request";
 
 const knownCodes: readonly string[] = Object.values(ErrorCode);

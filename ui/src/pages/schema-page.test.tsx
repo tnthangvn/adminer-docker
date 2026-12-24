@@ -149,8 +149,8 @@ test("the diagram opens the structure of a table", async () => {
   await userEvent.click(
     within(screen.getByRole("complementary", { name: "Table details" })).getByRole("button", { name: "Structure" }),
   );
-  await waitFor(() => expect(location.pathname).toBe("/c/k1/shop/public/cargo/structure"));
-  expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("Tables");
+  await waitFor(() => expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("Tables"));
+  expect(location.pathname).toBe("/c/k1/shop/public/cargo/structure");
 });
 
 test("shows why the diagram did not load and tries again", async () => {

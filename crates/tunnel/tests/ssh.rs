@@ -34,7 +34,9 @@ impl Lab {
         let home = tempfile::tempdir().unwrap();
         let config = config
             .replace("{port}", &port.to_string())
-            .replace("{keys}", keys.to_str().unwrap());
+            .replace("{keys}", keys.to_str().unwrap())
+            .replace("{agent}", &env::var("SSH_AUTH_SOCK").unwrap())
+            .replace("{bastion}", &env::var("TEST_SSH_CONTAINER").unwrap());
         fs::create_dir(home.path().join(".ssh")).unwrap();
         fs::write(home.path().join(".ssh/config"), config).unwrap();
         let tunnels = Tunnels::new(Local {
@@ -172,7 +174,7 @@ async fn signs_in_with_every_kind_of_key() {
         );
         assert_eq!(
             lab.error(lab.key(name, Some("wrong"))).await,
-            Error::PassphraseRequired,
+            Error::PassphraseWrong,
             "{name}"
         );
     }
@@ -224,6 +226,79 @@ async fn signs_in_with_the_agent() {
     assert_eq!(only, Some(Error::LoginFailed));
     let by_public_half = lab.direct(lab.key("agent", None));
     lab.open_trusting(&by_public_half).await.unwrap();
+}
+
+#[tokio::test]
+async fn uses_the_agent_named_in_the_config() {
+    let config = "Host named\n  IdentityAgent \"{agent}\"\nHost variable\n  IdentityAgent $SSH_AUTH_SOCK\n\
+                  Match originalhost off user app\n  IdentityAgent none\n\
+                  Host *\n  HostName 127.0.0.1\n  Port {port}\n";
+    let Some(without) = Lab::new(config) else {
+        return;
+    };
+    let with = Lab::with_agent(config).unwrap();
+    let error = async |lab: &Lab, host| {
+        let ssh = named(host, SshSignIn::Config);
+        lab.open_trusting(&ssh).await.err()
+    };
+
+    assert_eq!(error(&without, "named").await, None);
+    assert_eq!(error(&without, "variable").await, Some(Error::LoginFailed));
+    assert_eq!(error(&with, "variable").await, None);
+    assert_eq!(error(&with, "off").await, Some(Error::LoginFailed));
+    assert_eq!(error(&with, "other").await, None);
+}
+
+#[tokio::test]
+async fn connects_through_a_proxy_command_and_ends_it() {
+    let Some(lab) = Lab::new(
+        "Host behind\n  HostName inner\n  ProxyCommand sh -c 'echo $$ >> {keys}/%n.pid; \
+         docker exec -i {bastion} nc %h %p; true'\n\
+         Host deep\n  HostName localhost\n  ProxyJump behind\nHost broken\n  ProxyCommand false\n\
+         Host off\n  HostName 127.0.0.1\n  Port {port}\n  ProxyCommand none\n\
+         Host *\n  IdentityFile {keys}/ed25519\n  ProxyCommand false %h\n",
+    ) else {
+        return;
+    };
+    let runs = || {
+        let started = fs::read_to_string(lab.keys.join("behind.pid")).unwrap();
+        let is_alive = |id: &str| {
+            let signal = ["-0", "--", &format!("-{id}")].map(str::to_owned);
+            let check = Command::new("kill").args(signal).output().unwrap();
+            check.status.success()
+        };
+        started.lines().filter(|id| is_alive(id)).count()
+    };
+
+    for host in ["behind", "deep"] {
+        let tunnel = lab
+            .open_trusting(&named(host, SshSignIn::Config))
+            .await
+            .expect(host);
+        assert_eq!(ask_database(&tunnel).await, SUM);
+        assert_eq!(runs(), 1, "{host}");
+        drop(tunnel);
+        for _ in 0..50 {
+            if runs() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(runs(), 0, "{host}");
+    }
+    let off = named("off", SshSignIn::Config);
+    lab.open_trusting(&off).await.unwrap();
+    let broken = lab
+        .tunnels
+        .open(&named("broken", SshSignIn::Config))
+        .await
+        .err();
+    assert_eq!(broken, Some(Error::Unreachable));
+    let injected = named("$(touch${IFS}{keys}/oops)", SshSignIn::Config);
+    assert_eq!(
+        lab.tunnels.open(&injected).await.err(),
+        Some(Error::InvalidName)
+    );
 }
 
 #[tokio::test]

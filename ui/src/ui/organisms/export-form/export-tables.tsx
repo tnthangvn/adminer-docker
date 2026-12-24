@@ -1,8 +1,9 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ExportFormat } from "@/client/api/generated/model";
 import { matchesName } from "@/client/table-list";
-import { type ExportFormat, type ExportTable, hasDataIn } from "@/ui/organisms/export-form/export-request";
+import { type ExportTable, hasDataIn } from "@/ui/organisms/export-form/export-request";
 import { Input } from "@/ui/primitives/input";
 import { cn } from "@/ui/utils";
 

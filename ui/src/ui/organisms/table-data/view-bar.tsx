@@ -2,8 +2,9 @@ import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterOp, type Column } from "@/client/api/generated/model";
+import type { CheckFilter } from "@/client/hooks/use-filter-check";
 import type { ColumnLayout } from "@/client/table-data/column-layout";
-import { PAGE_SIZES, splitLines, type RowFilter, type TableView } from "@/client/table-data/table-view";
+import { PAGE_SIZES, splitLines, takesList, type RowFilter, type TableView } from "@/client/table-data/table-view";
 import { Chip } from "@/ui/molecules/chip";
 import { PickList } from "@/ui/molecules/pick-list";
 import { ColumnChooser } from "@/ui/organisms/table-data/column-chooser";
@@ -18,6 +19,8 @@ type ViewBarProps = {
   view: TableView;
   layout: ColumnLayout;
   isLoading: boolean;
+  hasRegex: boolean;
+  onCheckFilter: CheckFilter;
   onViewChange: (changes: Partial<TableView>) => void;
   onLayoutChange: (changes: Partial<ColumnLayout>) => void;
   onRefresh: () => void;
@@ -25,7 +28,8 @@ type ViewBarProps = {
 
 type OpenMenu = "filter" | "sort" | "columns" | number | null;
 
-export function ViewBar({ columns, view, layout, isLoading, onViewChange, onLayoutChange, onRefresh }: ViewBarProps) {
+export function ViewBar(props: ViewBarProps) {
+  const { columns, view, layout, isLoading, hasRegex, onCheckFilter, onViewChange, onLayoutChange, onRefresh } = props;
   const { t } = useTranslation();
   const [menu, setMenu] = useState<OpenMenu>(null);
   const [text, setText] = useState("");
@@ -58,6 +62,8 @@ export function ViewBar({ columns, view, layout, isLoading, onViewChange, onLayo
           key={index}
           columns={columns}
           filter={filter}
+          hasRegex={hasRegex}
+          onCheck={onCheckFilter}
           isOpen={menu === index}
           onOpenChange={toggle(index)}
           onChange={(next) => {
@@ -74,6 +80,8 @@ export function ViewBar({ columns, view, layout, isLoading, onViewChange, onLayo
       >
         <FilterForm
           columns={columns}
+          hasRegex={hasRegex}
+          onCheck={onCheckFilter}
           onApply={(filter) => {
             setMenu(null);
             if (filter) onViewChange({ filters: [...filters, filter] });
@@ -156,17 +164,19 @@ export function ViewBar({ columns, view, layout, isLoading, onViewChange, onLayo
 type FilterChipProps = {
   columns: Column[];
   filter: RowFilter;
+  hasRegex: boolean;
+  onCheck: CheckFilter;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (filter: RowFilter | undefined) => void;
 };
 
-function FilterChip({ columns, filter, isOpen, onOpenChange, onChange }: FilterChipProps) {
+function FilterChip({ filter, isOpen, onOpenChange, onChange, ...form }: FilterChipProps) {
   const { t } = useTranslation();
   const [chip, setChip] = useState<HTMLSpanElement | null>(null);
   const { column, op, value } = filter;
   const name = column ?? t("data.anyColumn");
-  const lines = op === FilterOp.in ? splitLines(value ?? "") : [];
+  const lines = takesList(op) ? splitLines(value ?? "") : [];
 
   return (
     <span ref={setChip} className="shrink-0">
@@ -189,7 +199,7 @@ function FilterChip({ columns, filter, isOpen, onOpenChange, onChange }: FilterC
           onOpenChange={onOpenChange}
           onCloseAutoFocus={() => chip.querySelector("button")?.focus()}
         >
-          <FilterForm columns={columns} filter={filter} onApply={onChange} />
+          <FilterForm {...form} filter={filter} onApply={onChange} />
         </Popover>
       )}
     </span>

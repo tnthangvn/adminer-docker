@@ -33,7 +33,8 @@ impl Lab {
         let machine = Machine::new();
         let config = format!(
             "Host bastion\n  HostName 127.0.0.1\n  Port {port}\n  User app\n  IdentityFile {}\n\
-             Host inner\n  User app\n  ProxyJump bastion\n",
+             Host inner\n  User app\n  ProxyJump bastion\n\
+             Host via-*\n  ProxyCommand false %h\n",
             keys.join("ed25519").display()
         );
         fs::write(machine.path(".ssh/config"), config).unwrap();
@@ -63,6 +64,7 @@ impl Lab {
             "TEST_SSH_PASSWORD",
             "TEST_SSH_PASSPHRASE",
             "POSTGRES_PASSWORD",
+            "REDIS_PASSWORD",
         ] {
             assert!(!answer.contains(&variable(secret)));
         }
@@ -91,9 +93,8 @@ impl Lab {
             .await
     }
 
-    async fn save(&self, ssh: Value) -> String {
-        let profile =
-            json!({ "name": "Shop", "savePasswords": true, "connection": connection(ssh) });
+    async fn save(&self, connection: Value) -> String {
+        let profile = json!({ "name": "Shop", "savePasswords": true, "connection": connection });
         let (status, profile) = self.send("POST", "/api/profiles", &profile).await;
         assert_eq!(status, 201, "{profile}");
         let id = profile["id"].as_str().unwrap().to_owned();
@@ -119,6 +120,16 @@ fn connection(ssh: Value) -> Value {
         "server": "db",
         "username": "postgres",
         "password": variable("POSTGRES_PASSWORD"),
+        "ssh": ssh,
+    })
+}
+
+fn redis(ssh: Value) -> Value {
+    json!({
+        "system": "redis",
+        "server": "cache",
+        "username": "",
+        "password": variable("REDIS_PASSWORD"),
         "ssh": ssh,
     })
 }
@@ -174,6 +185,14 @@ async fn tells_what_went_wrong_on_the_way() {
     let wrong = json!({ "method": "password", "password": "wrong" });
     let mut nowhere = lab.direct("app", password());
     nowhere["port"] = 1.into();
+    let wrong_key = |name| {
+        let mut key = lab.key(name);
+        key["passphrase"] = "wrong".into();
+        key
+    };
+    let mut empty = lab.key("locked");
+    empty["passphrase"] = "".into();
+    let via = |host| json!({ "host": host, "signIn": password() });
 
     for (ssh, status, code) in [
         (lab.direct("app", wrong), 422, "SSH.LOGIN_FAILED"),
@@ -187,12 +206,25 @@ async fn tells_what_went_wrong_on_the_way() {
             422,
             "SSH.PASSPHRASE_REQUIRED",
         ),
+        (lab.direct("app", empty), 422, "SSH.PASSPHRASE_REQUIRED"),
+        (
+            lab.direct("app", wrong_key("locked")),
+            422,
+            "SSH.PASSPHRASE_WRONG",
+        ),
+        (
+            lab.direct("app", wrong_key("locked-pem")),
+            422,
+            "SSH.PASSPHRASE_WRONG",
+        ),
         (
             lab.direct("app", lab.key("missing")),
             422,
             "SSH.KEY_UNREADABLE",
         ),
         (nowhere, 502, "SSH.UNREACHABLE"),
+        (via("via-gate"), 502, "SSH.UNREACHABLE"),
+        (via("via-$(id)"), 400, "REQUEST.INVALID"),
     ] {
         assert_eq!(lab.open(ssh).await, (status, error_body(code)));
     }
@@ -220,7 +252,7 @@ async fn asks_about_an_unknown_host_and_refuses_a_changed_one() {
     assert!(fingerprint.contains(key["fingerprint"].as_str().unwrap()));
     assert!(!lab.machine.path(".ssh/known_hosts").exists());
 
-    let id = lab.save(lab.direct("app", password())).await;
+    let id = lab.save(connection(lab.direct("app", password()))).await;
     let stranger = fs::read_to_string(lab.keys.join("stranger.pub")).unwrap();
     let record = format!("[127.0.0.1]:{} {stranger}", lab.port);
     fs::write(lab.machine.path(".ssh/known_hosts"), record).unwrap();
@@ -234,7 +266,7 @@ async fn asks_about_an_unknown_host_and_refuses_a_changed_one() {
 #[tokio::test]
 async fn reopens_the_tunnel_after_a_cut_and_after_a_restart() {
     let Some(mut lab) = Lab::new() else { return };
-    let id = lab.save(lab.direct("cut", password())).await;
+    let id = lab.save(connection(lab.direct("cut", password()))).await;
     assert_eq!(lab.databases(&id).await, (200, only_postgres()));
 
     for _ in 0..5 {
@@ -265,7 +297,7 @@ async fn asks_again_for_a_passphrase_that_was_not_saved() {
     let Some(mut lab) = Lab::new() else { return };
     let mut locked = lab.key("locked");
     locked["passphrase"] = variable("TEST_SSH_PASSPHRASE").into();
-    let id = lab.save(lab.direct("app", locked)).await;
+    let id = lab.save(connection(lab.direct("app", locked))).await;
     let mut change = json!({
         "name": "Shop",
         "savePasswords": true,
@@ -280,8 +312,55 @@ async fn asks_again_for_a_passphrase_that_was_not_saved() {
 
     let lost = lab.databases(&id).await;
     assert_eq!(lost, (409, error_body("CONNECTION.PASSWORD_NEEDED")));
+    change["connection"]["ssh"]["signIn"]["passphrase"] = "wrong".into();
+    assert_eq!(lab.send("PUT", &path, &change).await.0, 200);
+    let lost = lab.databases(&id).await;
+    assert_eq!(lost, (409, error_body("CONNECTION.PASSWORD_NEEDED")));
     let secret = json!({ "sshSecret": variable("TEST_SSH_PASSPHRASE") });
     let (status, _) = lab.send("POST", &format!("{path}/connect"), &secret).await;
     assert_eq!(status, 201);
     assert_eq!(lab.databases(&id).await, (200, only_postgres()));
+}
+
+#[tokio::test]
+async fn reaches_redis_and_reopens_it() {
+    let Some(mut lab) = Lab::new() else { return };
+    let mut locked_out = redis(lab.direct("app", password()));
+    locked_out["password"] = "".into();
+    let answer = lab.post_trusting("/api/connections", &locked_out).await;
+    assert_eq!(answer, (422, error_body("PROFILE.PASSWORD_REQUIRED")));
+
+    let id = lab.save(redis(lab.direct("snip", password()))).await;
+    let connection = format!("/api/connections/{id}");
+    let (_, opened) = lab.send("GET", &connection, &Value::Null).await;
+    assert_eq!(opened["server"], "cache:6379");
+    assert_eq!(opened["via"], "127.0.0.1");
+
+    let command = format!("{connection}/redis/0/command");
+    let ping = json!({ "command": "SET visits 1" });
+    let read = json!({
+        "key": { "text": "visits", "encoding": "utf8" },
+        "cursor": null,
+        "limit": 10,
+        "textLimit": 100,
+    });
+    let get = format!("{connection}/redis/0/keys/get");
+    let (status, answer) = lab.send("POST", &command, &ping).await;
+    assert_eq!((status, &answer["reply"]), (200, &json!("OK")));
+    for _ in 0..5 {
+        in_bastion("pkill -f 'sshd.*: snip'");
+        let (first, second, third) = tokio::join!(
+            lab.send("POST", &get, &read),
+            lab.send("POST", &command, &ping),
+            lab.send("POST", &get, &read)
+        );
+        for (status, answer) in [first, second, third] {
+            assert_eq!(status, 200, "{answer}");
+        }
+    }
+
+    lab.restart();
+    let (status, answer) = lab.send("POST", &get, &read).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["entries"][0]["value"]["text"], "1");
 }

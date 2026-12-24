@@ -10,7 +10,7 @@ use tokio::{
     sync::{OwnedSemaphorePermit, Semaphore},
     time::timeout,
 };
-use tokio_postgres::Client;
+use tokio_postgres::{Client, error::Severity};
 
 use super::{errors, link::Link};
 
@@ -39,8 +39,15 @@ pub struct Lease {
 
 impl Connection {
     pub async fn open(link: &Link) -> Result<Self, AppError> {
-        let warning = Arc::default();
-        let client = link.connect(&warning).await?;
+        let warning: Arc<Mutex<Option<String>>> = Arc::default();
+        let received = warning.clone();
+        let client = link
+            .connect(move |notice| {
+                if notice.parsed_severity() == Some(Severity::Warning) {
+                    *lock(&received) = Some(notice.message().to_owned());
+                }
+            })
+            .await?;
         Ok(Self { client, warning })
     }
 }

@@ -1,9 +1,11 @@
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, Mutex, PoisonError, RwLock},
 };
 
-use ig_core::{AppError, ErrorCode, SqlDriver};
+use ig_core::{AppError, ErrorCode, RedisDriver, SqlDriver};
+use ig_drivers::Driver;
 use ig_store::{Store, StoreError};
 use ig_tunnel::{Local, Tunnels};
 use tokio::{sync::OnceCell, task::spawn_blocking};
@@ -14,7 +16,7 @@ type Attempt = Arc<OnceCell<Result<(), AppError>>>;
 
 pub struct ActiveConnection {
     pub connection: Connection,
-    pub driver: Arc<dyn SqlDriver>,
+    pub driver: Driver,
 }
 
 #[derive(Clone)]
@@ -25,16 +27,22 @@ struct Shared {
     attempts: Mutex<HashMap<String, Attempt>>,
     store: Store,
     tunnels: Arc<Tunnels>,
+    sqlite_folders: Option<Vec<PathBuf>>,
 }
 
 impl Registry {
-    pub fn new(store: Store, ssh: Local) -> Self {
+    pub fn new(store: Store, ssh: Local, sqlite_folders: Option<Vec<PathBuf>>) -> Self {
         Self(Arc::new(Shared {
             active: RwLock::default(),
             attempts: Mutex::default(),
             store,
             tunnels: Arc::new(Tunnels::new(ssh)),
+            sqlite_folders,
         }))
+    }
+
+    pub fn sqlite_folders(&self) -> Option<&[PathBuf]> {
+        self.0.sqlite_folders.as_deref()
     }
 
     pub fn add(&self, active: ActiveConnection) {
@@ -53,6 +61,14 @@ impl Registry {
             .get(id)
             .cloned()
             .ok_or(ErrorCode::ConnectionNotFound)
+    }
+
+    pub fn sql(&self, id: &str) -> Result<Arc<dyn SqlDriver>, ErrorCode> {
+        self.find(id)?.driver.sql()
+    }
+
+    pub fn redis(&self, id: &str) -> Result<Arc<dyn RedisDriver>, ErrorCode> {
+        self.find(id)?.driver.redis()
     }
 
     pub fn is_open(&self, id: &str) -> bool {

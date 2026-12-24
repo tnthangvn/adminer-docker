@@ -444,6 +444,21 @@ async fn filters_every_kind_of_column() {
         ("raw", Eq, r"\x02", "2"),
         ("raw", StartsWith, r"\x01", "1"),
         ("token", Eq, "00000000-0000-0000-0000-000000000003", "3"),
+        ("id", NotIn, "1, 3,9", "2 4"),
+        ("name", NotIn, r#""", Táo"#, "2"),
+        ("name", NotContains, "TÁO", "3"),
+        ("amount", NotContains, ".5", "2 3"),
+        ("tags", NotContains, "Z", "1 3"),
+        ("feeling", NotIn, "sad,happy", "2"),
+        ("body", NotIn, r#""{""a"":1}", null"#, "2"),
+        ("name", Matches, "^T", "1"),
+        ("name", Matches, r"t[aà]u$", "2"),
+        ("name", Matches, " ", "2"),
+        ("name", NotMatches, "^T", "2 3"),
+        ("id", Matches, "^[13]$", "1 3"),
+        ("day", Matches, r"^\d{4}-01", "1 2"),
+        ("tags", NotMatches, "z", "1 3"),
+        ("raw", Matches, "ff$", "1"),
     ];
 
     for &(column, op, text, expected) in cases {
@@ -497,6 +512,10 @@ async fn filters_every_kind_of_column() {
         (In, Some("sad, ok"), "1 2"),
         (IsNull, None, "4"),
         (IsNotNull, None, "1 2 3"),
+        (NotContains, Some("táo"), "3"),
+        (NotIn, Some("sad, ok"), "3"),
+        (Matches, Some("^(sad|happy)$"), "1 3"),
+        (NotMatches, Some("^(sad|happy)$"), "2"),
     ];
     for &(op, text, expected) in anywhere {
         let ids = fixture
@@ -530,7 +549,18 @@ async fn filters_every_kind_of_column() {
         message(error.unwrap_err()),
         "column \"nothing\" does not exist"
     );
-    for op in [Eq, Contains, In] {
+    for op in [Matches, NotMatches] {
+        let broken = filtered(Some("name"), op, Some("a("));
+        let error = fixture
+            .driver
+            .search_rows(fixture.table("sample"), &broken)
+            .await;
+        assert_eq!(
+            message(error.unwrap_err()),
+            "invalid regular expression: parentheses () not balanced"
+        );
+    }
+    for op in [Eq, Contains, In, NotContains, NotIn, Matches, NotMatches] {
         let without_value = filtered(Some("id"), op, None);
         let error = fixture
             .driver
@@ -565,6 +595,10 @@ async fn finds_pattern_characters_as_they_are() {
     for (text, expected) in cases {
         let search = filtered(Some("note"), FilterOp::Contains, Some(text));
         assert_eq!(fixture.first_column("sample", &search).await, [expected]);
+        let search = filtered(Some("note"), FilterOp::NotContains, Some(text));
+        let others = fixture.first_column("sample", &search).await;
+        assert_eq!(others.len(), 5, "{text}");
+        assert!(!others.contains(&expected.to_owned()), "{text}");
         let found = fixture
             .driver
             .find_text(&fixture.database, "public", text, 10)
@@ -597,6 +631,8 @@ async fn treats_every_input_as_data() {
         FilterOp::Contains,
         FilterOp::StartsWith,
         FilterOp::In,
+        FilterOp::NotContains,
+        FilterOp::NotIn,
     ] {
         for column in [Some("note"), None] {
             let page = driver
@@ -1334,7 +1370,7 @@ async fn finds_text_in_every_table() {
     let set_password = format!("ALTER ROLE ig_test_reader PASSWORD '{}'", login.password);
     fixture.client.batch_execute(&set_password).await.unwrap();
     login.username = "ig_test_reader".to_owned();
-    let driver = open(login).await.unwrap().driver;
+    let driver = open(login).await.unwrap().driver.sql().unwrap();
 
     let found = driver
         .find_text(&fixture.database, "public", "phiếu", 20)

@@ -17,7 +17,8 @@ async function setup(props: Partial<SqlWorkspaceProps> = {}) {
   const handlers = { onRun: vi.fn(), onExplain: vi.fn(), onCancel: vi.fn() };
   const all: SqlWorkspaceProps = {
     scope: SCOPE,
-    schema: "public",
+    system: "postgresql",
+    place: "public",
     tables: TABLES,
     activity: "idle",
     marks: [],

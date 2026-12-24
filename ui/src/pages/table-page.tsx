@@ -8,8 +8,8 @@ export function TablePage() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <TableSidebar key={`${database}/${schema}`} {...address} />
-      <TableData key={`${database}/${schema}/${table}`} address={address} />
+      <TableSidebar key={`${connectionId}/${database}/${schema}`} {...address} />
+      <TableData key={`${connectionId}/${database}/${schema}/${table}`} address={address} />
     </div>
   );
 }

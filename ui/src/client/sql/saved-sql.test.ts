@@ -47,6 +47,12 @@ describe("passwords", () => {
     "create subscription s connection 'host=h user=u password=x1' publication p",
     "select dblink('postgres://keeper:x1@host/db')",
     "create user mapping for u server s options (user 'k', password 'x1')",
+    "create user keeper identified by 'x1'",
+    'alter user keeper identified by "x1"',
+    "create user keeper identified with caching_sha2_password by 'x1'",
+    "create user keeper identified via mysql_native_password using password('x1')",
+    'set password for keeper = "x1"',
+    "change replication source to source_password='x1'",
   ])("never stores: %s", (sql) => {
     expect(holdsPassword(sql)).toBe(true);
     addToHistory("a", sql, 1);

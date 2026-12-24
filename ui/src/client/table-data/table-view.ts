@@ -5,10 +5,17 @@ export type TableView = { filters: RowFilter[]; sorts: Sort[]; page: number; lim
 
 export const PAGE_SIZES = [25, 50, 100, 500, 1000];
 export const FILTER_OPS = Object.values(FilterOp);
+export const MAX_REGEX_LENGTH = 1000;
 const DEFAULT_LIMIT = 100;
+const LIST_OPS: FilterOp[] = [FilterOp.in, FilterOp.notIn];
+const REGEX_OPS: FilterOp[] = [FilterOp.matches, FilterOp.notMatches];
+const NEGATIVE_OPS: FilterOp[] = [FilterOp.ne, FilterOp.notContains, FilterOp.notIn, FilterOp.notMatches];
 
 const isFilterOp = (text: string): text is FilterOp => FILTER_OPS.some((op) => op === text);
 export const takesValue = (op: FilterOp) => op !== FilterOp.isNull && op !== FilterOp.isNotNull;
+export const takesList = (op: FilterOp) => LIST_OPS.includes(op);
+export const takesRegex = (op: FilterOp) => REGEX_OPS.includes(op);
+export const isNegative = (op: FilterOp) => NEGATIVE_OPS.includes(op);
 export const splitLines = (text: string) => text.split(/\r?\n/).filter((line) => line !== "");
 
 function decode(text: string): string | undefined {
@@ -60,12 +67,11 @@ export function writeTableView({ filters, sorts, page, limit }: TableView): stri
 export function requestFilters(filters: readonly RowFilter[]): Filter[] {
   return filters.map(({ value, ...filter }) => ({
     ...filter,
-    value:
-      filter.op === FilterOp.in
-        ? splitLines(value ?? "")
-            .map((item) => `"${item.replaceAll('"', '""')}"`)
-            .join(",")
-        : value,
+    value: takesList(filter.op)
+      ? splitLines(value ?? "")
+          .map((item) => `"${item.replaceAll('"', '""')}"`)
+          .join(",")
+      : value,
   }));
 }
 

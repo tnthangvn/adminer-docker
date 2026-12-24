@@ -1,13 +1,14 @@
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCodeOf } from "@/client/api/error-code";
-import type { Cell, CellInput, Column } from "@/client/api/generated/model";
+import type { Cell, CellInput, Column, System } from "@/client/api/generated/model";
 import type { ApiError } from "@/client/api/request";
 import {
   checkRow,
   draftOfRow,
   isSameDraft,
   originalOf,
+  textOfDraft,
   type FieldDraft,
   type FieldProblem,
   type RowDraft,
@@ -21,6 +22,8 @@ export type RowSubmit = { values: Record<string, CellInput>; original?: Record<s
 
 type RowFormProps = {
   columns: Column[];
+  system: System;
+  cut?: ReadonlySet<string>;
   base?: RowDraft;
   isNew?: boolean;
   submitLabel: string;
@@ -31,7 +34,7 @@ type RowFormProps = {
 };
 
 export function RowForm(props: RowFormProps) {
-  const { columns, isNew = false, submitLabel, onSubmit, onReadLatest, onDirtyChange, onCancel } = props;
+  const { columns, system, cut, isNew = false, submitLabel, onSubmit, onReadLatest, onDirtyChange, onCancel } = props;
   const { t } = useTranslation();
   const [base, setBase] = useState<RowDraft>(props.base ?? {});
   const [changes, setChanges] = useState<RowDraft>({});
@@ -39,7 +42,11 @@ export function RowForm(props: RowFormProps) {
   const [conflicts, setConflicts] = useState<string[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [isPending, setIsPending] = useState(false);
-  const editable = columns.filter(({ generated }) => !generated);
+  const mode = isNew ? "new" : props.base ? "edit" : "bulk";
+  const editable = columns.filter(({ name, generated }) => !generated && !cut?.has(name));
+  const cutColumns = columns.filter(({ name }) => cut?.has(name));
+  const written = Object.keys(changes).filter((name) => changes[name]?.kind === "function");
+  const refusedField = error && errorCodeOf(error) === "QUERY.FAILED" && written.length === 1 ? written[0] : undefined;
   const nextConflict = editable.find(({ name }) => conflicts.includes(name))?.name;
   const isBlocked = isPending || conflicts.length > 0 || (!isNew && Object.keys(changes).length === 0);
 
@@ -69,12 +76,12 @@ export function RowForm(props: RowFormProps) {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     if (isBlocked) return;
-    const checked = checkRow(editable, isNew ? { ...base, ...changes } : changes);
+    const checked = checkRow(editable, isNew ? { ...base, ...changes } : changes, system);
     setProblems(checked.problems);
     const firstProblem = editable.find(({ name }) => checked.problems[name]);
     if (firstProblem) {
       const field = document.getElementById(fieldId(firstProblem.name));
-      return field?.querySelector<HTMLElement>("input, select, textarea")?.focus();
+      return field?.querySelector<HTMLElement>("input[id], select[id], textarea[id]")?.focus();
     }
 
     const names = Object.keys(checked.values);
@@ -106,15 +113,19 @@ export function RowForm(props: RowFormProps) {
             <div key={name} id={fieldId(name)} className="flex flex-col gap-1.5">
               <FieldEditor
                 column={column}
+                system={system}
+                mode={mode}
                 draft={changes[name] ?? base[name]}
+                base={base[name]}
                 problem={problems[name]}
+                error={error && name === refusedField && <MutationError error={error} />}
                 autoFocus={index === 0}
                 onChange={(draft) => change(name, draft)}
                 onUndo={changes[name] && (() => undo(name))}
               />
               {conflicts.includes(name) && base[name] && (
                 <ChangedValue
-                  latest={base[name]}
+                  latest={textOfDraft(base[name])}
                   isNext={name === nextConflict}
                   onKeepMine={() => resolve(name)}
                   onTakeLatest={() => {
@@ -126,9 +137,14 @@ export function RowForm(props: RowFormProps) {
             </div>
           );
         })}
+        {cutColumns.length > 0 && (
+          <p className="text-xs wrap-anywhere text-muted">
+            {t("data.file.notInForm", { columns: cutColumns.map(({ name }) => name).join(", ") })}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 flex-col gap-2 border-t border-edge px-4 py-2.5">
-        {error && <MutationError error={error} />}
+        {error && !refusedField && <MutationError error={error} />}
         <div className="flex gap-2">
           <Button type="submit" variant="primary" disabled={isBlocked}>
             {submitLabel}

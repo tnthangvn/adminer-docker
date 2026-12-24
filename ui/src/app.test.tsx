@@ -81,7 +81,7 @@ test("filters tables and can clear a filter that finds nothing", async () => {
 
 test("switches schema from the header and shows an empty schema", async () => {
   open(TABLES_URL);
-  await userEvent.click(screen.getByRole("button", { name: "Change schema, now public" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Change schema, now public" }));
   await userEvent.click(await screen.findByRole("menuitemradio", { name: "archive" }));
   expect(await screen.findByText("This schema has no tables")).toBeTruthy();
   expect(location.pathname).toBe("/c/k1/shop/archive");

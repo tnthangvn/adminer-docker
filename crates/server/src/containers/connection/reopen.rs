@@ -51,7 +51,9 @@ async fn reopen(registry: &Registry, id: &str) -> Result<(), AppError> {
         .map(drop)
         .map_err(|error| match error.code {
             ErrorCode::PasswordRequired => ErrorCode::PasswordNeeded.into(),
-            ErrorCode::PassphraseRequired if takes_passphrase => ErrorCode::PasswordNeeded.into(),
+            ErrorCode::PassphraseRequired | ErrorCode::PassphraseWrong if takes_passphrase => {
+                ErrorCode::PasswordNeeded.into()
+            }
             _ => error,
         })
 }

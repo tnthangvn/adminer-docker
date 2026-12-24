@@ -27,7 +27,7 @@
   "unlinked": "No links to other tables",
   "moreColumns_one": "{{value}} more column",
   "moreColumns_other": "{{value}} more columns",
-  "empty": "This schema has no tables yet",
+  "empty": "There are no tables yet",
   "emptyHint": "Tables and the links between them will show up here.",
   "details": {
     "title": "Table details",

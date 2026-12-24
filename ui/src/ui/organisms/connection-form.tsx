@@ -3,15 +3,17 @@ import { ChevronLeft, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCodeOf } from "@/client/api/error-code";
-import { System, type Profile, type ProfileInput, type RevealSecretField } from "@/client/api/generated/model";
+import type { Profile, ProfileInput, RevealSecretField } from "@/client/api/generated/model";
 import {
   createProfile,
   deleteProfile,
   revealProfileSecret,
   updateProfile,
 } from "@/client/api/generated/profile/profile";
+import { System } from "@/client/api/redis";
 import type { ApiError } from "@/client/api/request";
 import {
+  changeSystem,
   connectionInputOf,
   draftOf,
   isChanged,
@@ -27,6 +29,7 @@ import { useErrorText } from "@/client/hooks/use-error-text";
 import type { useLogin } from "@/client/hooks/use-login";
 import type { LastLogin } from "@/client/last-login";
 import { cacheProfile, uncacheProfile } from "@/client/profiles";
+import { SYSTEMS } from "@/client/systems";
 import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ErrorDetail } from "@/ui/molecules/error-detail";
 import { Field } from "@/ui/molecules/field";
@@ -35,11 +38,13 @@ import { Segmented } from "@/ui/molecules/segmented";
 import { SshFields } from "@/ui/organisms/ssh-fields";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
+import { IntegerInput } from "@/ui/primitives/integer-input";
 import { Select } from "@/ui/primitives/select";
 
-type FieldName = "server" | "password" | "database" | "signIn" | DraftProblem;
+type FieldName = "password" | "database" | "signIn" | DraftProblem;
 
 const PROBLEM_TEXT = {
+  server: "connect.fileRequired",
   username: "connect.usernameRequired",
   sshHost: "connect.sshHostRequired",
   sshPort: "connect.sshPortInvalid",
@@ -51,6 +56,9 @@ function fieldOfError(error: ApiError, draft: ConnectionDraft): FieldName | unde
   switch (errorCodeOf(error)) {
     case "CONNECTION.UNREACHABLE":
     case "CONNECTION.TIMED_OUT":
+    case "CONNECTION.FILE_NOT_FOUND":
+    case "CONNECTION.FILE_NOT_A_DATABASE":
+    case "CONNECTION.FILE_NOT_ALLOWED":
       return "server";
     case "CONNECTION.LOGIN_FAILED":
       return "password";
@@ -66,6 +74,7 @@ function fieldOfError(error: ApiError, draft: ConnectionDraft): FieldName | unde
     case "SSH.KEY_UNREADABLE":
       return draft.method === "key" ? "keyPath" : "signIn";
     case "SSH.PASSPHRASE_REQUIRED":
+    case "SSH.PASSPHRASE_WRONG":
       return draft.method === "key" ? "sshSecret" : "signIn";
     default:
       return undefined;
@@ -142,6 +151,7 @@ export function ConnectionForm({
   );
   const errorOf = (field: FieldName): ReactNode => {
     const problem = problems.find((name) => name === field);
+    if (problem === "server" && draft.server.trim()) return t("connect.fileNotFull");
     if (problem) return t(PROBLEM_TEXT[problem]);
     if (login.error && failedField === field) return describe(login.error);
     if (revealFailure?.field === field) return describe(revealFailure.error);
@@ -200,6 +210,9 @@ export function ConnectionForm({
       }
     });
 
+  const isRedis = draft.system === System.redis;
+  const isFile = draft.system === System.sqlite;
+  const serverLabel = isFile ? "connect.file" : draft.usesSsh ? "connect.serverOverSsh" : "connect.server";
   const opensTunnel = draft.usesSsh && !profile?.isOpen;
 
   return (
@@ -223,35 +236,48 @@ export function ConnectionForm({
           )}
         </Field>
       )}
-      <div className="grid gap-4 tablet:grid-cols-2">
+      <div className={isFile ? "grid gap-4" : "grid gap-4 tablet:grid-cols-2"}>
         <Field label={t("connect.system")}>
           {(control) => (
-            <Select {...control}>
-              <option value={System.postgresql}>PostgreSQL</option>
+            <Select
+              {...control}
+              value={draft.system}
+              onChange={({ target }) => {
+                const system = Object.values(System).find((name) => name === target.value);
+                if (system) change(changeSystem(draft, system, profile));
+              }}
+            >
+              {Object.values(System).map((system) => (
+                <option key={system} value={system}>
+                  {SYSTEMS[system].name}
+                </option>
+              ))}
             </Select>
           )}
         </Field>
-        <Field label={t(draft.usesSsh ? "connect.serverOverSsh" : "connect.server")} error={errorOf("server")}>
+        <Field label={t(serverLabel)} error={errorOf("server")}>
           {(control) => (
             <Input
               {...control}
               name="server"
-              placeholder="localhost:5432"
+              placeholder={isFile ? t("connect.fileHint") : SYSTEMS[draft.system].server}
               value={draft.server}
               onChange={(event) => set({ server: event.target.value })}
             />
           )}
         </Field>
       </div>
-      <Segmented
-        label={t("connect.reach")}
-        value={draft.usesSsh ? "ssh" : "direct"}
-        options={[
-          { value: "direct", label: t("connect.direct") },
-          { value: "ssh", label: t("connect.ssh") },
-        ]}
-        onChange={(value) => set({ usesSsh: value === "ssh" })}
-      />
+      {!isFile && (
+        <Segmented
+          label={t("connect.reach")}
+          value={draft.usesSsh ? "ssh" : "direct"}
+          options={[
+            { value: "direct", label: t("connect.direct") },
+            { value: "ssh", label: t("connect.ssh") },
+          ]}
+          onChange={(value) => set({ usesSsh: value === "ssh" })}
+        />
+      )}
       {draft.usesSsh && (
         <SshFields
           key={revision}
@@ -262,49 +288,63 @@ export function ConnectionForm({
           onReveal={reveal("sshSecret")}
         />
       )}
-      <div className="grid gap-4 tablet:grid-cols-2">
-        <Field label={t("connect.username")} error={errorOf("username")}>
-          {(control) => (
-            <Input
-              {...control}
-              name="username"
-              aria-required
-              value={draft.username}
-              onChange={(event) => set({ username: event.target.value })}
-            />
-          )}
-        </Field>
-        <Field label={t("connect.password")} error={errorOf("password")}>
-          {(control) => (
-            <PasswordInput
-              {...control}
-              key={revision}
-              name="password"
-              secretName={t("connect.secret.password")}
-              placeholder={profile && !draft.savePasswords ? t("connect.askedAtLogin") : undefined}
-              value={draft.password}
-              onValueChange={(password) => set({ password })}
-              onReveal={reveal("password")}
-            />
-          )}
-        </Field>
-      </div>
-      <Field label={t("connect.database")} error={errorOf("database")}>
-        {(control) => (
-          <Input
-            {...control}
-            name="database"
-            placeholder={t("connect.databaseHint")}
-            value={draft.database}
-            onChange={(event) => set({ database: event.target.value })}
-          />
-        )}
-      </Field>
+      {!isFile && (
+        <>
+          <div className="grid gap-4 tablet:grid-cols-2">
+            <Field label={t(isRedis ? "connect.usernameOptional" : "connect.username")} error={errorOf("username")}>
+              {(control) => (
+                <Input
+                  {...control}
+                  name="username"
+                  aria-required={!isRedis}
+                  value={draft.username}
+                  onChange={(event) => set({ username: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field label={t(isRedis ? "connect.passwordOptional" : "connect.password")} error={errorOf("password")}>
+              {(control) => (
+                <PasswordInput
+                  {...control}
+                  key={`${draft.system} ${revision}`}
+                  name="password"
+                  secretName={t("connect.secret.password")}
+                  placeholder={profile && !draft.savePasswords ? t("connect.askedAtLogin") : undefined}
+                  value={draft.password}
+                  onValueChange={(password) => set({ password })}
+                  onReveal={reveal("password")}
+                />
+              )}
+            </Field>
+          </div>
+          <Field label={t("connect.database")} error={errorOf("database")}>
+            {(control) =>
+              isRedis ? (
+                <IntegerInput
+                  {...control}
+                  name="database"
+                  placeholder="0"
+                  value={draft.database}
+                  onValueChange={(database) => set({ database })}
+                />
+              ) : (
+                <Input
+                  {...control}
+                  name="database"
+                  placeholder={t("connect.databaseHint")}
+                  value={draft.database}
+                  onChange={(event) => set({ database: event.target.value })}
+                />
+              )
+            }
+          </Field>
+        </>
+      )}
       <div className="flex flex-col gap-1 desktop:gap-2.5">
         {!profile && canSave && (
           <CheckboxField label={t("connect.keep")} checked={draft.keep} onChange={(keep) => set({ keep })} />
         )}
-        {(profile || draft.keep) && (
+        {(profile || draft.keep) && !isFile && (
           <CheckboxField
             label={t("connect.savePasswords")}
             hint={t("connect.savePasswordsHint")}

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { ErrorCode } from "@/client/api/generated/model";
+import { ErrorCode } from "@/client/api/redis";
 import { changeLocale, detectLocale, LOCALES, resources } from "@/client/i18n";
 
 function keysOf(value: object, prefix = ""): string[] {

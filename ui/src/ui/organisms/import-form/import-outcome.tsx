@@ -1,19 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/client/format";
+import type { ImportResult } from "@/client/hooks/use-import";
 import { useLocale } from "@/client/hooks/use-locale";
 import { HeaderCell, Table } from "@/ui/primitives/table";
 
-export type SqlImportResult = {
-  statements: number;
-  failed: number;
-  errors: { statement: number; line: number; message: string }[];
-  elapsedMs: number;
-};
-export type ImportResult = SqlImportResult | { rows: number };
-
 const CELL = "border-b border-rule px-3 py-2 align-top";
 
-export function ImportOutcome({ result }: { result: ImportResult }) {
+type ImportOutcomeProps = { result: ImportResult; isUndone: boolean; commitsItself: boolean };
+
+export function ImportOutcome({ result, isUndone, commitsItself }: ImportOutcomeProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const count = (value: number) => ({ count: value, value: formatNumber(value, locale) });
@@ -40,6 +35,7 @@ export function ImportOutcome({ result }: { result: ImportResult }) {
               `. ${t("transfer.import.firstErrors", { value: formatNumber(errors.length, locale) })}`}
           </p>
         )}
+        {isUndone && <p>{t(commitsItself ? "transfer.import.undoneMostly" : "transfer.import.undone")}</p>}
       </div>
       {errors.length > 0 && (
         <div className="max-h-[46dvh] overflow-auto rounded-[7px] border border-edge bg-panel">

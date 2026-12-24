@@ -14,6 +14,8 @@
   "filterOp": "Comparison",
   "filterValue": "Value",
   "onePerLine": "One value per line.",
+  "nullLeftOut": "Rows with NULL here are left out.",
+  "regexLength": "Use at most 1,000 characters.",
   "valueCount_one": "{{count}} value",
   "valueCount_other": "{{count}} values",
   "apply": "Apply",
@@ -25,8 +27,12 @@
     "gt": ">",
     "ge": "≥",
     "contains": "contains",
+    "notContains": "does not contain",
     "startsWith": "starts with",
     "in": "is one of",
+    "notIn": "is not one of",
+    "matches": "matches regex",
+    "notMatches": "does not match regex",
     "isNull": "is NULL",
     "isNotNull": "is not NULL"
   },
@@ -97,7 +103,61 @@
   "problem": {
     "required": "Enter a value. This column cannot be NULL.",
     "number": "Enter a number, for example 1234.5.",
-    "json": "This is not valid JSON."
+    "json": "This is not valid JSON.",
+    "expression": "Enter an expression.",
+    "expressionLength": "Use at most 10,000 characters."
+  },
+  "fillWith": "How to fill {{name}}",
+  "function": {
+    "value": "Value",
+    "default": "Default",
+    "now": "Now",
+    "today": "Today",
+    "uuid": "New UUID",
+    "increase": "Increase by",
+    "decrease": "Decrease by",
+    "sql": "SQL"
+  },
+  "functionNote": {
+    "sql": "One expression, run exactly as you write it.",
+    "amount": "Added to or taken from the value at that moment. NULL stays NULL.",
+    "utc": "SQLite uses UTC."
+  },
+  "file": {
+    "download": "Download",
+    "downloading": "Downloading…",
+    "cut": "The download stopped partway, so no file was saved. Please try again.",
+    "upload": "Upload a file…",
+    "replace": "Replace with a file…",
+    "choose": "File for this cell",
+    "limit": "One file, up to {{size}}",
+    "limitOfServer": "One file, up to {{size}}, or the limit of the server if that is smaller",
+    "tooLarge": "This file is {{size}}. The limit is {{limit}}.",
+    "save": "Save file",
+    "saving": "Saving…",
+    "notInForm": "Too large to edit as text: {{columns}}. Cancel, then use the file buttons."
+  },
+  "related": {
+    "title": "Rows that refer to this one",
+    "none": "No table refers to this one.",
+    "noValue": "No value",
+    "notCounted": "Could not count",
+    "rows_one": "{{value}} row",
+    "rows_other": "{{value}} rows",
+    "aboutRows_one": "about {{value}} row",
+    "aboutRows_other": "about {{value}} rows"
+  },
+  "export": {
+    "open": "Export",
+    "title": "Export these rows",
+    "rows_one": "{{value}} row will be exported",
+    "rows_other": "{{value}} rows will be exported",
+    "aboutRows_one": "About {{value}} row will be exported",
+    "aboutRows_other": "About {{value}} rows will be exported",
+    "matching": "Every row that matches the filters will be exported",
+    "everyRow": "Every row will be exported",
+    "filters": "Filters",
+    "about": "Every page and every column, including hidden ones."
   },
   "changedNow": "Someone changed this value after you opened it. It is now:",
   "keepMine": "Keep mine",

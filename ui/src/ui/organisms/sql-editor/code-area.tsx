@@ -1,9 +1,9 @@
 import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { PostgreSQL, sql, type SQLNamespace } from "@codemirror/lang-sql";
+import { MySQL, PostgreSQL, sql, SQLDialect, SQLite, type SQLNamespace } from "@codemirror/lang-sql";
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { setDiagnostics } from "@codemirror/lint";
-import { Compartment, EditorState, Prec, RangeSetBuilder, StateField, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Facet, Prec, RangeSetBuilder, StateField, Transaction } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -15,7 +15,8 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef, useState } from "react";
-import { splitStatements, type Statement, statementAt } from "@/client/sql/statements";
+import { System } from "@/client/api/generated/model";
+import { splitStatements, type Statement, statementAt, takePart } from "@/client/sql/statements";
 import type { CodeAreaProps, SqlTarget } from "@/ui/organisms/sql-editor/types";
 
 const LOOK = EditorView.theme({
@@ -83,9 +84,19 @@ const COLORS = syntaxHighlighting(
   ]),
 );
 
+const DIALECTS: Record<System, SQLDialect> = {
+  mysql: SQLDialect.define({ ...MySQL.spec, backslashEscapes: true }),
+  postgresql: PostgreSQL,
+  redis: PostgreSQL,
+  sqlite: SQLite,
+};
+
+const systemOf = Facet.define<System, System>({ combine: ([system = System.postgresql]) => system });
+const split = (state: EditorState) => splitStatements(state.doc.toString(), state.facet(systemOf));
+
 const statementList = StateField.define<Statement[]>({
-  create: (state) => splitStatements(state.doc.toString()),
-  update: (list, change) => (change.docChanged ? splitStatements(change.state.doc.toString()) : list),
+  create: split,
+  update: (list, change) => (change.docChanged ? split(change.state) : list),
 });
 
 const targetLine = Decoration.line({ class: "cm-target" });
@@ -108,18 +119,11 @@ const targetHighlight = EditorView.decorations.compute([statementList, "selectio
 function targetOf(state: EditorState): SqlTarget {
   const statements = state.field(statementList);
   const { from, to, empty, head } = state.selection.main;
-  const selected = state.sliceDoc(from, to);
-  if (!empty && selected.trim() !== "") {
-    return { sql: selected, from, isSelection: true, statements: statements.length };
-  }
   const text = state.doc.toString();
-  const statement = statementAt(text, statements, head);
-  return {
-    sql: statement ? text.slice(statement.from, statement.to) : "",
-    from: statement?.from ?? 0,
-    isSelection: false,
-    statements: statements.length,
-  };
+  const isSelection = !empty && text.slice(from, to).trim() !== "";
+  const part = isSelection ? { from, to } : statementAt(text, statements, head);
+  const taken = part ? takePart(text, part, state.facet(systemOf)) : { sql: "", from: 0 };
+  return { ...taken, isSelection, statements: statements.length };
 }
 
 function markedEnd(text: string, from: number): number {
@@ -131,7 +135,8 @@ export function CodeArea({
   label,
   hint,
   suggestionsLabel,
-  schema,
+  system,
+  place,
   tables,
   marks,
   onChange,
@@ -181,6 +186,7 @@ export function CodeArea({
           closeBrackets(),
           autocompletion({ icons: false }),
           keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
+          systemOf.of(system),
           statementList,
           targetHighlight,
           LOOK,
@@ -203,7 +209,7 @@ export function CodeArea({
       viewRef.current = null;
       view.destroy();
     };
-  }, [languagePart, labelPart]);
+  }, [languagePart, labelPart, system]);
 
   useEffect(() => {
     viewRef.current!.dispatch({
@@ -222,14 +228,14 @@ export function CodeArea({
     viewRef.current!.dispatch({
       effects: languagePart.reconfigure(
         sql({
-          dialect: PostgreSQL,
-          schema: { [schema.replaceAll(".", "\\.")]: names },
-          defaultSchema: schema,
+          dialect: DIALECTS[system],
+          schema: { [place.replaceAll(".", "\\.")]: names },
+          defaultSchema: place,
           upperCaseKeywords: true,
         }),
       ),
     });
-  }, [languagePart, schema, tables]);
+  }, [languagePart, system, place, tables]);
 
   useEffect(() => {
     const view = viewRef.current!;

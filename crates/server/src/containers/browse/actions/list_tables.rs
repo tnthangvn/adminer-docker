@@ -8,5 +8,5 @@ pub async fn run(
     database: &str,
     schema: &str,
 ) -> Result<Vec<Table>, AppError> {
-    registry.find(id)?.driver.tables(database, schema).await
+    registry.sql(id)?.tables(database, schema).await
 }

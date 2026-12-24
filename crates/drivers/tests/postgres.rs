@@ -336,10 +336,10 @@ async fn sends_everything_through_the_dialer() {
         .unwrap();
     let dialer = Arc::new(Recorder(AtomicUsize::new(0)));
     let login = server.login(Some(database));
-    let driver = ig_drivers::open_through(System::Postgresql, login, Some(dialer.clone()))
+    let session = ig_drivers::open_through(System::Postgresql, login, Some(dialer.clone()))
         .await
-        .unwrap()
-        .driver;
+        .unwrap();
+    let driver = session.driver.sql().unwrap();
     let dials = || dialer.0.load(Ordering::Relaxed);
 
     assert_eq!(driver.schemas(database).await.unwrap().len(), 1);

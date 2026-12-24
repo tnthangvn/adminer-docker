@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, time::Instant};
 
 use ig_core::{
-    Affected, AppError, Cell, CellInput, ErrorCode, Filter, InsertedRow, RowCells, RowCount,
+    Affected, AppError, CellInput, ColumnKind, ErrorCode, Filter, InsertedRow, RowCells, RowCount,
     RowKey, RowPage, RowSearch, RowUpdate, RowValues, Sort, TablePath,
 };
 use tokio_postgres::{Client, Error, Row, error::SqlState};
@@ -9,10 +9,11 @@ use tokio_postgres::{Client, Error, Row, error::SqlState};
 use super::{
     browse::collect,
     column::TableColumn,
-    condition::{Params, Values, count_distinct, where_filters, where_keys},
+    condition::{Params, Values, where_filters, where_keys},
     errors::while_querying,
     relation::Relation,
 };
+use crate::common::{count_distinct, shorten};
 
 const COUNT_TIMEOUT: &str = "SET LOCAL statement_timeout = '3s'";
 
@@ -120,17 +121,6 @@ fn order_by(
     })
 }
 
-fn shorten(text: Option<String>, limit: usize) -> Option<Cell> {
-    text.map(|mut text| {
-        let end = text.char_indices().nth(limit).map(|(index, _)| index);
-        text.truncate(end.unwrap_or(text.len()));
-        Cell {
-            text,
-            truncated: end.is_some(),
-        }
-    })
-}
-
 fn read_key(row: &Row, start: usize, columns: &[&TableColumn]) -> Result<RowKey, Error> {
     let mut key = BTreeMap::new();
     for (index, column) in columns.iter().enumerate() {
@@ -182,11 +172,25 @@ pub async fn get(
     client: &Client,
     table: TablePath<'_>,
     key: &RowKey,
+    binary_limit: Option<u32>,
 ) -> Result<RowCells, AppError> {
     let relation = Relation::find(client, table).await?;
     let mut params = Params::default();
     let keys = where_keys(&relation, std::slice::from_ref(key), &mut params)?;
-    let selected: Vec<_> = relation.columns.iter().map(TableColumn::text).collect();
+    let limits: Vec<_> = relation
+        .columns
+        .iter()
+        .map(|column| binary_limit.filter(|_| column.column.kind == ColumnKind::Binary))
+        .collect();
+    let selected: Vec<_> = relation
+        .columns
+        .iter()
+        .zip(&limits)
+        .map(|(column, limit)| match limit {
+            Some(limit) => column.text_start(limit.saturating_add(1)),
+            None => column.text(),
+        })
+        .collect();
     let statement = format!(
         "SELECT {} FROM {}{keys}",
         selected.join(", "),
@@ -197,8 +201,12 @@ pub async fn get(
         .await
         .map_err(|error| while_querying(&error))?;
     let cells = collect(&rows, |row| {
-        (0..relation.columns.len())
-            .map(|index| Ok(shorten(row.try_get(index)?, usize::MAX)))
+        let limits = limits.iter().enumerate();
+        limits
+            .map(|(index, limit)| {
+                let limit = limit.map_or(usize::MAX, |limit| limit as usize);
+                Ok(shorten(row.try_get(index)?, limit))
+            })
             .collect()
     })?;
     let cells = cells.into_iter().next().ok_or(ErrorCode::RowNotFound)?;
@@ -329,7 +337,7 @@ pub async fn delete(
     change_every_row(client, &statement, &params, keys).await
 }
 
-async fn change_every_row(
+pub async fn change_every_row(
     client: &Client,
     statement: &str,
     params: &Params,
@@ -348,21 +356,6 @@ async fn change_every_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shortens_by_character() {
-        let cell = |text: &str, truncated| {
-            Some(Cell {
-                text: text.to_owned(),
-                truncated,
-            })
-        };
-
-        assert_eq!(shorten(None, 2), None);
-        assert_eq!(shorten(Some(String::new()), 2), cell("", false));
-        assert_eq!(shorten(Some("đủ".to_owned()), 2), cell("đủ", false));
-        assert_eq!(shorten(Some("đủ rồi".to_owned()), 2), cell("đủ", true));
-    }
 
     #[test]
     fn reads_the_estimate_of_a_plan() {

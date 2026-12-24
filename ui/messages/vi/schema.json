@@ -27,7 +27,7 @@
   "unlinked": "Không nối với bảng khác",
   "moreColumns_one": "{{value}} cột nữa",
   "moreColumns_other": "{{value}} cột nữa",
-  "empty": "Schema này chưa có bảng nào",
+  "empty": "Chưa có bảng nào",
   "emptyHint": "Các bảng và liên kết giữa chúng sẽ hiện ở đây.",
   "details": {
     "title": "Chi tiết bảng",

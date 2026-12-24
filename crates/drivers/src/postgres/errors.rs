@@ -29,6 +29,18 @@ pub fn while_querying(error: &Error) -> AppError {
     })
 }
 
+pub fn describe(error: &Error) -> String {
+    let Some(error) = error.as_db_error() else {
+        return error.to_string();
+    };
+    let place = error.where_().filter(|place| place.starts_with("COPY "));
+    [Some(error.message()), error.detail(), place]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn from_database(error: &Error) -> Option<AppError> {
     let error = error.as_db_error()?;
     Some(AppError::with_message(

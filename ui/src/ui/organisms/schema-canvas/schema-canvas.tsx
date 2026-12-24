@@ -13,6 +13,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/client/format";
+import { type Device, useDevice } from "@/client/hooks/use-device";
 import { useLocale } from "@/client/hooks/use-locale";
 import { groupTables } from "@/client/schema-layout/groups";
 import { layoutSchema } from "@/client/schema-layout/layout";
@@ -29,7 +30,6 @@ import { breakableName, type CardDetail, TableCard } from "@/ui/organisms/schema
 import { TableDetails, type TableView } from "@/ui/organisms/schema-canvas/table-details";
 import { TableDirectory } from "@/ui/organisms/schema-canvas/table-directory";
 import { TableSearch } from "@/ui/organisms/schema-canvas/table-search";
-import { type Device, useDevice } from "@/ui/organisms/schema-canvas/use-device";
 import { NAMES_FROM, ROWS_FROM, type Settled, Viewport } from "@/ui/organisms/schema-canvas/viewport";
 import { LitWires, Wires } from "@/ui/organisms/schema-canvas/wires";
 import "@/ui/organisms/schema-canvas/schema-canvas.css";

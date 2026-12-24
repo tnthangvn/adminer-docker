@@ -438,7 +438,7 @@ async fn needs_no_privilege_on_the_tables() {
     .await;
     let owner = server.driver(name).await;
     login.username = "ig_test_reader".to_owned();
-    let reader = open(login).await.unwrap().driver;
+    let reader = open(login).await.unwrap().driver.sql().unwrap();
 
     for schema in ["public", "Bán hàng"] {
         let graph = reader.graph(name, schema).await.unwrap();

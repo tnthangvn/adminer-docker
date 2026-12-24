@@ -7,7 +7,7 @@ import { errorCodeOf } from "@/client/api/error-code";
 import type { ApiError } from "@/client/api/request";
 import { useLogin } from "@/client/hooks/use-login";
 import { recallLogin, rememberLogin } from "@/client/last-login";
-import { databasePath, databasesPath } from "@/client/paths";
+import { startPath } from "@/client/systems";
 import { BackToProfiles, ConnectionForm } from "@/ui/organisms/connection-form";
 import { HostKeyDialog } from "@/ui/organisms/host-key-dialog";
 import { ProfileList } from "@/ui/organisms/profile-list";
@@ -84,13 +84,12 @@ function ConnectWorkspace({ profiles, connectionEnded, listFailure }: ConnectWor
     onSaved: ({ id }) => setSelectedId(id),
     onConnected: (connection, { connection: typed }) => {
       rememberLogin({
+        system: connection.system,
         server: typed?.server ?? connection.server,
         username: connection.username,
         profileId: connection.profileId ?? undefined,
       });
-      void navigate(
-        connection.database ? databasePath(connection.id, connection.database) : databasesPath(connection.id),
-      );
+      void navigate(startPath(connection));
     },
   });
 

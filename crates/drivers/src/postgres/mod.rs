@@ -1,17 +1,28 @@
 mod actions;
+mod alter;
 mod browse;
 mod column;
 mod condition;
+mod contents;
 mod ddl;
 mod errors;
+mod export;
+mod file;
 mod graph;
+mod import;
 mod link;
 mod pool;
+mod query;
 mod relation;
 mod rows;
+mod script;
 mod search;
+mod session;
+mod split;
 mod structure;
 mod tls;
+mod transfer;
+mod volatility;
 
 use std::{
     collections::HashMap,
@@ -20,11 +31,13 @@ use std::{
 };
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use ig_core::{
-    ActionKind, ActionResults, Affected, AppError, Database, ErrorCode, Filter, InsertedRow,
-    RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch, RowUpdate, RowValues, Schema,
-    SchemaDriver, SchemaGraph, SqlDriver, Structure, Table, TableAction, TableColumns, TablePath,
-    TextMatches,
+    ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
+    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, ErrorCode, FileVersion, Filter,
+    InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch, RowUpdate, RowValues,
+    Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table, TableAction, TableChange,
+    TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
 };
 use tokio_postgres::Config;
 
@@ -33,7 +46,12 @@ use self::{
     pool::{Connection, Pool},
     relation::Relation,
 };
-use crate::{Dialer, Login, Session, address::ServerAddress};
+use crate::{
+    Dialer, Driver, Login, Session,
+    address::ServerAddress,
+    common::{refusal, same_result},
+    transfer::RunningQueries,
+};
 
 const DEFAULT_PORT: u16 = 5432;
 const FALLBACK_DATABASE: &str = "postgres";
@@ -46,6 +64,7 @@ struct Postgres {
     link: Link,
     login_database: String,
     pools: Mutex<HashMap<String, Arc<Pool>>>,
+    queries: RunningQueries,
 }
 
 pub async fn open(login: Login, dialer: Option<Arc<dyn Dialer>>) -> Result<Session, AppError> {
@@ -86,11 +105,12 @@ pub async fn open(login: Login, dialer: Option<Arc<dyn Dialer>>) -> Result<Sessi
 
     Ok(Session {
         server: address.to_string(),
-        driver: Arc::new(Postgres {
+        driver: Driver::Sql(Arc::new(Postgres {
             link,
             pools: Mutex::new(HashMap::from([(login_database.clone(), pool)])),
             login_database,
-        }),
+            queries: RunningQueries::default(),
+        })),
     })
 }
 
@@ -164,8 +184,44 @@ impl RowDriver for Postgres {
 
     async fn get_row(&self, table: TablePath<'_>, key: &RowKey) -> Result<RowCells, AppError> {
         let lease = self.pool(table.database).begin().await?;
-        let cells = rows::get(&lease, table, key).await;
+        let cells = rows::get(&lease, table, key, None).await;
         lease.finish(cells).await
+    }
+
+    async fn get_row_start(
+        &self,
+        table: TablePath<'_>,
+        key: &RowKey,
+        binary_limit: u32,
+    ) -> Result<RowCells, AppError> {
+        let lease = self.pool(table.database).begin().await?;
+        let cells = rows::get(&lease, table, key, Some(binary_limit)).await;
+        lease.finish(cells).await
+    }
+
+    async fn file_version(&self, cell: CellPath<'_>) -> Result<FileVersion, AppError> {
+        let lease = self.pool(cell.table.database).begin().await?;
+        let version = file::version(&lease, cell).await;
+        lease.finish(version).await
+    }
+
+    async fn read_file(&self, cell: CellPath<'_>, sink: &mut dyn ByteSink) -> Result<(), AppError> {
+        let link = self.link.for_database(cell.table.database);
+        let session = session::Session::open(link).await?;
+        file::read(&session, cell, sink).await?;
+        session.close();
+        Ok(())
+    }
+
+    async fn write_file(
+        &self,
+        cell: CellPath<'_>,
+        version: &str,
+        content: Bytes,
+    ) -> Result<Affected, AppError> {
+        let lease = self.pool(cell.table.database).begin().await?;
+        let written = file::write(&lease, cell, version, content).await;
+        lease.finish(written).await
     }
 
     async fn insert_row(
@@ -215,8 +271,8 @@ impl RowDriver for Postgres {
         let results = actions::change(&lease, schema, action).await;
         match lease.finish(results).await {
             Err(error) => {
-                let message = actions::refusal(error)?;
-                Ok(actions::same_result(action, Some(&message)))
+                let message = refusal(error)?;
+                Ok(same_result(action, Some(&message)))
             }
             results => results,
         }
@@ -245,5 +301,64 @@ impl SchemaDriver for Postgres {
         let lease = self.pool(table.database).begin().await?;
         let structure = structure::read(&lease, table).await;
         lease.finish(structure).await
+    }
+}
+
+#[async_trait]
+impl AlterDriver for Postgres {
+    async fn column_types(&self, database: &str) -> Result<ColumnTypes, AppError> {
+        let lease = self.pool(database).begin().await?;
+        let types = alter::column_types(&lease).await;
+        lease.finish(types).await
+    }
+
+    async fn preview_table_change(
+        &self,
+        database: &str,
+        schema: &str,
+        change: &TableChange,
+    ) -> Result<TableChangePreview, AppError> {
+        let lease = self.pool(database).begin().await?;
+        let preview = alter::preview(&lease, database, schema, change).await;
+        lease.finish(preview).await
+    }
+
+    async fn apply_table_change(
+        &self,
+        database: &str,
+        schema: &str,
+        approved: &ApprovedTableChange,
+    ) -> Result<AppliedTableChange, AppError> {
+        let lease = self.pool(database).begin().await?;
+        let applied = alter::apply(&lease, database, schema, approved).await;
+        lease.finish(applied).await
+    }
+
+    async fn move_tables(
+        &self,
+        database: &str,
+        schema: &str,
+        request: &TableMove,
+    ) -> Result<(), AppError> {
+        let lease = self.pool(database).begin().await?;
+        let moved = alter::move_tables(&lease, schema, request).await;
+        lease.finish(moved).await
+    }
+
+    async fn create_schema(&self, database: &str, schema: &str) -> Result<(), AppError> {
+        let lease = self.pool(database).begin().await?;
+        let created = alter::create_schema(&lease, schema).await;
+        lease.finish(created).await
+    }
+
+    async fn drop_schema(
+        &self,
+        database: &str,
+        schema: &str,
+        cascade: bool,
+    ) -> Result<(), AppError> {
+        let lease = self.pool(database).begin().await?;
+        let dropped = alter::drop_schema(&lease, schema, cascade).await;
+        lease.finish(dropped).await
     }
 }

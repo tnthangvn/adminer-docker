@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { writeClipboard } from "@/client/write-clipboard";
 import { Button } from "@/ui/primitives/button";
 
 const MESSAGE_MS = 2500;
@@ -17,7 +18,7 @@ export function SqlBlock({ title, sql }: { title: string; sql: string }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(sql);
+      await writeClipboard(sql);
       setResult("copied");
     } catch {
       setResult("copyFailed");

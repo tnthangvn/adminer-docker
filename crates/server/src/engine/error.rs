@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use ig_core::{AppError, ErrorCode, HostKey};
+use ig_core::{AppError, ErrorCode, HostKey, ImportProgress};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -21,6 +21,9 @@ pub struct ErrorDetail {
     message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     host_key: Option<HostKey>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<ImportProgress>)]
+    progress: Option<Box<ImportProgress>>,
 }
 
 pub struct ApiError(AppError);
@@ -61,29 +64,46 @@ impl IntoResponse for ApiError {
             code,
             message,
             host_key,
+            progress,
         } = self.0;
         let status = match code {
-            ErrorCode::TokenRequired => StatusCode::UNAUTHORIZED,
-            ErrorCode::ForbiddenOrigin => StatusCode::FORBIDDEN,
+            ErrorCode::TokenRequired
+            | ErrorCode::AccessPasswordRequired
+            | ErrorCode::AccessPasswordWrong => StatusCode::UNAUTHORIZED,
+            ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::ForbiddenOrigin | ErrorCode::FileNotAllowed => StatusCode::FORBIDDEN,
             ErrorCode::RequestInvalid => StatusCode::BAD_REQUEST,
             ErrorCode::RouteNotFound
             | ErrorCode::ConnectionNotFound
             | ErrorCode::ProfileNotFound
+            | ErrorCode::FileNotFound
             | ErrorCode::TableNotFound
-            | ErrorCode::RowNotFound => StatusCode::NOT_FOUND,
+            | ErrorCode::RowNotFound
+            | ErrorCode::KeyNotFound => StatusCode::NOT_FOUND,
             ErrorCode::RowChanged
+            | ErrorCode::TableExists
+            | ErrorCode::TableChanged
+            | ErrorCode::KeyExists
+            | ErrorCode::KeyFieldExists
             | ErrorCode::PasswordNeeded
             | ErrorCode::StoreReadable
             | ErrorCode::HostUnknown
             | ErrorCode::HostNotOffered
-            | ErrorCode::HostChanged => StatusCode::CONFLICT,
+            | ErrorCode::HostChanged
+            | ErrorCode::QueryCancelled => StatusCode::CONFLICT,
             ErrorCode::LoginFailed
+            | ErrorCode::SignInNotSupported
             | ErrorCode::DatabaseNotFound
+            | ErrorCode::FileNotADatabase
             | ErrorCode::PasswordRequired
             | ErrorCode::SshLoginFailed
             | ErrorCode::PassphraseRequired
+            | ErrorCode::PassphraseWrong
             | ErrorCode::KeyUnreadable
             | ErrorCode::RowNoKey
+            | ErrorCode::KeyWrongType
+            | ErrorCode::Unsupported
+            | ErrorCode::ImportUnreadable
             | ErrorCode::QueryFailed => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::Unreachable | ErrorCode::ConnectionLost | ErrorCode::SshUnreachable => {
                 StatusCode::BAD_GATEWAY
@@ -98,6 +118,7 @@ impl IntoResponse for ApiError {
                 code,
                 message,
                 host_key,
+                progress,
             },
         };
         (status, Json(body)).into_response()

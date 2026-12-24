@@ -71,11 +71,16 @@
     "clear": "Clear",
     "running": "Working…",
     "cancel": "Cancel",
+    "vacuumFile": "Vacuum file",
     "done": {
       "analyze_one": "Analyzed {{value}} table",
       "analyze_other": "Analyzed {{value}} tables",
       "vacuum_one": "Vacuumed {{value}} table",
       "vacuum_other": "Vacuumed {{value}} tables",
+      "optimize_one": "Optimized {{value}} table",
+      "optimize_other": "Optimized {{value}} tables",
+      "vacuumFile_one": "Vacuumed the whole file",
+      "vacuumFile_other": "Vacuumed the whole file",
       "truncate_one": "Emptied {{value}} table",
       "truncate_other": "Emptied {{value}} tables",
       "drop_one": "Dropped {{value}} table",
@@ -98,6 +103,8 @@
     "dropAction_other": "Drop {{value}} tables",
     "dropCascade": "Also drop what depends on these",
     "dropCascadeHint": "This removes views built on them and foreign keys that point to them.",
+    "dropKeys": "Also drop foreign keys that point to these",
+    "dropKeysHint": "Without this, nothing changes if another table points to them. Views built on them stay, but stop working.",
     "type_one": "Type the table name {{text}} to confirm",
     "type_other": "Type the number of tables, {{text}}, to confirm"
   }

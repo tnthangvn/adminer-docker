@@ -10,13 +10,19 @@ import { Skeleton } from "@/ui/primitives/skeleton";
 export function TableData({ address }: { address: TableAddress }) {
   const { t } = useTranslation();
   const { connectionId, database, schema, table } = address;
-  const { data, error, isFetching, refetch } = useListColumns(connectionId, database, schema, table);
-  const { data: connection, isPending } = useGetConnection(connectionId);
+  const columns = useListColumns(connectionId, database, schema, table);
+  const connection = useGetConnection(connectionId);
+  const failed = [columns, connection].find(({ error, data }) => error && !data);
 
-  if (error) {
+  if (failed?.error) {
     return (
       <div className="flex flex-col gap-4 p-4 tablet:p-5">
-        <RequestError error={error} title={t("data.openFailed")} retrying={isFetching} onRetry={() => refetch()} />
+        <RequestError
+          error={failed.error}
+          title={t("data.openFailed")}
+          retrying={failed.isFetching}
+          onRetry={() => failed.refetch()}
+        />
         <Link to={tablesPath(connectionId, database, schema)} className="self-start text-link hover:underline">
           {t("data.backToTables")}
         </Link>
@@ -24,7 +30,7 @@ export function TableData({ address }: { address: TableAddress }) {
     );
   }
 
-  if (!data || isPending) {
+  if (!columns.data || !connection.data) {
     return (
       <div role="status" aria-label={t("app.loading")} className="flex flex-1 flex-col gap-5 p-4 tablet:p-5">
         <Skeleton className="h-4 w-48" />
@@ -35,6 +41,6 @@ export function TableData({ address }: { address: TableAddress }) {
     );
   }
 
-  const layoutName = [connection?.server ?? connectionId, database, schema, table].join("/");
-  return <TableDataView address={address} info={data} layoutName={layoutName} />;
+  const layoutName = [connection.data.server, database, schema, table].join("/");
+  return <TableDataView address={address} connection={connection.data} info={columns.data} layoutName={layoutName} />;
 }

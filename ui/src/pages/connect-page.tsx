@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 import type { ConnectState } from "@/client/providers/app-providers";
 import { ConnectScreen } from "@/ui/organisms/connect-screen";
+import { PasswordLogOut } from "@/ui/organisms/password-log-out";
 import { Preferences } from "@/ui/organisms/preferences";
 import { ConnectTemplate } from "@/ui/templates/connect-template";
 
@@ -10,7 +11,16 @@ export function ConnectPage() {
   const state = useLocation().state as ConnectState;
 
   return (
-    <ConnectTemplate title={t("connect.title")} note={t("connect.footer")} preferences={<Preferences />}>
+    <ConnectTemplate
+      title={t("connect.title")}
+      note={t("connect.footer")}
+      preferences={
+        <>
+          <Preferences />
+          <PasswordLogOut />
+        </>
+      }
+    >
       <ConnectScreen connectionEnded={Boolean(state?.connectionEnded)} />
     </ConnectTemplate>
   );

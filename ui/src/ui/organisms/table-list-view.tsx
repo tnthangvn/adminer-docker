@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import type { Table as TableInfo } from "@/client/api/generated/model";
 import { formatBytes, formatNumber } from "@/client/format";
+import { useHasSchemas } from "@/client/hooks/use-has-schemas";
 import { useLocale } from "@/client/hooks/use-locale";
+import { usePlaceName } from "@/client/hooks/use-place-name";
 import { tablePath } from "@/client/paths";
 import type { SchemaGraph } from "@/client/schema-layout/model";
 import { groupTableList, readGroupsShown, writeGroupsShown } from "@/client/table-groups";
@@ -17,6 +19,7 @@ import {
 } from "@/client/table-list";
 import { EmptyState } from "@/ui/molecules/empty-state";
 import { SortHeader } from "@/ui/molecules/sort-header";
+import { SchemaTools } from "@/ui/organisms/alter/schema-tools";
 import { TableActions } from "@/ui/organisms/table-actions";
 import { TableGroups } from "@/ui/organisms/table-groups";
 import { CELL, ROW } from "@/ui/organisms/table-list-row";
@@ -51,6 +54,8 @@ type TableListViewProps = {
 export function TableListView({ address, tables, graph, hasNoGraph = false }: TableListViewProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
+  const hasSchemas = useHasSchemas(address?.connectionId);
+  const placeName = usePlaceName(address);
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState(DEFAULT_TABLE_SORT);
@@ -126,15 +131,16 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 tablet:px-5 tablet:pt-3">
-          <h1 className="max-w-full truncate text-lg font-semibold">
-            {address?.schema ?? <Skeleton className="w-24" />}
-          </h1>
+          <h1 className="max-w-full truncate text-lg font-semibold">{placeName ?? <Skeleton className="w-24" />}</h1>
           <p className="text-muted">{tables ? summaryText.join(", ") : <Skeleton className="w-32" />}</p>
-          {canGroup && (
-            <Button variant="link" disabled={!grouping} onClick={toggleGroups} className="ml-auto">
-              {t(isGroupsShown ? "browse.groups.hide" : "browse.groups.show")}
-            </Button>
-          )}
+          <div className="ml-auto flex items-center gap-3">
+            {canGroup && (
+              <Button variant="link" disabled={!grouping} onClick={toggleGroups}>
+                {t(isGroupsShown ? "browse.groups.hide" : "browse.groups.show")}
+              </Button>
+            )}
+            {address && <SchemaTools address={address} />}
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 px-4 pb-3 tablet:px-5">
           <Input
@@ -159,7 +165,11 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
             <TextMatchList address={address} text={searchedText} onClose={() => setSearchParams({})} />
           ) : tables?.length === 0 ? (
             <div className="p-4 tablet:p-5">
-              <EmptyState title={t("browse.tables.empty")}>{t("browse.tables.emptyHint")}</EmptyState>
+              {hasSchemas ? (
+                <EmptyState title={t("browse.tables.empty")}>{t("browse.tables.emptyHint")}</EmptyState>
+              ) : (
+                <EmptyState title={t("alter.emptyDatabase")}>{t("alter.emptyDatabaseHint")}</EmptyState>
+              )}
             </div>
           ) : tables && shown.length === 0 ? (
             <div className="p-4 tablet:p-5">

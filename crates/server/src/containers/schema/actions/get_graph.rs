@@ -8,5 +8,5 @@ pub async fn run(
     database: &str,
     schema: &str,
 ) -> Result<SchemaGraph, AppError> {
-    registry.find(id)?.driver.graph(database, schema).await
+    registry.sql(id)?.graph(database, schema).await
 }

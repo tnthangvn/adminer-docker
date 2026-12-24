@@ -129,7 +129,7 @@ pub async fn columns(client: &Client, table: u32) -> Result<Vec<TableColumn>, Ap
     })
 }
 
-fn column_kind(base_name: Option<&str>) -> ColumnKind {
+pub fn column_kind(base_name: Option<&str>) -> ColumnKind {
     match base_name.unwrap_or_default() {
         "enum" => ColumnKind::Enum,
         "array" => ColumnKind::Array,

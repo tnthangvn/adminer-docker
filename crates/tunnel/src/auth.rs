@@ -64,7 +64,7 @@ impl Identity {
             None if encrypted => Secret::Locked,
             passphrase => match decode_secret_key(&text, passphrase) {
                 Ok(key) => Secret::Open(Arc::new(key)),
-                Err(_) if encrypted => return Err(Error::PassphraseRequired),
+                Err(_) if encrypted => return Err(Error::PassphraseWrong),
                 Err(_) => Secret::Absent,
             },
         };

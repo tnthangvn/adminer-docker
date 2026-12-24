@@ -7,11 +7,10 @@ type TransferProgressProps = {
   label: string;
   bytes: number;
   totalBytes?: number;
-  cancelling: boolean;
   onCancel: () => void;
 };
 
-export function TransferProgress({ label, bytes, totalBytes, cancelling, onCancel }: TransferProgressProps) {
+export function TransferProgress({ label, bytes, totalBytes, onCancel }: TransferProgressProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const isSent = totalBytes !== undefined && bytes >= totalBytes;
@@ -41,10 +40,9 @@ export function TransferProgress({ label, bytes, totalBytes, cancelling, onCance
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted">{detail}</p>
-        <Button disabled={cancelling} onClick={onCancel}>
-          {t(cancelling ? "transfer.cancelling" : "transfer.cancel")}
-        </Button>
+        <Button onClick={onCancel}>{t("transfer.cancel")}</Button>
       </div>
+      <p className="text-xs text-muted">{t("transfer.stay")}</p>
     </div>
   );
 }

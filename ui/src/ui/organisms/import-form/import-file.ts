@@ -2,8 +2,8 @@ export type ImportFormat = "sql" | "csv" | "tsv";
 
 const EXTENSIONS: [RegExp, ImportFormat][] = [
   [/\.sql(?:\.gz)?$/i, "sql"],
-  [/\.csv$/i, "csv"],
-  [/\.tsv$/i, "tsv"],
+  [/\.csv(?:\.gz)?$/i, "csv"],
+  [/\.tsv(?:\.gz)?$/i, "tsv"],
 ];
 
 export const ACCEPTED_FILES = ".sql,.gz,.csv,.tsv";
@@ -13,6 +13,6 @@ export function formatOf(fileName: string): ImportFormat | null {
 }
 
 export function tableNamedLike(fileName: string, tables: string[]): string {
-  const base = fileName.replace(/\.[^.]+$/, "").toLowerCase();
+  const base = fileName.replace(/\.[^.]+(?:\.gz)?$/i, "").toLowerCase();
   return tables.find((name) => name.toLowerCase() === base) ?? "";
 }

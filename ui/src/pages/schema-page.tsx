@@ -3,7 +3,6 @@ import { SchemaDiagram } from "@/ui/organisms/schema-diagram";
 
 export function SchemaPage() {
   const { connectionId = "", database = "", schema = "" } = useParams();
-  return (
-    <SchemaDiagram key={`${database}/${schema}`} connectionId={connectionId} database={database} schema={schema} />
-  );
+  const address = { connectionId, database, schema };
+  return <SchemaDiagram key={`${connectionId}/${database}/${schema}`} {...address} />;
 }

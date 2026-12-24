@@ -1,6 +1,10 @@
+pub mod alter;
 pub mod browse;
 pub mod connection;
 pub mod profile;
+pub mod query;
+pub mod redis;
 pub mod schema;
 pub mod setting;
 pub mod ssh;
+pub mod transfer;

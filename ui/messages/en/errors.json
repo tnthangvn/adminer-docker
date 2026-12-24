@@ -1,5 +1,8 @@
 {
   "AUTH": {
+    "PASSWORD_REQUIRED": "Enter the access password to continue.",
+    "PASSWORD_WRONG": "The access password is not correct.",
+    "TOO_MANY_ATTEMPTS": "Too many wrong passwords. Wait a little, then try again.",
     "TOKEN_REQUIRED": "Go to the terminal where the app is running and open the link it printed.",
     "FORBIDDEN_ORIGIN": "This address is not allowed. Go to the terminal where the app is running and open the link it printed."
   },
@@ -14,12 +17,21 @@
     "UNREACHABLE": "Could not reach the server. Check the address and that the database is running.",
     "TIMED_OUT": "The server took too long to answer. Check the address, then try again.",
     "LOGIN_FAILED": "The username or password is not correct.",
+    "SIGN_IN_NOT_SUPPORTED": "The app does not support the way this account signs in. Use another account, or ask the database administrator to change its sign-in method.",
     "DATABASE_NOT_FOUND": "This database does not exist.",
+    "FILE_NOT_FOUND": "This file does not exist. Check the path.",
+    "FILE_NOT_A_DATABASE": "This file is not an SQLite database.",
+    "FILE_NOT_ALLOWED": "This file cannot be opened over the network. To allow its folder, start the app with --sqlite-folder.",
     "LOST": "The connection to the database was lost. Please try again.",
-    "PASSWORD_NEEDED": "Enter the password to continue."
+    "PASSWORD_NEEDED": "Enter the password to continue.",
+    "UNSUPPORTED": "This screen is not available for this kind of database."
   },
   "QUERY": {
-    "FAILED": "The database could not complete this request."
+    "FAILED": "The database could not complete this request.",
+    "CANCELLED": "The statement was cancelled."
+  },
+  "IMPORT": {
+    "UNREADABLE": "This file could not be read. Check that it is not damaged and has the right format."
   },
   "PROFILE": {
     "NOT_FOUND": "This profile no longer exists.",
@@ -33,6 +45,7 @@
     "UNREACHABLE": "Could not reach the SSH host. Check the address, then try again.",
     "LOGIN_FAILED": "The SSH host did not accept this sign-in.",
     "PASSPHRASE_REQUIRED": "This key needs its passphrase. Choose “Another key” and enter it.",
+    "PASSPHRASE_WRONG": "This passphrase does not open the key. Enter it again.",
     "HOST_UNKNOWN": "This SSH host has not been trusted yet.",
     "HOST_CHANGED": "The key of this SSH host has changed, so the app did not connect. Someone may be pretending to be this host. If you know why the key changed, remove the old key from ~/.ssh/known_hosts, then try again.",
     "KEY_UNREADABLE": "This SSH key could not be read. Check the path and that the file is a private key.",
@@ -40,12 +53,20 @@
     "HOST_NOT_OFFERED": "This SSH host has to be checked again. Please log in once more."
   },
   "TABLE": {
-    "NOT_FOUND": "This table no longer exists."
+    "NOT_FOUND": "This table no longer exists.",
+    "EXISTS": "A table with this name already exists.",
+    "CHANGED": "This table changed after you opened it. Reload to see its current structure."
   },
   "ROW": {
     "NOT_FOUND": "This row no longer exists. Refresh to see the current rows.",
     "CHANGED": "Someone changed this row after you opened it.",
     "NO_KEY": "This table has no key, so single rows cannot be changed."
+  },
+  "KEY": {
+    "NOT_FOUND": "This key no longer exists.",
+    "EXISTS": "A key with this name already exists.",
+    "FIELD_EXISTS": "This key already has this item, so nothing was saved.",
+    "WRONG_TYPE": "This key now holds another type of value. Refresh to see it."
   },
   "INTERNAL": {
     "UNEXPECTED": "Something went wrong. Please try again."

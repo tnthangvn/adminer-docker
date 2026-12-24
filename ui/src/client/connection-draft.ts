@@ -1,18 +1,19 @@
-import {
-  System,
-  type ConnectionInput,
-  type ConnectProfile,
-  type Profile,
-  type ProfileInput,
-  type Ssh,
-  type SshMethod,
+import type {
+  ConnectionInput,
+  ConnectProfile,
+  Profile,
+  ProfileInput,
+  Ssh,
+  SshMethod,
 } from "@/client/api/generated/model";
+import { System } from "@/client/api/redis";
 import type { LastLogin } from "@/client/last-login";
 
 export type Secret = string | null;
 
 export type ConnectionDraft = {
   name: string;
+  system: System;
   server: string;
   username: string;
   password: Secret;
@@ -27,12 +28,15 @@ export type ConnectionDraft = {
   sshSecret: Secret;
   keep: boolean;
   savePasswords: boolean;
+  others: Partial<Record<System, SystemPart>>;
 };
+type SystemPart = Pick<ConnectionDraft, "server" | "username" | "database">;
 
-export type DraftProblem = "username" | "sshHost" | "sshPort" | "keyPath" | "sshSecret";
+export type DraftProblem = "server" | "username" | "sshHost" | "sshPort" | "keyPath" | "sshSecret";
 
 export const newDraft = (login?: LastLogin): ConnectionDraft => ({
   name: "",
+  system: login?.system ?? System.postgresql,
   server: login?.server ?? "",
   username: login?.username ?? "",
   password: "",
@@ -47,10 +51,12 @@ export const newDraft = (login?: LastLogin): ConnectionDraft => ({
   sshSecret: "",
   keep: true,
   savePasswords: true,
+  others: {},
 });
 
 export const draftOf = (profile: Profile): ConnectionDraft => ({
   name: profile.name,
+  system: profile.system,
   server: profile.server,
   username: profile.username,
   password: profile.hasPassword ? null : "",
@@ -65,6 +71,7 @@ export const draftOf = (profile: Profile): ConnectionDraft => ({
   sshSecret: profile.hasSshSecret ? null : "",
   keep: true,
   savePasswords: profile.savesPasswords,
+  others: {},
 });
 
 export function changeMethod(draft: ConnectionDraft, method: SshMethod, profile?: Profile): ConnectionDraft {
@@ -72,9 +79,32 @@ export function changeMethod(draft: ConnectionDraft, method: SshMethod, profile?
   return { ...draft, method, sshSecret: isSaved ? null : "" };
 }
 
+export function changeSystem(draft: ConnectionDraft, system: System, profile?: Profile): ConnectionDraft {
+  const { server, username, database, others } = draft;
+  return {
+    ...draft,
+    system,
+    server: "",
+    username: "",
+    database: "",
+    ...others[system],
+    others: { ...others, [draft.system]: { server, username, database } },
+    password: profile?.hasPassword && profile.system === system ? null : "",
+    usesSsh: draft.usesSsh && system !== System.sqlite,
+  };
+}
+
+const usedPartOf = (draft: ConnectionDraft): ConnectionDraft =>
+  draft.system === System.sqlite
+    ? { ...draft, username: "", password: "", database: "", usesSsh: false, sshSecret: "", savePasswords: true }
+    : draft;
+
+const isFullPath = (path: string) => /^(?:\/|~[\\/]|[a-z]:[\\/]|\\\\)/i.test(path);
+
 export function problemsOf(draft: ConnectionDraft, connecting: boolean): DraftProblem[] {
+  if (draft.system === System.sqlite) return isFullPath(draft.server.trim()) ? [] : ["server"];
   const problems: DraftProblem[] = [];
-  if (!draft.username.trim()) problems.push("username");
+  if (draft.system !== System.redis && !draft.username.trim()) problems.push("username");
   if (!draft.usesSsh) return problems;
   if (!draft.sshHost.trim()) problems.push("sshHost");
   if (draft.sshOther && draft.sshPort && !(Number(draft.sshPort) >= 1 && Number(draft.sshPort) <= 65535)) {
@@ -101,7 +131,7 @@ function sshOf(draft: ConnectionDraft, secret: string | undefined): Ssh | null {
 
 function connectionOf(draft: ConnectionDraft, password: Secret, sshSecret: string | undefined): ConnectionInput {
   return {
-    system: System.postgresql,
+    system: draft.system as ConnectionInput["system"],
     server: draft.server.trim(),
     username: draft.username.trim(),
     ...(password !== null && { password }),
@@ -110,10 +140,13 @@ function connectionOf(draft: ConnectionDraft, password: Secret, sshSecret: strin
   };
 }
 
-export const connectionInputOf = (draft: ConnectionDraft): ConnectionInput =>
-  connectionOf(draft, draft.password ?? "", draft.sshSecret || undefined);
+export function connectionInputOf(edited: ConnectionDraft): ConnectionInput {
+  const draft = usedPartOf(edited);
+  return connectionOf(draft, draft.password ?? "", draft.sshSecret || undefined);
+}
 
-export function profileInputOf(draft: ConnectionDraft, untitled: string): ProfileInput {
+export function profileInputOf(edited: ConnectionDraft, untitled: string): ProfileInput {
+  const draft = usedPartOf(edited);
   const { savePasswords, password, sshSecret } = draft;
   return {
     name: draft.name.trim() || draft.server.trim() || untitled,
@@ -122,15 +155,17 @@ export function profileInputOf(draft: ConnectionDraft, untitled: string): Profil
   };
 }
 
-export function secretsOf(draft: ConnectionDraft): ConnectProfile {
+export function secretsOf(edited: ConnectionDraft): ConnectProfile {
+  const draft = usedPartOf(edited);
   return {
     ...(draft.password && { password: draft.password }),
     ...(draft.usesSsh && draft.method !== "config" && draft.sshSecret && { sshSecret: draft.sshSecret }),
   };
 }
 
-export function isChanged(draft: ConnectionDraft, profile: Profile): boolean {
-  const saved = draftOf(profile);
+export function isChanged(edited: ConnectionDraft, profile: Profile): boolean {
+  const draft = usedPartOf(edited);
+  const saved = usedPartOf(draftOf(profile));
   const settings = (value: ConnectionDraft) =>
     JSON.stringify(profileInputOf({ ...value, password: null, sshSecret: null }, ""));
   if (settings(draft) !== settings(saved)) return true;
@@ -138,7 +173,8 @@ export function isChanged(draft: ConnectionDraft, profile: Profile): boolean {
   return draft.password !== saved.password || draft.sshSecret !== saved.sshSecret;
 }
 
-export function savedSecretsToKeep(draft: ConnectionDraft, profile: Profile): ("password" | "sshSecret")[] {
+export function savedSecretsToKeep(edited: ConnectionDraft, profile: Profile): ("password" | "sshSecret")[] {
+  const draft = usedPartOf(edited);
   if (draft.savePasswords || !profile.savesPasswords) return [];
   const usesSshSecret = draft.usesSsh && draft.method !== "config";
   return [

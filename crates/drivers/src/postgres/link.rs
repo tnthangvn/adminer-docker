@@ -1,38 +1,27 @@
-use std::{
-    future::poll_fn,
-    sync::{Arc, Mutex},
-};
+use std::{future::poll_fn, sync::Arc};
 
 use ig_core::{AppError, ErrorCode};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
-    sync::watch,
     time::timeout,
 };
 use tokio_postgres::{
-    AsyncMessage, CancelToken, Client, Config, Connection, Error, error::Severity,
+    AsyncMessage, CancelToken, Client, Config, Connection, Error, error::DbError,
     tls::MakeTlsConnect,
 };
 use tokio_postgres_rustls::MakeRustlsConnect;
 
-use super::{
-    errors,
-    pool::{CONNECT_TIMEOUT, lock},
-    tls,
-};
-use crate::{Dialer, Stream};
+use super::{errors, pool::CONNECT_TIMEOUT, tls};
+use crate::{Dialer, Stream, common::Openings};
 
-type Warning = Arc<Mutex<Option<String>>>;
 type Tls = <MakeRustlsConnect as MakeTlsConnect<Stream>>::TlsConnect;
 
 #[derive(Clone)]
 pub struct Link {
     config: Config,
     via: Option<Via>,
-    opening: watch::Sender<usize>,
+    openings: Openings,
 }
-
-struct Opening<'a>(&'a watch::Sender<usize>);
 
 #[derive(Clone)]
 pub struct Via {
@@ -46,12 +35,12 @@ impl Link {
         Self {
             config,
             via,
-            opening: watch::Sender::new(0),
+            openings: Openings::default(),
         }
     }
 
     pub async fn settled(&self) {
-        let _ = self.opening.subscribe().wait_for(|count| *count == 0).await;
+        self.openings.settled().await;
     }
 
     pub fn for_database(&self, database: &str) -> Self {
@@ -60,17 +49,20 @@ impl Link {
         link
     }
 
-    pub async fn connect(&self, warning: &Warning) -> Result<Client, AppError> {
-        let _opening = Opening::start(&self.opening);
+    pub async fn connect(
+        &self,
+        on_notice: impl Fn(&DbError) + Send + 'static,
+    ) -> Result<Client, AppError> {
+        let _opening = self.openings.start();
         let Some(via) = &self.via else {
             return within_limit(self.config.connect(tls::connector()))
                 .await
-                .map(|(client, connection)| listen(client, connection, warning));
+                .map(|(client, connection)| listen(client, connection, on_notice));
         };
         let stream = via.dial().await?;
         within_limit(self.config.connect_raw(stream, via.tls()))
             .await
-            .map(|(client, connection)| listen(client, connection, warning))
+            .map(|(client, connection)| listen(client, connection, on_notice))
     }
 
     pub async fn cancel(&self, running: CancelToken) {
@@ -82,19 +74,6 @@ impl Link {
             let cancelling = running.cancel_query_raw(stream, via.tls());
             let _ = timeout(CONNECT_TIMEOUT, cancelling).await;
         }
-    }
-}
-
-impl<'a> Opening<'a> {
-    fn start(count: &'a watch::Sender<usize>) -> Self {
-        count.send_modify(|count| *count += 1);
-        Self(count)
-    }
-}
-
-impl Drop for Opening<'_> {
-    fn drop(&mut self) {
-        self.0.send_modify(|count| *count -= 1);
     }
 }
 
@@ -118,18 +97,19 @@ async fn within_limit<T>(
         .map_err(|error| errors::while_connecting(&error))
 }
 
-fn listen<S, T>(client: Client, mut connection: Connection<S, T>, warning: &Warning) -> Client
+fn listen<S, T>(
+    client: Client,
+    mut connection: Connection<S, T>,
+    on_notice: impl Fn(&DbError) + Send + 'static,
+) -> Client
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     T: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let warning = Arc::clone(warning);
     tokio::spawn(async move {
         while let Some(Ok(message)) = poll_fn(|cx| connection.poll_message(cx)).await {
-            if let AsyncMessage::Notice(notice) = message
-                && notice.parsed_severity() == Some(Severity::Warning)
-            {
-                *lock(&warning) = Some(notice.message().to_owned());
+            if let AsyncMessage::Notice(notice) = message {
+                on_notice(&notice);
             }
         }
     });

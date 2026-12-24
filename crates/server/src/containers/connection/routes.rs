@@ -1,5 +1,5 @@
 use axum::{Json, extract::State, http::StatusCode};
-use ig_core::System;
+use ig_core::{Capabilities, System};
 use serde::Serialize;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -25,6 +25,7 @@ pub struct Connection {
     pub username: String,
     pub database: Option<String>,
     pub via: Option<String>,
+    pub capabilities: Capabilities,
 }
 
 pub fn router() -> OpenApiRouter<Registry> {

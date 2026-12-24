@@ -1,9 +1,8 @@
-use std::collections::BTreeSet;
-
 use ig_core::{AppError, ColumnKind, ErrorCode, Filter, FilterOp, RowKey};
 use tokio_postgres::types::{ToSql, Type};
 
 use super::relation::Relation;
+use crate::common::{escape_pattern, required, split_list};
 
 type Value = Box<dyn ToSql + Sync + Send>;
 
@@ -14,6 +13,11 @@ impl Params {
     pub fn add(&mut self, text: Option<&str>, base_type: &str) -> String {
         self.push(Box::new(text.map(str::to_owned)), Type::TEXT);
         format!("${}::text::{base_type}", self.0.len())
+    }
+
+    pub fn add_bytes(&mut self, bytes: Vec<u8>) -> String {
+        self.push(Box::new(bytes), Type::BYTEA);
+        format!("${}", self.0.len())
     }
 
     pub fn as_typed(&self) -> Vec<(&(dyn ToSql + Sync), Type)> {
@@ -72,19 +76,27 @@ fn condition(
         let column = relation.column(name)?;
         let (operand, base_type) = match filter.op {
             FilterOp::IsNull | FilterOp::IsNotNull => (column.identifier.clone(), "text"),
-            FilterOp::Contains | FilterOp::StartsWith => (column.text(), "text"),
+            FilterOp::Contains
+            | FilterOp::NotContains
+            | FilterOp::StartsWith
+            | FilterOp::Matches
+            | FilterOp::NotMatches => (column.text(), "text"),
             _ => column.operand(),
         };
         return Ok(format!("{operand} {}", test(filter, base_type, values)?));
     }
 
-    let (joiner, test) = match filter.op {
+    let test = match filter.op {
         FilterOp::Ne => {
             let value = values.add(required(filter)?, "text");
-            (" AND ", format!("IS DISTINCT FROM {value}"))
+            format!("IS DISTINCT FROM {value}")
         }
-        FilterOp::IsNotNull => (" AND ", test(filter, "text", values)?),
-        _ => (" OR ", test(filter, "text", values)?),
+        _ => test(filter, "text", values)?,
+    };
+    let joiner = if filter.op.is_negative() {
+        " AND "
+    } else {
+        " OR "
     };
     let searches_text = !matches!(filter.op, FilterOp::IsNull | FilterOp::IsNotNull);
     let tests: Vec<_> = relation
@@ -104,22 +116,34 @@ fn test(filter: &Filter, base_type: &str, values: &mut Values<'_>) -> Result<Str
     let symbol = match filter.op {
         FilterOp::IsNull => return Ok("IS NULL".to_owned()),
         FilterOp::IsNotNull => return Ok("IS NOT NULL".to_owned()),
-        FilterOp::Contains => {
+        FilterOp::Contains | FilterOp::NotContains => {
             let pattern = contains_pattern(required(filter)?);
-            return Ok(format!("ILIKE {}", values.add(&pattern, "text")));
+            let pattern = values.add(&pattern, "text");
+            return Ok(if filter.op == FilterOp::Contains {
+                format!("ILIKE {pattern}")
+            } else {
+                format!("NOT ILIKE {pattern}")
+            });
         }
         FilterOp::StartsWith => {
-            let pattern = format!("{}%", escape_pattern(required(filter)?));
+            let pattern = format!("{}%", escape_pattern(required(filter)?, '\\'));
             return Ok(format!("ILIKE {}", values.add(&pattern, "text")));
         }
-        FilterOp::In => {
+        FilterOp::In | FilterOp::NotIn => {
             let items = split_list(required(filter)?);
             if items.is_empty() {
                 return Err(ErrorCode::RequestInvalid.into());
             }
             let items: Vec<_> = items.iter().map(|i| values.add(i, base_type)).collect();
-            return Ok(format!("IN ({})", items.join(", ")));
+            let items = items.join(", ");
+            return Ok(if filter.op == FilterOp::In {
+                format!("IN ({items})")
+            } else {
+                format!("NOT IN ({items})")
+            });
         }
+        FilterOp::Matches => "~",
+        FilterOp::NotMatches => "!~",
         FilterOp::Eq => "=",
         FilterOp::Ne => "<>",
         FilterOp::Lt => "<",
@@ -131,61 +155,8 @@ fn test(filter: &Filter, base_type: &str, values: &mut Values<'_>) -> Result<Str
     Ok(format!("{symbol} {value}"))
 }
 
-fn required(filter: &Filter) -> Result<&str, AppError> {
-    let value = filter.value.as_deref();
-    value.ok_or_else(|| ErrorCode::RequestInvalid.into())
-}
-
 pub fn contains_pattern(text: &str) -> String {
-    format!("%{}%", escape_pattern(text))
-}
-
-fn escape_pattern(text: &str) -> String {
-    text.replace('\\', r"\\")
-        .replace('%', r"\%")
-        .replace('_', r"\_")
-}
-
-fn split_list(text: &str) -> Vec<String> {
-    let mut items = Vec::new();
-    let mut rest = text.trim();
-    while !rest.is_empty() {
-        let mut item = String::new();
-        let mut is_quoted = false;
-        let mut was_quoted = false;
-        let mut end = rest.len();
-        let mut characters = rest.char_indices().peekable();
-        while let Some((index, character)) = characters.next() {
-            match character {
-                '"' if is_quoted && characters.next_if(|(_, next)| *next == '"').is_some() => {
-                    item.push('"');
-                }
-                '"' if is_quoted || item.trim().is_empty() => {
-                    if !is_quoted {
-                        item.clear();
-                    }
-                    is_quoted = !is_quoted;
-                    was_quoted = true;
-                }
-                ',' if !is_quoted => {
-                    end = index;
-                    break;
-                }
-                _ if was_quoted && !is_quoted => {}
-                _ => item.push(character),
-            }
-        }
-        let item = if was_quoted {
-            item
-        } else {
-            item.trim().to_owned()
-        };
-        if was_quoted || !item.is_empty() {
-            items.push(item);
-        }
-        rest = rest.get(end + 1..).unwrap_or_default();
-    }
-    items
+    format!("%{}%", escape_pattern(text, '\\'))
 }
 
 pub fn where_keys(
@@ -221,36 +192,4 @@ pub fn where_keys(
         lists.join(", "),
         names.join(", ")
     ))
-}
-
-pub fn count_distinct(keys: &[RowKey]) -> u64 {
-    keys.iter().collect::<BTreeSet<_>>().len() as u64
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn splits_a_list() {
-        let cases: [(&str, &[&str]); 8] = [
-            ("", &[]),
-            (" , ,", &[]),
-            ("a", &["a"]),
-            (" a , b c,d ", &["a", "b c", "d"]),
-            (r#""a, b", c"#, &["a, b", "c"]),
-            (r#""", " x " ,"#, &["", " x "]),
-            (r#""{""a"": 1}",{1"#, &[r#"{"a": 1}"#, "{1"]),
-            (r#"5" pipe,6""#, &[r#"5" pipe"#, r#"6""#]),
-        ];
-
-        for (input, expected) in cases {
-            assert_eq!(split_list(input), expected, "{input:?}");
-        }
-    }
-
-    #[test]
-    fn escapes_pattern_characters() {
-        assert_eq!(contains_pattern(r"50%_\"), r"%50\%\_\\%");
-    }
 }

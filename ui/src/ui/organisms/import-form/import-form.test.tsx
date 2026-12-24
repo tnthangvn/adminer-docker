@@ -7,7 +7,7 @@ import { ImportForm, type ImportFormProps } from "@/ui/organisms/import-form/imp
 function setup(props: Partial<ImportFormProps> = {}) {
   const handlers = { onImport: vi.fn(), onCancel: vi.fn(), onReset: vi.fn() };
   render(
-    <ImportForm schema="public" tables={["vessel", "cargo"]} status={{ state: "idle" }} {...handlers} {...props} />,
+    <ImportForm place="public" tables={["vessel", "cargo"]} status={{ state: "idle" }} {...handlers} {...props} />,
   );
   return { user: userEvent.setup({ applyAccept: false }), ...handlers };
 }
@@ -72,6 +72,7 @@ describe("ImportForm", () => {
     setup({
       status: {
         state: "done",
+        isUndone: true,
         result: {
           statements: 1200,
           failed: 101,
@@ -81,9 +82,27 @@ describe("ImportForm", () => {
       },
     });
     expect(screen.getByRole("status").textContent).toBe(
-      "Ran 1,200 statements in 2.3 s.101 statements failed. Showing the first 1.",
+      "Ran 1,200 statements in 2.3 s.101 statements failed. Showing the first 1.Nothing was changed, because the import ran in one transaction.",
     );
     const row = within(screen.getByRole("table", { name: "Statements that failed" })).getAllByRole("row")[1]!;
     expect(row.textContent).toBe('317relation "box" does not exist');
+  });
+
+  it.each([
+    ["Vessel.csv.gz", "csv"],
+    ["cargo.TSV.GZ", "tsv"],
+  ])("takes the packed file %s", async (name, format) => {
+    const { user, onImport } = setup();
+    await user.upload(picker(), new File(["a"], name));
+    await user.click(start());
+    const table = name.split(".")[0]!.toLowerCase();
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ kind: "rows", table, format }));
+  });
+
+  it("does not promise to undo everything where the database commits by itself", async () => {
+    const report = { statements: 2, failed: 1, elapsedMs: 5, errors: [{ statement: 2, line: 1, message: "no" }] };
+    setup({ commitsItself: true, status: { state: "done", result: report, isUndone: true } });
+    expect(screen.getByText(/MySQL keeps some changes/)).toBeTruthy();
+    expect(screen.queryByText(/Nothing was changed/)).toBeNull();
   });
 });

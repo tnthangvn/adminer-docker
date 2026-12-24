@@ -1,5 +1,9 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ImportProgress } from "@/client/api/generated/model";
+import { formatNumber } from "@/client/format";
+import type { ImportRequest, ImportResult } from "@/client/hooks/use-import";
+import { useLocale } from "@/client/hooks/use-locale";
 import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ErrorDetail } from "@/ui/molecules/error-detail";
 import { Field } from "@/ui/molecules/field";
@@ -7,29 +11,19 @@ import { Segmented } from "@/ui/molecules/segmented";
 import { TransferProgress } from "@/ui/organisms/export-form/transfer-progress";
 import { FileDrop } from "@/ui/organisms/import-form/file-drop";
 import { formatOf, tableNamedLike } from "@/ui/organisms/import-form/import-file";
-import { ImportOutcome, type ImportResult } from "@/ui/organisms/import-form/import-outcome";
+import { ImportOutcome } from "@/ui/organisms/import-form/import-outcome";
 import { Button } from "@/ui/primitives/button";
 import { Select } from "@/ui/primitives/select";
 
-export type ImportRequest =
-  | { kind: "sql"; file: File; stopOnError: boolean; transaction: boolean }
-  | {
-      kind: "rows";
-      file: File;
-      table: string;
-      format: "csv" | "tsv";
-      header: boolean;
-      mode: "insert" | "upsert";
-    };
-
 export type ImportStatus =
   | { state: "idle" }
-  | { state: "running"; sentBytes: number; cancelling: boolean }
-  | { state: "done"; result: ImportResult }
-  | { state: "failed"; message: string; detail?: string | null };
+  | { state: "running"; sentBytes: number }
+  | { state: "done"; result: ImportResult; isUndone: boolean }
+  | { state: "failed"; message: string; detail?: string | null; progress?: ImportProgress | null };
 
 export type ImportFormProps = {
-  schema: string;
+  place: string;
+  commitsItself?: boolean;
   tables: string[];
   initialTable?: string;
   status: ImportStatus;
@@ -39,7 +33,8 @@ export type ImportFormProps = {
 };
 
 export function ImportForm({
-  schema,
+  place,
+  commitsItself = false,
   tables,
   initialTable = "",
   status,
@@ -48,6 +43,8 @@ export function ImportForm({
   onReset,
 }: ImportFormProps) {
   const { t } = useTranslation();
+  const { locale } = useLocale();
+  const count = (value: number) => ({ count: value, value: formatNumber(value, locale) });
   const reasonId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [table, setTable] = useState(initialTable);
@@ -83,14 +80,14 @@ export function ImportForm({
         submit();
       }}
     >
-      <h1 className="text-lg font-semibold wrap-anywhere">{t("transfer.import.title", { schema })}</h1>
+      <h1 className="text-lg font-semibold wrap-anywhere">{t("transfer.import.title", { name: place })}</h1>
       <FileDrop file={file} disabled={running} onFile={choose} />
       {format === "sql" && (
         <fieldset disabled={running} className="flex min-w-0 flex-col gap-2 disabled:opacity-60">
-          <legend className="sr-only">{t("transfer.import.title", { schema })}</legend>
+          <legend className="sr-only">{t("transfer.import.title", { name: place })}</legend>
           <CheckboxField
             label={t("transfer.import.transaction")}
-            hint={t("transfer.import.transactionHint")}
+            hint={t(commitsItself ? "transfer.import.transactionHintMostly" : "transfer.import.transactionHint")}
             checked={transaction}
             onChange={setTransaction}
           />
@@ -101,7 +98,7 @@ export function ImportForm({
       )}
       {(format === "csv" || format === "tsv") && (
         <fieldset disabled={running} className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
-          <legend className="sr-only">{t("transfer.import.title", { schema })}</legend>
+          <legend className="sr-only">{t("transfer.import.title", { name: place })}</legend>
           <Field label={t("transfer.import.table")}>
             {(control) => (
               <Select {...control} value={table} onChange={(event) => setTable(event.target.value)}>
@@ -134,7 +131,6 @@ export function ImportForm({
           label={t("transfer.import.running", { name: file?.name ?? "" })}
           bytes={status.sentBytes}
           totalBytes={file?.size}
-          cancelling={status.cancelling}
           onCancel={onCancel}
         />
       ) : (
@@ -155,11 +151,21 @@ export function ImportForm({
           )}
         </div>
       )}
-      {status.state === "done" && <ImportOutcome result={status.result} />}
+      {status.state === "done" && (
+        <ImportOutcome result={status.result} isUndone={status.isUndone} commitsItself={commitsItself} />
+      )}
       {status.state === "failed" && (
         <div role="alert">
           <p className="font-semibold text-bin">{t("transfer.import.failed")}</p>
           <p>{status.message}</p>
+          {status.progress && (
+            <p>
+              {t("transfer.import.ranBefore", count(status.progress.statements))}{" "}
+              {status.progress.saved > 0
+                ? t("transfer.import.saved", count(status.progress.saved))
+                : t("transfer.import.savedNothing")}
+            </p>
+          )}
           <ErrorDetail>{status.detail}</ErrorDetail>
         </div>
       )}
