@@ -2,7 +2,10 @@ use axum::{Json, extract::State};
 use ig_core::{Database, Schema, Table};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use super::actions::{list_databases, list_schemas, list_tables};
+use super::{
+    actions::{list_databases, list_schemas, list_tables},
+    row_routes,
+};
 use crate::{
     containers::connection::registry::Registry,
     engine::{
@@ -16,6 +19,7 @@ pub fn router() -> OpenApiRouter<Registry> {
         .routes(routes!(databases))
         .routes(routes!(schemas))
         .routes(routes!(tables))
+        .merge(row_routes::router())
 }
 
 #[utoipa::path(

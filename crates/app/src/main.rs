@@ -1,10 +1,10 @@
 mod access_token;
 mod listener;
 
-use std::{error::Error, process::ExitCode};
+use std::{env, error::Error, process::ExitCode};
 
 use clap::{Parser, Subcommand};
-use ig_server::ServerConfig;
+use ig_server::{LaunchCode, Local, ServerConfig, Store};
 use rust_embed::RustEmbed;
 
 #[derive(Parser)]
@@ -55,18 +55,34 @@ fn print_openapi() -> Result<(), Box<dyn Error>> {
 
 async fn serve(requested_port: Option<u16>, open_browser: bool) -> Result<(), Box<dyn Error>> {
     let token = access_token::from_env_or_random()?;
+    let config_dir = ig_server::config_dir()
+        .ok_or("cannot find the configuration folder, set ADMINER_INSTRUMENT_HOME")?;
+    let home = env::home_dir().ok_or("cannot find the home folder")?;
+    let code = if open_browser {
+        Some(access_token::random()?)
+    } else {
+        None
+    };
     let listener = listener::bind(requested_port).await?;
     let port = listener.local_addr()?.port();
-    let url = format!("http://127.0.0.1:{port}/#token={token}");
+    let url = |fragment: String| format!("http://127.0.0.1:{port}/#{fragment}");
+    println!(
+        "Adminer Instrument is running at {}",
+        url(format!("token={token}"))
+    );
+    println!("Press Ctrl+C to stop.");
     let router = ig_server::build_router(ServerConfig {
         port,
         token,
+        launch_code: code.clone().map(LaunchCode::new),
         assets: |path| UiDist::get(path).map(|file| file.data),
+        store: Store::new(config_dir),
+        ssh: Local::from_env(home),
     });
 
-    println!("Adminer Instrument is running at {url}");
-    println!("Press Ctrl+C to stop.");
-    if open_browser && let Err(error) = open::that_detached(&url) {
+    if let Some(code) = code
+        && let Err(error) = open::that_detached(url(format!("code={code}")))
+    {
         eprintln!("Could not open the browser ({error}). Open the address above yourself.");
     }
 

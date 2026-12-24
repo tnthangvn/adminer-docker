@@ -3,9 +3,15 @@ use std::{error::Error as _, io};
 use ig_core::{AppError, ErrorCode};
 use tokio_postgres::{Error, error::SqlState};
 
+const PASSWORD_MISSING: &str = "password missing";
+
 pub fn while_connecting(error: &Error) -> AppError {
     from_database(error).unwrap_or_else(|| {
-        let io_error = error.source().and_then(|e| e.downcast_ref::<io::Error>());
+        let source = error.source();
+        if source.is_some_and(|source| source.to_string() == PASSWORD_MISSING) {
+            return ErrorCode::PasswordRequired.into();
+        }
+        let io_error = source.and_then(|source| source.downcast_ref::<io::Error>());
         match io_error {
             Some(error) if error.kind() == io::ErrorKind::TimedOut => ErrorCode::TimedOut.into(),
             _ => ErrorCode::Unreachable.into(),

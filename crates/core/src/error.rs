@@ -25,16 +25,59 @@ pub enum ErrorCode {
     DatabaseNotFound,
     #[serde(rename = "CONNECTION.LOST")]
     ConnectionLost,
+    #[serde(rename = "CONNECTION.PASSWORD_NEEDED")]
+    PasswordNeeded,
+    #[serde(rename = "PROFILE.NOT_FOUND")]
+    ProfileNotFound,
+    #[serde(rename = "PROFILE.PASSWORD_REQUIRED")]
+    PasswordRequired,
+    #[serde(rename = "STORE.UNREADABLE")]
+    StoreUnreadable,
+    #[serde(rename = "STORE.READABLE")]
+    StoreReadable,
+    #[serde(rename = "SSH.UNREACHABLE")]
+    SshUnreachable,
+    #[serde(rename = "SSH.LOGIN_FAILED")]
+    SshLoginFailed,
+    #[serde(rename = "SSH.PASSPHRASE_REQUIRED")]
+    PassphraseRequired,
+    #[serde(rename = "SSH.KEY_UNREADABLE")]
+    KeyUnreadable,
+    #[serde(rename = "SSH.KNOWN_HOSTS_UNAVAILABLE")]
+    KnownHostsUnavailable,
+    #[serde(rename = "SSH.HOST_NOT_OFFERED")]
+    HostNotOffered,
+    #[serde(rename = "SSH.HOST_UNKNOWN")]
+    HostUnknown,
+    #[serde(rename = "SSH.HOST_CHANGED")]
+    HostChanged,
+    #[serde(rename = "TABLE.NOT_FOUND")]
+    TableNotFound,
+    #[serde(rename = "ROW.NOT_FOUND")]
+    RowNotFound,
+    #[serde(rename = "ROW.CHANGED")]
+    RowChanged,
+    #[serde(rename = "ROW.NO_KEY")]
+    RowNoKey,
     #[serde(rename = "QUERY.FAILED")]
     QueryFailed,
     #[serde(rename = "INTERNAL.UNEXPECTED")]
     Unexpected,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct HostKey {
+    pub host: String,
+    pub port: u16,
+    pub algorithm: String,
+    pub fingerprint: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppError {
     pub code: ErrorCode,
     pub message: Option<String>,
+    pub host_key: Option<HostKey>,
 }
 
 impl AppError {
@@ -42,6 +85,15 @@ impl AppError {
         Self {
             code,
             message: Some(message.into()),
+            host_key: None,
+        }
+    }
+
+    pub fn with_host_key(code: ErrorCode, host_key: HostKey) -> Self {
+        Self {
+            code,
+            message: None,
+            host_key: Some(host_key),
         }
     }
 }
@@ -51,6 +103,7 @@ impl From<ErrorCode> for AppError {
         Self {
             code,
             message: None,
+            host_key: None,
         }
     }
 }

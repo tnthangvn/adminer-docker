@@ -107,14 +107,17 @@ pub async fn tables(client: &Client, schema: &str) -> Result<Vec<Table>, AppErro
     })
 }
 
-fn collect<T>(rows: &[Row], read: impl Fn(&Row) -> Result<T, Error>) -> Result<Vec<T>, AppError> {
+pub fn collect<T>(
+    rows: &[Row],
+    read: impl Fn(&Row) -> Result<T, Error>,
+) -> Result<Vec<T>, AppError> {
     rows.iter()
         .map(read)
         .collect::<Result<_, _>>()
         .map_err(|error| while_querying(&error))
 }
 
-fn table_kind(relkind: i8) -> TableKind {
+pub fn table_kind(relkind: i8) -> TableKind {
     match relkind as u8 {
         b'p' => TableKind::PartitionedTable,
         b'v' => TableKind::View,

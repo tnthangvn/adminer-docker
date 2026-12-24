@@ -1,17 +1,18 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/app";
-import { captureAccessToken } from "@/client/access-token";
 import "@/client/i18n";
+import { openSession } from "@/client/open-session";
 import "@/index.css";
 
-captureAccessToken();
-window.addEventListener("hashchange", () => {
-  if (captureAccessToken()) location.reload();
+window.addEventListener("hashchange", async () => {
+  if (await openSession()) location.reload();
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void openSession().then(() => {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

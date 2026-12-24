@@ -15,10 +15,37 @@
     "TIMED_OUT": "Server phản hồi quá lâu. Hãy kiểm tra địa chỉ rồi thử lại.",
     "LOGIN_FAILED": "Username hoặc mật khẩu không đúng.",
     "DATABASE_NOT_FOUND": "Database này không tồn tại.",
-    "LOST": "Mất kết nối tới database. Vui lòng thử lại."
+    "LOST": "Mất kết nối tới database. Vui lòng thử lại.",
+    "PASSWORD_NEEDED": "Nhập mật khẩu để tiếp tục."
   },
   "QUERY": {
     "FAILED": "Database không thực hiện được yêu cầu này."
+  },
+  "TABLE": {
+    "NOT_FOUND": "Bảng này không còn nữa."
+  },
+  "ROW": {
+    "NOT_FOUND": "Dòng này không còn nữa.",
+    "CHANGED": "Dòng này đã bị thay đổi sau khi bạn mở. Hãy tải lại trang rồi thử lại.",
+    "NO_KEY": "Bảng này không có khoá để xác định từng dòng nên không sửa được."
+  },
+  "PROFILE": {
+    "NOT_FOUND": "Profile này không còn nữa.",
+    "PASSWORD_REQUIRED": "Nhập mật khẩu để kết nối."
+  },
+  "STORE": {
+    "UNREADABLE": "Không giải mã được các profile đã lưu: mất khoá hoặc file bị hỏng. Chép lại đúng file master.key thì dùng lại được.",
+    "READABLE": "Các profile đã lưu đọc lại được rồi."
+  },
+  "SSH": {
+    "UNREACHABLE": "Không kết nối được tới SSH host. Hãy kiểm tra địa chỉ rồi thử lại.",
+    "LOGIN_FAILED": "SSH host không chấp nhận cách đăng nhập này.",
+    "PASSPHRASE_REQUIRED": "Key này cần passphrase. Hãy chọn “Key khác” rồi nhập passphrase.",
+    "HOST_UNKNOWN": "SSH host này chưa được tin cậy.",
+    "HOST_CHANGED": "Key của SSH host này đã thay đổi nên ứng dụng không kết nối. Có thể ai đó đang giả làm host này. Nếu bạn biết vì sao key thay đổi, hãy xoá key cũ trong ~/.ssh/known_hosts rồi thử lại.",
+    "KEY_UNREADABLE": "Không đọc được SSH key này. Hãy kiểm tra đường dẫn và file có đúng là private key không.",
+    "KNOWN_HOSTS_UNAVAILABLE": "Không đọc hoặc ghi được ~/.ssh/known_hosts. Hãy kiểm tra quyền của file đó rồi thử lại.",
+    "HOST_NOT_OFFERED": "Cần kiểm tra lại SSH host này. Vui lòng đăng nhập lại."
   },
   "INTERNAL": {
     "UNEXPECTED": "Đã có lỗi xảy ra. Vui lòng thử lại."

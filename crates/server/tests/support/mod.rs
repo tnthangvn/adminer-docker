@@ -2,18 +2,21 @@
 
 use std::{
     borrow::Cow,
-    env,
+    env, fs,
     io::{self, Write},
+    path::PathBuf,
+    sync::Arc,
 };
 
 use axum::{
-    Router,
+    Extension, Router,
     body::Body,
     http::{Request, Response, request::Builder},
 };
 use http_body_util::BodyExt;
-use ig_server::{ServerConfig, build_router};
+use ig_server::{LaunchCode, Local, ServerConfig, Store, build_router};
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use tower::ServiceExt;
 
 pub const TOKEN: &str = "test-token";
@@ -39,12 +42,43 @@ fn load_asset(path: &str) -> Option<Cow<'static, [u8]>> {
     Some(Cow::Borrowed(content.as_bytes()))
 }
 
+#[derive(Clone)]
+pub struct Machine(Arc<TempDir>);
+
+impl Machine {
+    pub fn new() -> Self {
+        let machine = Self(Arc::new(tempfile::tempdir().unwrap()));
+        fs::create_dir(machine.path(".ssh")).unwrap();
+        machine
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.0.path().join(name)
+    }
+
+    pub fn start(&self) -> Router {
+        self.start_with(None)
+    }
+
+    pub fn start_with(&self, launch_code: Option<LaunchCode>) -> Router {
+        build_router(ServerConfig {
+            port: 7432,
+            token: TOKEN.to_owned(),
+            launch_code,
+            assets: load_asset,
+            store: Store::new(self.path("config")),
+            ssh: Local {
+                home: self.path(""),
+                user: "app".to_owned(),
+                agent: None,
+            },
+        })
+        .layer(Extension(self.clone()))
+    }
+}
+
 pub fn router() -> Router {
-    build_router(ServerConfig {
-        port: 7432,
-        token: TOKEN.to_owned(),
-        assets: load_asset,
-    })
+    Machine::new().start()
 }
 
 pub fn get(path: &str) -> Builder {

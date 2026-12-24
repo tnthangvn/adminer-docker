@@ -15,10 +15,37 @@
     "TIMED_OUT": "The server took too long to answer. Check the address, then try again.",
     "LOGIN_FAILED": "The username or password is not correct.",
     "DATABASE_NOT_FOUND": "This database does not exist.",
-    "LOST": "The connection to the database was lost. Please try again."
+    "LOST": "The connection to the database was lost. Please try again.",
+    "PASSWORD_NEEDED": "Enter the password to continue."
   },
   "QUERY": {
     "FAILED": "The database could not complete this request."
+  },
+  "TABLE": {
+    "NOT_FOUND": "This table no longer exists."
+  },
+  "ROW": {
+    "NOT_FOUND": "This row no longer exists.",
+    "CHANGED": "This row was changed after you opened it. Reload the page, then try again.",
+    "NO_KEY": "This table has no key that identifies a row, so its rows cannot be edited."
+  },
+  "PROFILE": {
+    "NOT_FOUND": "This profile no longer exists.",
+    "PASSWORD_REQUIRED": "Enter the password to connect."
+  },
+  "STORE": {
+    "UNREADABLE": "The saved profiles could not be decrypted: the key is missing or the file is damaged. Put the right master.key back to use them again.",
+    "READABLE": "The saved profiles can be read again."
+  },
+  "SSH": {
+    "UNREACHABLE": "Could not reach the SSH host. Check the address, then try again.",
+    "LOGIN_FAILED": "The SSH host did not accept this sign-in.",
+    "PASSPHRASE_REQUIRED": "This key needs its passphrase. Choose “Another key” and enter it.",
+    "HOST_UNKNOWN": "This SSH host has not been trusted yet.",
+    "HOST_CHANGED": "The key of this SSH host has changed, so the app did not connect. Someone may be pretending to be this host. If you know why the key changed, remove the old key from ~/.ssh/known_hosts, then try again.",
+    "KEY_UNREADABLE": "This SSH key could not be read. Check the path and that the file is a private key.",
+    "KNOWN_HOSTS_UNAVAILABLE": "Could not read or write ~/.ssh/known_hosts. Check the permissions of that file, then try again.",
+    "HOST_NOT_OFFERED": "This SSH host has to be checked again. Please log in once more."
   },
   "INTERNAL": {
     "UNEXPECTED": "Something went wrong. Please try again."

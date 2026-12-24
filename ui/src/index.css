@@ -70,9 +70,19 @@
 }
 
 @theme {
+  --animate-slide: slide 1.4s ease-in-out infinite;
   --breakpoint-*: initial;
   --breakpoint-tablet: 700px;
   --breakpoint-desktop: 1100px;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
 }
 
 @layer base {

@@ -29,7 +29,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   await changeLocale("en");
   replies = {
-    "GET /api/health": () => json(200, { version: "0.2.0" }),
+    "GET /api/profiles": () => json(200, []),
     "GET /api/connections/k1": () =>
       json(200, { id: "k1", system: "postgresql", server: "db.local:5432", username: "ann" }),
     "DELETE /api/connections/k1": () => new Response(null, { status: 204 }),
@@ -122,7 +122,7 @@ test("a connection that has ended goes back to the first page with a notice", as
 });
 
 test("without an access token it only tells how to open the app", async () => {
-  replies["GET /api/health"] = () => fail(401, "AUTH.TOKEN_REQUIRED");
+  replies["GET /api/profiles"] = () => fail(401, "AUTH.TOKEN_REQUIRED");
   open("/");
   expect((await screen.findByRole("alert")).textContent).toContain("open the link it printed");
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

@@ -1,32 +1,21 @@
 use ig_core::{AppError, ErrorCode};
-use ig_drivers::Login;
+use ig_store::{Connection, SshSignIn};
 
 use crate::containers::connection::{
-    registry::{ActiveConnection, Registry},
-    routes::{Connection, OpenConnection},
+    input::ConnectionInput, registry::Registry, routes, tasks::open_session,
 };
 
-pub async fn run(registry: &Registry, request: OpenConnection) -> Result<Connection, AppError> {
-    let database = request.database.filter(|name| !name.is_empty());
-    let login = Login {
-        server: request.server,
-        username: request.username.clone(),
-        password: request.password,
-        database: database.clone(),
-    };
-    let session = ig_drivers::open(request.system, login).await?;
-    let connection = Connection {
-        id: random_id()?,
-        system: request.system,
-        server: session.server,
-        username: request.username,
-        database,
-    };
-    registry.add(ActiveConnection {
-        connection: connection.clone(),
-        driver: session.driver,
-    });
-    Ok(connection)
+pub async fn run(
+    registry: &Registry,
+    request: ConnectionInput,
+) -> Result<routes::Connection, AppError> {
+    let target: Connection = request.try_into()?;
+    if let Some(ssh) = &target.ssh
+        && matches!(ssh.sign_in, SshSignIn::Password { password: None })
+    {
+        return Err(ErrorCode::SshLoginFailed.into());
+    }
+    open_session::run(registry, random_id()?, None, target).await
 }
 
 fn random_id() -> Result<String, AppError> {

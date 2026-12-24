@@ -1,13 +1,20 @@
 use std::borrow::Cow;
 
+use ig_store::Store;
+use ig_tunnel::Local;
 use subtle::ConstantTimeEq;
+
+use super::launch_code::LaunchCode;
 
 pub type AssetLoader = fn(&str) -> Option<Cow<'static, [u8]>>;
 
 pub struct ServerConfig {
     pub port: u16,
     pub token: String,
+    pub launch_code: Option<LaunchCode>,
     pub assets: AssetLoader,
+    pub store: Store,
+    pub ssh: Local,
 }
 
 impl ServerConfig {

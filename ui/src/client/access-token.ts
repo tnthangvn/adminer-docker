@@ -4,14 +4,22 @@ const STORAGE_KEY = "accessToken";
 
 let captured: string | null = null;
 
-export function captureAccessToken(): boolean {
-  const token = new URLSearchParams(location.hash.slice(1)).get("token");
-  if (!token) return false;
+export function storeAccessToken(token: string) {
   captured = token;
   writeStored("sessionStorage", STORAGE_KEY, token);
   writeStored("localStorage", STORAGE_KEY, token);
-  history.replaceState(history.state, "", location.pathname + location.search);
-  return true;
+}
+
+export function takeFromAddress(name: "token" | "code"): string | null {
+  const value = new URLSearchParams(location.hash.slice(1)).get(name);
+  if (value) history.replaceState(history.state, "", location.pathname + location.search);
+  return value;
+}
+
+export function captureAccessToken(): boolean {
+  const token = takeFromAddress("token");
+  if (token) storeAccessToken(token);
+  return token !== null;
 }
 
 export function readAccessToken(): string | null {

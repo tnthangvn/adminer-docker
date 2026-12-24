@@ -1,5 +1,6 @@
 import { Outlet, useParams } from "react-router";
 import { AppHeader } from "@/ui/organisms/app-header";
+import { SessionGate } from "@/ui/organisms/session-gate";
 import { AppTemplate } from "@/ui/templates/app-template";
 
 export function AppPage() {
@@ -11,6 +12,7 @@ export function AppPage() {
       hasNav={database !== undefined}
     >
       <Outlet />
+      <SessionGate connectionId={connectionId} />
     </AppTemplate>
   );
 }

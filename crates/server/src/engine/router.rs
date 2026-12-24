@@ -16,8 +16,8 @@ use utoipa_axum::router::OpenApiRouter;
 use super::{config::ServerConfig, error::ApiError, guard, pages};
 use crate::containers::{
     browse,
-    connection::{self, registry::Registry},
-    setting,
+    connection::{self, registry::Registry, reopen::reopen_lost_connection},
+    profile, schema, setting, ssh,
 };
 
 const SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; \
@@ -27,20 +27,38 @@ pub fn api_routes() -> OpenApiRouter<Registry> {
     OpenApiRouter::new()
         .merge(setting::routes::router())
         .merge(connection::routes::router())
+        .merge(profile::routes::router())
+        .merge(ssh::routes::router())
         .merge(browse::routes::router())
+        .merge(schema::routes::router())
+}
+
+pub fn open_routes() -> OpenApiRouter<Arc<ServerConfig>> {
+    setting::session_routes::router()
 }
 
 pub fn build_router(config: ServerConfig) -> Router {
+    let registry = Registry::new(config.store.clone(), config.ssh.clone());
     let config = Arc::new(config);
-    let api_access = (
+    let local_only = (
         map_response(forbid_storing),
-        from_fn_with_state(config.clone(), guard::require_access),
+        from_fn_with_state(config.clone(), guard::require_local_origin),
     );
+    let api_access = (
+        local_only.clone(),
+        from_fn_with_state(config.clone(), guard::require_token),
+    );
+    let open = Router::from(open_routes())
+        .method_not_allowed_fallback(route_not_found)
+        .layer(local_only)
+        .with_state(config.clone());
     let api = Router::from(api_routes())
         .fallback(route_not_found)
         .method_not_allowed_fallback(route_not_found)
+        .layer(from_fn_with_state(registry.clone(), reopen_lost_connection))
         .layer(api_access.clone())
-        .with_state(Registry::default());
+        .with_state(registry)
+        .merge(open);
 
     Router::new()
         .fallback(get(pages::page_or_asset))

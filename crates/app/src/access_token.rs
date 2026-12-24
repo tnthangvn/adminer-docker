@@ -17,7 +17,7 @@ fn validate(token: &str) -> Result<String, Box<dyn Error>> {
     Ok(token.to_owned())
 }
 
-fn random() -> Result<String, Box<dyn Error>> {
+pub fn random() -> Result<String, Box<dyn Error>> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())

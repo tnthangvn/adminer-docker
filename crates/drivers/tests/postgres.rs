@@ -1,127 +1,18 @@
+mod support;
+
 use std::{
-    env,
-    io::{self, Write},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
-use ig_core::{AppError, ErrorCode, SqlDriver, System, Table, TableKind};
-use ig_drivers::{Login, Session};
-use tokio_postgres::{Client, Config, NoTls, config::Host};
-
-struct Server {
-    config: Config,
-    admin: Client,
-}
-
-impl Server {
-    async fn from_env() -> Option<Self> {
-        let Ok(url) = env::var("TEST_POSTGRES_URL") else {
-            io::stderr()
-                .write_all(b"SKIPPED: TEST_POSTGRES_URL is not set, run `make test-db`\n")
-                .unwrap();
-            return None;
-        };
-        let config: Config = url.parse().unwrap();
-        let admin = connect(&config).await;
-        Some(Self { config, admin })
-    }
-
-    fn login(&self, database: Option<&str>) -> Login {
-        let Host::Tcp(host) = &self.config.get_hosts()[0] else {
-            panic!("TEST_POSTGRES_URL must use TCP");
-        };
-        Login {
-            server: format!("{host}:{}", self.config.get_ports()[0]),
-            username: self.config.get_user().unwrap().to_owned(),
-            password: String::from_utf8(self.config.get_password().unwrap().to_vec()).unwrap(),
-            database: database.map(str::to_owned),
-        }
-    }
-
-    async fn driver(&self, database: &str) -> Arc<dyn SqlDriver> {
-        open(self.login(Some(database))).await.unwrap().driver
-    }
-
-    async fn create_database(&self, name: &str) -> Client {
-        let name = quote(name);
-        let drop = format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)");
-        let create = format!("CREATE DATABASE {name} TEMPLATE template0");
-        self.admin.batch_execute(&drop).await.unwrap();
-        self.admin.batch_execute(&create).await.unwrap();
-        let mut config = self.config.clone();
-        config.dbname(name[1..name.len() - 1].replace("\"\"", "\""));
-        connect(&config).await
-    }
-
-    async fn drop_database(&self, name: &str) {
-        let statement = format!("DROP DATABASE {} WITH (FORCE)", quote(name));
-        self.admin.batch_execute(&statement).await.unwrap();
-    }
-
-    async fn terminate_sessions(&self, database: &str) -> u64 {
-        self.admin
-            .execute(
-                "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity
-                WHERE datname = $1 AND application_name = 'adminer-instrument'",
-                &[&database],
-            )
-            .await
-            .unwrap()
-    }
-
-    async fn uses_tls(&self, database: &str) -> bool {
-        self.admin
-            .query_one(
-                "SELECT s.ssl FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid)
-                WHERE a.datname = $1 AND a.application_name = 'adminer-instrument'",
-                &[&database],
-            )
-            .await
-            .unwrap()
-            .get(0)
-    }
-
-    async fn switch_tls(&self, value: &str) {
-        let statement = format!("ALTER SYSTEM SET ssl = {value}");
-        self.admin.batch_execute(&statement).await.unwrap();
-        self.admin
-            .batch_execute("SELECT pg_reload_conf()")
-            .await
-            .unwrap();
-        for _ in 0..100 {
-            let current: String = connect(&self.config)
-                .await
-                .query_one("SHOW ssl", &[])
-                .await
-                .unwrap()
-                .get(0);
-            if current == value {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        panic!("the server did not switch ssl to {value}");
-    }
-}
-
-async fn connect(config: &Config) -> Client {
-    let (client, connection) = config.connect(NoTls).await.unwrap();
-    tokio::spawn(connection);
-    client
-}
-
-async fn open(login: Login) -> Result<Session, AppError> {
-    ig_drivers::open(System::Postgresql, login).await
-}
-
-async fn open_error(login: Login) -> AppError {
-    open(login).await.err().unwrap()
-}
-
-fn quote(name: &str) -> String {
-    format!("\"{}\"", name.replace('"', "\"\""))
-}
+use async_trait::async_trait;
+use ig_core::{AppError, ErrorCode, System, Table, TableKind, TablePath};
+use ig_drivers::{Dialer, Stream};
+use support::{Server, open, open_error, quote};
+use tokio::{net::TcpStream, time::timeout};
 
 fn find<'a>(tables: &'a [Table], name: &str) -> &'a Table {
     tables.iter().find(|table| table.name == name).unwrap()
@@ -414,4 +305,89 @@ async fn lists_300_tables_in_under_a_second() {
     assert_eq!(tables.len(), 300);
     assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
     server.drop_database(name).await;
+}
+
+struct Recorder(AtomicUsize);
+
+#[async_trait]
+impl Dialer for Recorder {
+    async fn dial(&self, host: &str, port: u16) -> Result<Stream, AppError> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let stream = TcpStream::connect((host, port)).await;
+        stream
+            .map(Stream::new)
+            .map_err(|_| ErrorCode::SshUnreachable.into())
+    }
+}
+
+#[tokio::test]
+async fn sends_everything_through_the_dialer() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let database = "ig_test_dialer";
+    let client = server.create_database(database).await;
+    client
+        .batch_execute(
+            "CREATE VIEW slow AS SELECT i FROM generate_series(1, 600) i WHERE pg_sleep(0.1) IS NOT NULL",
+        )
+        .await
+        .unwrap();
+    let dialer = Arc::new(Recorder(AtomicUsize::new(0)));
+    let login = server.login(Some(database));
+    let driver = ig_drivers::open_through(System::Postgresql, login, Some(dialer.clone()))
+        .await
+        .unwrap()
+        .driver;
+    let dials = || dialer.0.load(Ordering::Relaxed);
+
+    assert_eq!(driver.schemas(database).await.unwrap().len(), 1);
+    assert_eq!(dials(), 1);
+    let wait = async || {
+        let started = Instant::now();
+        driver.wait_until_connected().await;
+        started.elapsed()
+    };
+    assert!(wait().await < Duration::from_millis(50));
+
+    assert_eq!(server.terminate_sessions(database).await, 1);
+    let (schemas, waited) = tokio::join!(driver.schemas(database), async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        wait().await
+    });
+    assert_eq!(schemas.unwrap().len(), 1);
+    assert!(waited > Duration::from_millis(100), "{waited:?}");
+    assert_eq!(dials(), 2);
+
+    let table = TablePath {
+        database,
+        schema: "public",
+        table: "slow",
+    };
+    let counting = driver.count_rows(table, &[]);
+    assert!(timeout(Duration::from_secs(1), counting).await.is_err());
+    let running = "SELECT count(*) FROM pg_stat_activity
+        WHERE datname = $1 AND application_name = 'adminer-instrument' AND state = 'active'";
+    for _ in 0..40 {
+        let row = server.admin.query_one(running, &[&database]).await.unwrap();
+        if row.get::<_, i64>(0) == 0 {
+            assert_eq!(dials(), 3);
+            drop((driver, client));
+            return server.drop_database(database).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the abandoned query is still running");
+}
+
+#[tokio::test]
+async fn asks_for_a_password_when_the_server_wants_one() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let mut login = server.login(None);
+    login.password.clear();
+
+    assert_eq!(open_error(login).await.code, ErrorCode::PasswordRequired);
 }

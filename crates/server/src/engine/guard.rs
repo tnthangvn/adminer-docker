@@ -25,18 +25,25 @@ pub async fn require_local_host(
     Ok(next.run(request).await)
 }
 
-pub async fn require_access(
+pub async fn require_local_origin(
     State(config): State<Arc<ServerConfig>>,
     request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
-    let headers = request.headers();
-    if let Some(origin) = headers.get(ORIGIN)
+    if let Some(origin) = request.headers().get(ORIGIN)
         && !origin.to_str().is_ok_and(|o| config.accepts_origin(o))
     {
         return Err(ErrorCode::ForbiddenOrigin.into());
     }
-    if !has_valid_token(&config, headers) {
+    Ok(next.run(request).await)
+}
+
+pub async fn require_token(
+    State(config): State<Arc<ServerConfig>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    if !has_valid_token(&config, request.headers()) {
         return Err(ErrorCode::TokenRequired.into());
     }
     Ok(next.run(request).await)

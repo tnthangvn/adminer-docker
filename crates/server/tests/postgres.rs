@@ -1,7 +1,9 @@
 mod support;
 
+use axum::Router;
 use serde_json::{Value, json};
-use support::{call, error_body, json_body, router, test_postgres_url};
+use support::{Machine, call, error_body, json_body, router, test_postgres_url};
+use tokio_postgres::NoTls;
 
 fn login(url: &str, database: Option<&str>) -> Value {
     let (credentials, address) = url
@@ -34,10 +36,13 @@ async fn opens_browses_and_closes_a_connection() {
         connection,
         json!({
             "id": id,
+            "profileId": null,
+            "name": null,
             "system": "postgresql",
             "server": request["server"],
             "username": request["username"],
             "database": "postgres",
+            "via": null,
         })
     );
 
@@ -96,4 +101,157 @@ async fn reports_a_failed_login_without_the_password() {
     assert_eq!(error["code"], "CONNECTION.LOGIN_FAILED");
     assert!(error["message"].is_string());
     assert!(!answer.contains("wrong-secret"));
+}
+
+async fn send(router: &Router, method: &str, path: &str, body: &Value) -> (u16, Value) {
+    let (status, answer) = call(router, method, path, &body.to_string()).await;
+    let answer = if answer.is_empty() {
+        Value::Null
+    } else {
+        json_body(&answer)
+    };
+    (status, answer)
+}
+
+fn profile(url: &str, saves_passwords: bool) -> Value {
+    json!({
+        "name": "Shop",
+        "savePasswords": saves_passwords,
+        "connection": login(url, Some("postgres")),
+    })
+}
+
+#[tokio::test]
+async fn a_profile_with_its_password_survives_a_restart() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let machine = Machine::new();
+    let router = machine.start();
+    let (_, saved) = send(&router, "POST", "/api/profiles", &profile(&url, true)).await;
+    let id = saved["id"].as_str().unwrap();
+    let (profile_path, path) = (
+        format!("/api/profiles/{id}"),
+        format!("/api/connections/{id}"),
+    );
+    let connect = format!("{profile_path}/connect");
+
+    let (status, connection) = send(&router, "POST", &connect, &json!({})).await;
+    assert_eq!(status, 201, "{connection}");
+    assert_eq!(connection["id"], id);
+    assert_eq!(connection["profileId"], id);
+    assert_eq!(connection["name"], "Shop");
+    let (_, listed) = send(&router, "GET", "/api/profiles", &Value::Null).await;
+    assert_eq!(listed[0]["isOpen"], true);
+
+    let router = machine.start();
+    let (_, listed) = send(&router, "GET", "/api/profiles", &Value::Null).await;
+    assert_eq!(listed[0]["isOpen"], false);
+    let closing_a_lost_one = send(&router, "DELETE", &path, &Value::Null).await;
+    assert_eq!(
+        closing_a_lost_one,
+        (404, error_body("CONNECTION.NOT_FOUND"))
+    );
+    let databases = format!("{path}/databases");
+    let (status, answer) = send(&router, "GET", &databases, &Value::Null).await;
+    assert_eq!(status, 200, "{answer}");
+    let reopened = send(&router, "GET", &path, &Value::Null).await;
+    assert_eq!(reopened, (200, connection));
+
+    let (status, _) = send(&router, "DELETE", &profile_path, &Value::Null).await;
+    assert_eq!(status, 204);
+    let gone = send(&router, "GET", &databases, &Value::Null).await;
+    assert_eq!(gone, (404, error_body("CONNECTION.NOT_FOUND")));
+}
+
+#[tokio::test]
+async fn a_profile_without_its_password_asks_again_after_a_restart() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let machine = Machine::new();
+    let router = machine.start();
+    let (_, saved) = send(&router, "POST", "/api/profiles", &profile(&url, false)).await;
+    let id = saved["id"].as_str().unwrap();
+    let connect = format!("/api/profiles/{id}/connect");
+    let databases = format!("/api/connections/{id}/databases");
+    let password = json!({ "password": login(&url, None)["password"] });
+
+    let refused = send(&router, "POST", &connect, &json!({})).await;
+    assert_eq!(refused, (422, error_body("PROFILE.PASSWORD_REQUIRED")));
+    let (status, _) = send(&router, "POST", &connect, &password).await;
+    assert_eq!(status, 201);
+    let (status, _) = send(&router, "GET", &databases, &Value::Null).await;
+    assert_eq!(status, 200);
+
+    let router = machine.start();
+    let lost = send(&router, "GET", &databases, &Value::Null).await;
+    assert_eq!(lost, (409, error_body("CONNECTION.PASSWORD_NEEDED")));
+    let (status, _) = send(&router, "POST", &connect, &password).await;
+    assert_eq!(status, 201);
+    let (status, _) = send(&router, "GET", &databases, &Value::Null).await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test]
+async fn editing_a_profile_closes_the_connection_only_when_it_no_longer_fits() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let router = router();
+    let (_, saved) = send(&router, "POST", "/api/profiles", &profile(&url, false)).await;
+    let id = saved["id"].as_str().unwrap();
+    let path = format!("/api/profiles/{id}");
+    let password = json!({ "password": login(&url, None)["password"] });
+    let connect = format!("{path}/connect");
+    assert_eq!(send(&router, "POST", &connect, &password).await.0, 201);
+
+    let mut change = profile(&url, true);
+    change["name"] = "Renamed".into();
+    let (_, updated) = send(&router, "PUT", &path, &change).await;
+    assert_eq!(updated["isOpen"], true);
+    let open = format!("/api/connections/{id}");
+    let (_, connection) = send(&router, "GET", &open, &Value::Null).await;
+    assert_eq!(connection["name"], "Renamed");
+    change["savePasswords"] = false.into();
+    let (_, updated) = send(&router, "PUT", &path, &change).await;
+    assert_eq!(updated["isOpen"], true);
+
+    change["connection"]["username"] = "someone_else".into();
+    let (_, updated) = send(&router, "PUT", &path, &change).await;
+    assert_eq!(updated["isOpen"], false);
+}
+
+#[tokio::test]
+async fn a_connection_the_database_dropped_comes_back_by_itself() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let (admin, connection) = tokio_postgres::connect(&url, NoTls).await.unwrap();
+    tokio::spawn(connection);
+    let name = "ig_test_dropped";
+    for statement in ["DROP DATABASE IF EXISTS", "CREATE DATABASE"] {
+        let statement = format!("{statement} {name}");
+        admin.batch_execute(&statement).await.unwrap();
+    }
+    let router = router();
+    let request = login(&url, Some(name));
+    let (_, connection) = send(&router, "POST", "/api/connections", &request).await;
+    let id = connection["id"].as_str().unwrap();
+    let dropped = admin
+        .execute(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = $1",
+            &[&name],
+        )
+        .await
+        .unwrap();
+    assert_eq!(dropped, 1);
+
+    let databases = format!("/api/connections/{id}/databases");
+    let (status, answer) = send(&router, "GET", &databases, &Value::Null).await;
+
+    assert_eq!(status, 200, "{answer}");
+    drop(router);
+    let drop = format!("DROP DATABASE {name} WITH (FORCE)");
+    admin.batch_execute(&drop).await.unwrap();
 }

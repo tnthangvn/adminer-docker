@@ -99,8 +99,9 @@ test: ## Run the Rust and UI tests
 	@$(UI) test
 
 .PHONY: test-db
-test-db: ## Run the database tests against a temporary PostgreSQL container
-	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres
+test-db: ## Run the database and SSH tests against temporary containers
+	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres --test rows --test structure
+	@crates/tunnel/tests/with-ssh.sh cargo test --locked --package ig-tunnel --package ig-server --test ssh
 
 .PHONY: check
 check: fmt-check lint test api-check ## Run everything CI runs

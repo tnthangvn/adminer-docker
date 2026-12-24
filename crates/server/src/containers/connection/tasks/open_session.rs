@@ -1,0 +1,47 @@
+use std::sync::Arc;
+
+use ig_core::AppError;
+use ig_drivers::{Dialer, Login};
+
+use super::ssh_dialer::SshDialer;
+use crate::containers::connection::{
+    registry::{ActiveConnection, Registry},
+    routes::Connection,
+};
+
+pub async fn run(
+    registry: &Registry,
+    id: String,
+    profile_name: Option<String>,
+    target: ig_store::Connection,
+) -> Result<Connection, AppError> {
+    let dialer = match &target.ssh {
+        Some(ssh) => Some(Arc::new(SshDialer::new(registry.tunnels(), ssh)?) as Arc<dyn Dialer>),
+        None => None,
+    };
+    let login = Login {
+        server: target.server,
+        username: target.username.clone(),
+        password: target
+            .password
+            .map(|password| password.expose().to_owned())
+            .unwrap_or_default(),
+        database: target.database.clone(),
+    };
+    let session = ig_drivers::open_through(target.system, login, dialer).await?;
+    let connection = Connection {
+        profile_id: profile_name.is_some().then(|| id.clone()),
+        id,
+        name: profile_name,
+        system: target.system,
+        server: session.server,
+        username: target.username,
+        database: target.database,
+        via: target.ssh.map(|ssh| ssh.host),
+    };
+    registry.add(ActiveConnection {
+        connection: connection.clone(),
+        driver: session.driver,
+    });
+    Ok(connection)
+}

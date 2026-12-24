@@ -1,10 +1,10 @@
 use axum::{
     Json,
-    extract::rejection::{JsonRejection, PathRejection},
+    extract::rejection::{JsonRejection, PathRejection, QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use ig_core::{AppError, ErrorCode};
+use ig_core::{AppError, ErrorCode, HostKey};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -14,10 +14,13 @@ pub struct ErrorBody {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ErrorDetail {
     code: ErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host_key: Option<HostKey>,
 }
 
 pub struct ApiError(AppError);
@@ -46,23 +49,56 @@ impl From<PathRejection> for ApiError {
     }
 }
 
+impl From<QueryRejection> for ApiError {
+    fn from(_: QueryRejection) -> Self {
+        ErrorCode::RequestInvalid.into()
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let AppError { code, message } = self.0;
+        let AppError {
+            code,
+            message,
+            host_key,
+        } = self.0;
         let status = match code {
             ErrorCode::TokenRequired => StatusCode::UNAUTHORIZED,
             ErrorCode::ForbiddenOrigin => StatusCode::FORBIDDEN,
             ErrorCode::RequestInvalid => StatusCode::BAD_REQUEST,
-            ErrorCode::RouteNotFound | ErrorCode::ConnectionNotFound => StatusCode::NOT_FOUND,
-            ErrorCode::LoginFailed | ErrorCode::DatabaseNotFound | ErrorCode::QueryFailed => {
-                StatusCode::UNPROCESSABLE_ENTITY
+            ErrorCode::RouteNotFound
+            | ErrorCode::ConnectionNotFound
+            | ErrorCode::ProfileNotFound
+            | ErrorCode::TableNotFound
+            | ErrorCode::RowNotFound => StatusCode::NOT_FOUND,
+            ErrorCode::RowChanged
+            | ErrorCode::PasswordNeeded
+            | ErrorCode::StoreReadable
+            | ErrorCode::HostUnknown
+            | ErrorCode::HostNotOffered
+            | ErrorCode::HostChanged => StatusCode::CONFLICT,
+            ErrorCode::LoginFailed
+            | ErrorCode::DatabaseNotFound
+            | ErrorCode::PasswordRequired
+            | ErrorCode::SshLoginFailed
+            | ErrorCode::PassphraseRequired
+            | ErrorCode::KeyUnreadable
+            | ErrorCode::RowNoKey
+            | ErrorCode::QueryFailed => StatusCode::UNPROCESSABLE_ENTITY,
+            ErrorCode::Unreachable | ErrorCode::ConnectionLost | ErrorCode::SshUnreachable => {
+                StatusCode::BAD_GATEWAY
             }
-            ErrorCode::Unreachable | ErrorCode::ConnectionLost => StatusCode::BAD_GATEWAY,
             ErrorCode::TimedOut => StatusCode::GATEWAY_TIMEOUT,
-            ErrorCode::Unexpected => StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorCode::Unexpected
+            | ErrorCode::StoreUnreadable
+            | ErrorCode::KnownHostsUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let body = ErrorBody {
-            error: ErrorDetail { code, message },
+            error: ErrorDetail {
+                code,
+                message,
+                host_key,
+            },
         };
         (status, Json(body)).into_response()
     }

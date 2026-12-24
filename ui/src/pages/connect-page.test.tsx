@@ -5,12 +5,12 @@ import { App } from "@/app";
 import { changeLocale } from "@/client/i18n";
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const connected = () => json(201, { id: "k1", system: "postgresql", server: "db.local:5432", username: "ann" });
+const connected = ({ database } = { database: null as string | null }) =>
+  json(201, { id: "k1", system: "postgresql", server: "db.local:5432", username: "ann", database });
 const failed = (code: string, message?: string) => () => json(400, { error: { code, message } });
 
-const openConnection = vi.fn<(body: unknown) => Response | Promise<Response>>();
+const openConnection = vi.fn<(body: { database: string | null }) => Response | Promise<Response>>();
 vi.stubGlobal("fetch", async (url: string, { method, body }: RequestInit) => {
-  if (url === "/api/health") return json(200, { version: "0.2.0" });
   if (method === "POST" && url === "/api/connections") return openConnection(JSON.parse(String(body)));
   if (url === "/api/connections/k1") return json(200, { id: "k1", server: "db.local:5432", username: "ann" });
   if (url.endsWith("/schemas")) return json(200, [{ name: "public", tableCount: 0, isDefault: true }]);
@@ -33,6 +33,7 @@ beforeEach(async () => {
   await changeLocale("en");
   history.replaceState(null, "", "/");
   render(<App />);
+  await userEvent.click(await screen.findByLabelText("Save this connection as a profile"));
 });
 
 test("sends trimmed details, the password untouched, and asks for a database", async () => {
@@ -45,6 +46,7 @@ test("sends trimmed details, the password untouched, and asks for a database", a
     username: "ann",
     password: " s3cret ",
     database: null,
+    ssh: null,
   });
 });
 
