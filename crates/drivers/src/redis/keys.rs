@@ -4,7 +4,7 @@ use std::{
 };
 
 use ig_core::{
-    ErrorCode, KeyError, KeyPage, KeySearch, RedisDatabase, RedisKey, RedisKeyType, RedisOverview,
+    AppError, ErrorCode, KeyPage, KeySearch, RedisDatabase, RedisKey, RedisKeyType, RedisOverview,
 };
 use redis::{Value, cmd, pipe};
 
@@ -14,7 +14,7 @@ pub const MAX_LIMIT: u32 = 1000;
 pub const TIME_BUDGET: Duration = Duration::from_millis(800);
 const DEFAULT_DATABASES: u32 = 16;
 
-pub async fn overview(live: &Live) -> Result<RedisOverview, KeyError> {
+pub async fn overview(live: &Live) -> Result<RedisOverview, AppError> {
     let replies: Vec<Value> = live
         .ask_all(
             pipe()
@@ -58,7 +58,7 @@ pub async fn overview(live: &Live) -> Result<RedisOverview, KeyError> {
     })
 }
 
-pub async fn search(live: &Live, search: &KeySearch) -> Result<KeyPage, KeyError> {
+pub async fn search(live: &Live, search: &KeySearch) -> Result<KeyPage, AppError> {
     let started = Instant::now();
     let limit = search.limit.clamp(1, MAX_LIMIT);
     let mut cursor = parse_cursor(search.cursor.as_deref())?;
@@ -93,7 +93,7 @@ pub async fn search(live: &Live, search: &KeySearch) -> Result<KeyPage, KeyError
     })
 }
 
-pub async fn describe(live: &Live, keys: &[Vec<u8>]) -> Result<Vec<RedisKey>, KeyError> {
+pub async fn describe(live: &Live, keys: &[Vec<u8>]) -> Result<Vec<RedisKey>, AppError> {
     if keys.is_empty() {
         return Ok(Vec::new());
     }
@@ -123,7 +123,7 @@ pub async fn describe(live: &Live, keys: &[Vec<u8>]) -> Result<Vec<RedisKey>, Ke
         .collect())
 }
 
-pub fn parse_cursor(cursor: Option<&str>) -> Result<u64, KeyError> {
+pub fn parse_cursor(cursor: Option<&str>) -> Result<u64, AppError> {
     cursor
         .map_or(Ok(0), str::parse)
         .map_err(|_| ErrorCode::RequestInvalid.into())

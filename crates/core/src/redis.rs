@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::{Affected, AppError, ErrorCode};
+use crate::{Affected, AppError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -120,7 +120,11 @@ pub struct KeyWrite {
 #[derive(Clone, Debug, Deserialize, ToSchema)]
 pub struct KeyPatch {
     pub key: RedisText,
+    #[serde(default)]
+    pub original: Vec<RedisEntry>,
     pub put: Vec<RedisEntry>,
+    #[serde(default)]
+    pub add: Vec<RedisEntry>,
     pub remove: Vec<RedisEntry>,
 }
 
@@ -146,43 +150,25 @@ pub struct CommandReply {
     pub elapsed_ms: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum KeyError {
-    NotFound,
-    Exists,
-    WrongType,
-    Other(AppError),
-}
-
-impl From<AppError> for KeyError {
-    fn from(error: AppError) -> Self {
-        Self::Other(error)
-    }
-}
-
-impl From<ErrorCode> for KeyError {
-    fn from(code: ErrorCode) -> Self {
-        Self::Other(code.into())
-    }
-}
-
 #[async_trait]
 pub trait RedisDriver: Send + Sync {
-    async fn overview(&self) -> Result<RedisOverview, KeyError>;
+    async fn wait_until_connected(&self);
 
-    async fn search_keys(&self, database: u32, search: &KeySearch) -> Result<KeyPage, KeyError>;
+    async fn overview(&self) -> Result<RedisOverview, AppError>;
 
-    async fn get_key(&self, database: u32, read: &KeyRead) -> Result<KeyContent, KeyError>;
+    async fn search_keys(&self, database: u32, search: &KeySearch) -> Result<KeyPage, AppError>;
 
-    async fn set_key(&self, database: u32, write: &KeyWrite) -> Result<(), KeyError>;
+    async fn get_key(&self, database: u32, read: &KeyRead) -> Result<KeyContent, AppError>;
 
-    async fn patch_key(&self, database: u32, patch: &KeyPatch) -> Result<Affected, KeyError>;
+    async fn set_key(&self, database: u32, write: &KeyWrite) -> Result<(), AppError>;
 
-    async fn rename_key(&self, database: u32, rename: &KeyRename) -> Result<(), KeyError>;
+    async fn patch_key(&self, database: u32, patch: &KeyPatch) -> Result<Affected, AppError>;
 
-    async fn expire_key(&self, database: u32, expiry: &KeyExpiry) -> Result<(), KeyError>;
+    async fn rename_key(&self, database: u32, rename: &KeyRename) -> Result<(), AppError>;
 
-    async fn delete_keys(&self, database: u32, keys: &[RedisText]) -> Result<Affected, KeyError>;
+    async fn expire_key(&self, database: u32, expiry: &KeyExpiry) -> Result<(), AppError>;
 
-    async fn run_command(&self, database: u32, command: &str) -> Result<CommandReply, KeyError>;
+    async fn delete_keys(&self, database: u32, keys: &[RedisText]) -> Result<Affected, AppError>;
+
+    async fn run_command(&self, database: u32, command: &str) -> Result<CommandReply, AppError>;
 }

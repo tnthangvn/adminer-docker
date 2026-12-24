@@ -1,9 +1,9 @@
 use std::{sync::Arc, time::Duration};
 
-use ig_core::{AppError, ErrorCode, KeyError};
+use ig_core::{AppError, ErrorCode};
 use redis::{
     AsyncConnectionConfig, Cmd, FromRedisValue, Pipeline, ProtocolVersion, RedisConnectionInfo,
-    RedisError, aio::MultiplexedConnection, cmd,
+    RedisError, Value, aio::MultiplexedConnection, cmd, pipe,
 };
 use rustls::pki_types::ServerName;
 use tokio::{net::TcpStream, task::JoinHandle, time::timeout};
@@ -13,6 +13,7 @@ use super::errors;
 use crate::{Dialer, Stream, tls};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const PING_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct Link {
@@ -31,29 +32,30 @@ pub struct Live {
 
 impl Link {
     pub async fn connect(&self, database: u32) -> Result<Live, AppError> {
-        timeout(CONNECT_TIMEOUT, async {
-            let live = Live::start(self.stream().await?).await?;
+        let stream = match &self.dialer {
+            Some(dialer) => dialer.dial(&self.host, self.port).await?,
+            None => within_limit(self.dial()).await?,
+        };
+        within_limit(async {
+            let live = Live::start(self.secure(stream).await?).await?;
             self.sign_in(&live).await?;
             select(&live, database).await?;
             Ok(live)
         })
         .await
-        .map_err(|_| ErrorCode::TimedOut)?
     }
 
-    async fn stream(&self) -> Result<Stream, AppError> {
-        let stream = match &self.dialer {
-            Some(dialer) => dialer.dial(&self.host, self.port).await?,
-            None => {
-                let socket = TcpStream::connect((self.host.as_str(), self.port))
-                    .await
-                    .map_err(|_| ErrorCode::Unreachable)?;
-                socket
-                    .set_nodelay(true)
-                    .map_err(|_| ErrorCode::Unreachable)?;
-                Stream::new(socket)
-            }
-        };
+    async fn dial(&self) -> Result<Stream, AppError> {
+        let socket = TcpStream::connect((self.host.as_str(), self.port))
+            .await
+            .map_err(|_| ErrorCode::Unreachable)?;
+        socket
+            .set_nodelay(true)
+            .map_err(|_| ErrorCode::Unreachable)?;
+        Ok(Stream::new(socket))
+    }
+
+    async fn secure(&self, stream: Stream) -> Result<Stream, AppError> {
         if !self.tls {
             return Ok(stream);
         }
@@ -81,6 +83,14 @@ impl Link {
     }
 }
 
+async fn within_limit<T>(
+    connecting: impl Future<Output = Result<T, AppError>>,
+) -> Result<T, AppError> {
+    timeout(CONNECT_TIMEOUT, connecting)
+        .await
+        .map_err(|_| ErrorCode::TimedOut)?
+}
+
 async fn select(live: &Live, database: u32) -> Result<(), AppError> {
     match live.send(cmd("SELECT").arg(database)).await {
         Err(error) if database == 0 && errors::is_forbidden(&error) => Ok(()),
@@ -103,17 +113,50 @@ impl Live {
         })
     }
 
-    pub fn is_closed(&self) -> bool {
-        self.driver.is_finished()
+    pub async fn answers(&self) -> bool {
+        let ping = cmd("PING");
+        match timeout(PING_TIMEOUT, self.send::<()>(&ping)).await {
+            Ok(Err(error)) => errors::is_reply(&error),
+            answer => answer.is_ok(),
+        }
     }
 
-    pub async fn ask<T: FromRedisValue>(&self, command: &Cmd) -> Result<T, KeyError> {
+    pub async fn ask<T: FromRedisValue>(&self, command: &Cmd) -> Result<T, AppError> {
         self.send(command).await.map_err(errors::while_running)
     }
 
-    pub async fn ask_all<T: FromRedisValue>(&self, commands: &Pipeline) -> Result<T, KeyError> {
+    pub async fn ask_if_known<T: FromRedisValue>(
+        &self,
+        command: &Cmd,
+    ) -> Result<Option<T>, AppError> {
+        match self.send(command).await {
+            Err(error) if errors::is_unknown_command(&error) => Ok(None),
+            result => result.map(Some).map_err(errors::while_running),
+        }
+    }
+
+    pub async fn ask_all<T: FromRedisValue>(&self, commands: &Pipeline) -> Result<T, AppError> {
         let result = commands.query_async(&mut self.connection.clone()).await;
         self.close_if_stuck(result).map_err(errors::while_running)
+    }
+
+    pub async fn transact<T: FromRedisValue>(
+        &self,
+        commands: impl IntoIterator<Item = Cmd>,
+    ) -> Result<T, AppError> {
+        // An atomic `Pipeline` panics in debug builds when the server refuses MULTI itself.
+        let mut transaction = pipe();
+        transaction.cmd("MULTI");
+        for command in commands {
+            transaction.add_command(command);
+        }
+        transaction.cmd("EXEC").ignore_errors();
+        let replies: Vec<Value> = self.ask_all(&transaction).await?;
+        let mut result = Value::Nil;
+        for reply in replies {
+            result = reply.extract_error().map_err(errors::while_running)?;
+        }
+        T::from_redis_value(result).map_err(|_| ErrorCode::Unexpected.into())
     }
 
     async fn send<T: FromRedisValue>(&self, command: &Cmd) -> Result<T, RedisError> {

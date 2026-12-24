@@ -1,5 +1,5 @@
 use base64::{Engine, prelude::BASE64_STANDARD};
-use ig_core::{ErrorCode, KeyError, RedisEncoding, RedisText};
+use ig_core::{AppError, ErrorCode, RedisEncoding, RedisText};
 
 pub fn encode(bytes: &[u8]) -> RedisText {
     match std::str::from_utf8(bytes) {
@@ -14,7 +14,7 @@ pub fn encode(bytes: &[u8]) -> RedisText {
     }
 }
 
-pub fn decode(text: &RedisText) -> Result<Vec<u8>, KeyError> {
+pub fn decode(text: &RedisText) -> Result<Vec<u8>, AppError> {
     match text.encoding {
         RedisEncoding::Utf8 => Ok(text.text.clone().into_bytes()),
         RedisEncoding::Base64 => BASE64_STANDARD

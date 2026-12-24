@@ -1,51 +1,44 @@
 use ig_core::{
-    Affected, ErrorCode, KeyError, KeyExpiry, KeyRename, KeyWrite, KeyWriteMode, RedisEntry,
+    Affected, AppError, ErrorCode, KeyExpiry, KeyRename, KeyWrite, KeyWriteMode, RedisEntry,
     RedisKeyType, RedisText,
 };
-use redis::{Cmd, cmd, pipe};
+use redis::{Cmd, cmd};
 
-use super::{link::Live, text};
+use super::{link::Live, slot, text};
 
 const ENTRIES_PER_COMMAND: usize = 1000;
 const DRAFT_TTL_MS: u64 = 60_000;
 const MAX_TTL_MS: u64 = 1 << 53;
 
-pub async fn set(live: &Live, write: &KeyWrite) -> Result<(), KeyError> {
+pub async fn set(live: &Live, write: &KeyWrite) -> Result<(), AppError> {
     let key = text::decode(&write.key)?;
     let ttl_ms = checked_ttl(write.ttl_ms)?;
-    let draft = [&key[..], b":", &random()?].concat();
-    let fill = fill(write.kind, &draft, &write.entries)?;
-    if fill.is_empty() || (write.kind == RedisKeyType::String && write.entries.len() != 1) {
+    let draft = slot::beside(&key, &random()?);
+    let mut building = fill(write.kind, &draft, &write.entries)?;
+    if building.is_empty() || (write.kind == RedisKeyType::String && write.entries.len() != 1) {
         return Err(ErrorCode::RequestInvalid.into());
     }
 
-    let mut building = pipe();
-    building.atomic();
-    for command in fill {
-        building.add_command(command);
-    }
-    building.cmd("PEXPIRE").arg(&draft).arg(DRAFT_TTL_MS);
-    if let Err(error) = live.ask_all::<()>(&building).await {
+    building.push(expiring(&draft, DRAFT_TTL_MS));
+    if let Err(error) = live.transact::<()>(building).await {
         discard(live, &draft).await;
         return Err(error);
     }
 
-    let mut publishing = pipe();
-    publishing.atomic();
-    match ttl_ms {
-        Some(ttl_ms) => publishing.cmd("PEXPIRE").arg(&draft).arg(ttl_ms),
-        None => publishing.cmd("PERSIST").arg(&draft),
+    let keep_or_expire = match ttl_ms {
+        Some(ttl_ms) => expiring(&draft, ttl_ms),
+        None => persisting(&draft),
     };
-    let rename = match write.mode {
+    let mut rename = cmd(match write.mode {
         KeyWriteMode::Create => "RENAMENX",
         KeyWriteMode::Replace => "RENAME",
-    };
-    publishing.cmd(rename).arg(&draft).arg(&key);
+    });
+    rename.arg(&draft).arg(&key);
     let published = live
-        .ask_all::<(i64, redis::Value)>(&publishing)
+        .transact::<(i64, redis::Value)>([keep_or_expire, rename])
         .await
         .and_then(|(_, renamed)| match renamed {
-            redis::Value::Int(0) => Err(KeyError::Exists),
+            redis::Value::Int(0) => Err(ErrorCode::KeyExists.into()),
             _ => Ok(()),
         });
     if published.is_err() {
@@ -54,33 +47,31 @@ pub async fn set(live: &Live, write: &KeyWrite) -> Result<(), KeyError> {
     published
 }
 
-pub async fn rename(live: &Live, rename: &KeyRename) -> Result<(), KeyError> {
+pub async fn rename(live: &Live, rename: &KeyRename) -> Result<(), AppError> {
     let (key, to) = (text::decode(&rename.key)?, text::decode(&rename.to)?);
     if rename.overwrite {
         return live.ask(cmd("RENAME").arg(key).arg(to)).await;
     }
     match live.ask(cmd("RENAMENX").arg(key).arg(to)).await? {
-        0 => Err(KeyError::Exists),
+        0 => Err(ErrorCode::KeyExists.into()),
         _ => Ok(()),
     }
 }
 
-pub async fn expire(live: &Live, expiry: &KeyExpiry) -> Result<(), KeyError> {
+pub async fn expire(live: &Live, expiry: &KeyExpiry) -> Result<(), AppError> {
     let key = text::decode(&expiry.key)?;
-    let mut commands = pipe();
-    commands.atomic().cmd("EXISTS").arg(&key);
-    match checked_ttl(expiry.ttl_ms)? {
-        Some(ttl_ms) => commands.cmd("PEXPIRE").arg(&key).arg(ttl_ms),
-        None => commands.cmd("PERSIST").arg(&key),
-    }
-    .ignore();
-    match live.ask_all(&commands).await? {
-        (0,) => Err(KeyError::NotFound),
-        (_,) => Ok(()),
+    let is_found = match checked_ttl(expiry.ttl_ms)? {
+        Some(ttl_ms) => live.ask(&expiring(&key, ttl_ms)).await?,
+        None => live.ask(&persisting(&key)).await? || live.ask(cmd("EXISTS").arg(&key)).await?,
+    };
+    if is_found {
+        Ok(())
+    } else {
+        Err(ErrorCode::KeyNotFound.into())
     }
 }
 
-pub async fn delete(live: &Live, keys: &[RedisText]) -> Result<Affected, KeyError> {
+pub async fn delete(live: &Live, keys: &[RedisText]) -> Result<Affected, AppError> {
     if keys.is_empty() {
         return Ok(Affected { affected: 0 });
     }
@@ -92,7 +83,7 @@ pub async fn delete(live: &Live, keys: &[RedisText]) -> Result<Affected, KeyErro
     Ok(Affected { affected })
 }
 
-pub fn fill(kind: RedisKeyType, key: &[u8], entries: &[RedisEntry]) -> Result<Vec<Cmd>, KeyError> {
+pub fn fill(kind: RedisKeyType, key: &[u8], entries: &[RedisEntry]) -> Result<Vec<Cmd>, AppError> {
     if entries.iter().any(|entry| entry.truncated) {
         return Err(ErrorCode::RequestInvalid.into());
     }
@@ -103,7 +94,7 @@ pub fn fill(kind: RedisKeyType, key: &[u8], entries: &[RedisEntry]) -> Result<Ve
         RedisKeyType::Set => "SADD",
         RedisKeyType::Zset => "ZADD",
         RedisKeyType::Stream => return messages(key, entries),
-        RedisKeyType::Other => return Err(KeyError::WrongType),
+        RedisKeyType::Other => return Err(ErrorCode::KeyWrongType.into()),
     };
     entries
         .chunks(ENTRIES_PER_COMMAND)
@@ -127,18 +118,18 @@ pub fn fill(kind: RedisKeyType, key: &[u8], entries: &[RedisEntry]) -> Result<Ve
         .collect()
 }
 
-pub fn field(entry: &RedisEntry) -> Result<Vec<u8>, KeyError> {
+pub fn field(entry: &RedisEntry) -> Result<Vec<u8>, AppError> {
     text::decode(entry.field.as_ref().ok_or(ErrorCode::RequestInvalid)?)
 }
 
-pub fn random() -> Result<[u8; 16], KeyError> {
+pub fn random() -> Result<[u8; 16], AppError> {
     let number = getrandom::u64().map_err(|_| ErrorCode::Unexpected)?;
     let mut name = [0; 16];
     name.copy_from_slice(format!("{number:016x}").as_bytes());
     Ok(name)
 }
 
-fn messages(key: &[u8], entries: &[RedisEntry]) -> Result<Vec<Cmd>, KeyError> {
+fn messages(key: &[u8], entries: &[RedisEntry]) -> Result<Vec<Cmd>, AppError> {
     entries
         .chunk_by(|one, next| one.id == next.id)
         .map(|fields| {
@@ -152,7 +143,7 @@ fn messages(key: &[u8], entries: &[RedisEntry]) -> Result<Vec<Cmd>, KeyError> {
         .collect()
 }
 
-fn score(entry: &RedisEntry) -> Result<&str, KeyError> {
+pub fn score(entry: &RedisEntry) -> Result<&str, AppError> {
     entry
         .score
         .as_deref()
@@ -160,13 +151,25 @@ fn score(entry: &RedisEntry) -> Result<&str, KeyError> {
         .ok_or_else(|| ErrorCode::RequestInvalid.into())
 }
 
-fn checked_ttl(ttl_ms: Option<u64>) -> Result<Option<u64>, KeyError> {
+fn checked_ttl(ttl_ms: Option<u64>) -> Result<Option<u64>, AppError> {
     match ttl_ms {
         Some(ttl_ms) if !(1..=MAX_TTL_MS).contains(&ttl_ms) => {
             Err(ErrorCode::RequestInvalid.into())
         }
         ttl_ms => Ok(ttl_ms),
     }
+}
+
+fn expiring(key: &[u8], ttl_ms: u64) -> Cmd {
+    let mut command = cmd("PEXPIRE");
+    command.arg(key).arg(ttl_ms);
+    command
+}
+
+fn persisting(key: &[u8]) -> Cmd {
+    let mut command = cmd("PERSIST");
+    command.arg(key);
+    command
 }
 
 async fn discard(live: &Live, draft: &[u8]) {

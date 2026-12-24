@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use ig_core::{ErrorCode, KeyContent, KeyError, KeyRead, RedisEntry, RedisKeyType};
+use ig_core::{AppError, ErrorCode, KeyContent, KeyRead, RedisEntry, RedisKeyType};
 use redis::cmd;
 
 use super::{
@@ -19,12 +19,12 @@ struct Reader<'a> {
     text_limit: usize,
 }
 
-pub async fn get(live: &Live, read: &KeyRead) -> Result<KeyContent, KeyError> {
+pub async fn get(live: &Live, read: &KeyRead) -> Result<KeyContent, AppError> {
     let key = [text::decode(&read.key)?];
     let described = describe(live, &key)
         .await?
         .pop()
-        .ok_or(KeyError::NotFound)?;
+        .ok_or(ErrorCode::KeyNotFound)?;
     let [key] = key;
     let reader = Reader {
         live,
@@ -51,11 +51,11 @@ pub async fn get(live: &Live, read: &KeyRead) -> Result<KeyContent, KeyError> {
 }
 
 impl Reader<'_> {
-    async fn length(&self, command: &str) -> Result<u64, KeyError> {
+    async fn length(&self, command: &str) -> Result<u64, AppError> {
         self.live.ask(cmd(command).arg(&self.key)).await
     }
 
-    async fn string(&self) -> Result<Page, KeyError> {
+    async fn string(&self) -> Result<Page, AppError> {
         let value: Vec<u8> = self
             .live
             .ask(cmd("GETRANGE").arg(&self.key).arg(0).arg(self.text_limit))
@@ -63,7 +63,7 @@ impl Reader<'_> {
         Ok((vec![self.entry(None, &value)], None))
     }
 
-    async fn hash(&self) -> Result<Page, KeyError> {
+    async fn hash(&self) -> Result<Page, AppError> {
         let (parts, cursor) = self.scan("HSCAN", 2).await?;
         let entries = parts
             .as_chunks()
@@ -74,7 +74,7 @@ impl Reader<'_> {
         Ok((entries, cursor))
     }
 
-    async fn set(&self) -> Result<Page, KeyError> {
+    async fn set(&self) -> Result<Page, AppError> {
         let (members, cursor) = self.scan("SSCAN", 1).await?;
         let entries = members
             .iter()
@@ -83,7 +83,7 @@ impl Reader<'_> {
         Ok((entries, cursor))
     }
 
-    async fn list(&self) -> Result<(u64, Page), KeyError> {
+    async fn list(&self) -> Result<(u64, Page), AppError> {
         let length = self.length("LLEN").await?;
         let (start, stop) = self.range()?;
         let values: Vec<Vec<u8>> = self
@@ -98,7 +98,7 @@ impl Reader<'_> {
         Ok((length, (entries, self.next_range(stop, length))))
     }
 
-    async fn zset(&self) -> Result<(u64, Page), KeyError> {
+    async fn zset(&self) -> Result<(u64, Page), AppError> {
         let length = self.length("ZCARD").await?;
         let (start, stop) = self.range()?;
         let members: Vec<(Vec<u8>, String)> = self
@@ -121,7 +121,7 @@ impl Reader<'_> {
         Ok((length, (entries, self.next_range(stop, length))))
     }
 
-    async fn stream(&self) -> Result<Page, KeyError> {
+    async fn stream(&self) -> Result<Page, AppError> {
         let start = match self.cursor {
             Some(last) => following(last).ok_or(ErrorCode::RequestInvalid)?,
             None => "-".to_owned(),
@@ -161,7 +161,7 @@ impl Reader<'_> {
         &self,
         command: &str,
         parts_per_entry: usize,
-    ) -> Result<(Vec<Vec<u8>>, Option<String>), KeyError> {
+    ) -> Result<(Vec<Vec<u8>>, Option<String>), AppError> {
         let started = Instant::now();
         let mut cursor = parse_cursor(self.cursor)?;
         let mut parts = Vec::new();
@@ -187,7 +187,7 @@ impl Reader<'_> {
         }
     }
 
-    fn range(&self) -> Result<(u64, u64), KeyError> {
+    fn range(&self) -> Result<(u64, u64), AppError> {
         let start = parse_cursor(self.cursor)?;
         Ok((start, start.saturating_add(u64::from(self.limit) - 1)))
     }

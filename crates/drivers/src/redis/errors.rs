@@ -1,4 +1,4 @@
-use ig_core::{AppError, ErrorCode, KeyError};
+use ig_core::{AppError, ErrorCode};
 use redis::{RedisError, ServerError};
 
 pub fn while_signing_in(error: RedisError, has_password: bool) -> AppError {
@@ -23,13 +23,24 @@ pub fn while_selecting(error: RedisError) -> AppError {
     AppError::with_message(code, message)
 }
 
-pub fn while_running(error: RedisError) -> KeyError {
+pub fn while_running(error: RedisError) -> AppError {
     match reply(&error) {
         Some(reply) => refused(&reply),
         None if error.is_timeout() => ErrorCode::TimedOut.into(),
         None if error.is_io_error() => ErrorCode::ConnectionLost.into(),
         None => ErrorCode::Unexpected.into(),
     }
+}
+
+pub fn is_reply(error: &RedisError) -> bool {
+    reply(error).is_some()
+}
+
+pub fn is_unknown_command(error: &RedisError) -> bool {
+    reply(error).is_some_and(|reply| {
+        let message = message(&reply).to_ascii_lowercase();
+        message.starts_with("err unknown command")
+    })
 }
 
 pub fn is_forbidden(error: &RedisError) -> bool {
@@ -43,12 +54,12 @@ pub fn message(reply: &ServerError) -> String {
     }
 }
 
-fn refused(reply: &ServerError) -> KeyError {
+fn refused(reply: &ServerError) -> AppError {
     let message = message(reply);
     match reply.code() {
-        "WRONGTYPE" => KeyError::WrongType,
-        _ if message == "ERR no such key" => KeyError::NotFound,
-        _ => AppError::with_message(ErrorCode::QueryFailed, message).into(),
+        "WRONGTYPE" => ErrorCode::KeyWrongType.into(),
+        _ if message == "ERR no such key" => ErrorCode::KeyNotFound.into(),
+        _ => AppError::with_message(ErrorCode::QueryFailed, message),
     }
 }
 

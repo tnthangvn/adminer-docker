@@ -12,10 +12,10 @@ use std::{
 
 use async_trait::async_trait;
 use ig_core::{
-    AppError, ErrorCode, KeyContent, KeyError, KeyExpiry, KeyPatch, KeyRead, KeyRename, KeySearch,
-    KeyWrite, KeyWriteMode, RedisDriver, RedisEncoding, RedisEntry, RedisKeyType, RedisText,
+    AppError, ErrorCode, KeyContent, KeyExpiry, KeyPatch, KeyRead, KeyRename, KeySearch, KeyWrite,
+    KeyWriteMode, RedisDriver, RedisEncoding, RedisEntry, RedisKeyType, RedisText, System,
 };
-use ig_drivers::{Dialer, Login, RedisSession, Stream, open_redis};
+use ig_drivers::{Dialer, Login, Session, Stream};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -51,7 +51,7 @@ impl Db {
     async fn open(index: u32) -> Option<Self> {
         let session = open("TEST_REDIS", "", "", None)?.await.unwrap();
         Some(Self {
-            driver: session.driver,
+            driver: session.driver.redis().unwrap(),
             index,
         })
     }
@@ -60,7 +60,7 @@ impl Db {
         self.try_run(command).await.unwrap()
     }
 
-    async fn try_run(&self, command: &str) -> Result<String, KeyError> {
+    async fn try_run(&self, command: &str) -> Result<String, AppError> {
         let reply = self.driver.run_command(self.index, command).await?;
         Ok(reply.reply)
     }
@@ -95,7 +95,7 @@ impl Db {
         key: &str,
         cursor: Option<String>,
         limit: u32,
-    ) -> Result<KeyContent, KeyError> {
+    ) -> Result<KeyContent, AppError> {
         let read = KeyRead {
             key: utf8(key),
             cursor,
@@ -112,7 +112,7 @@ impl Db {
         entries: Vec<RedisEntry>,
         mode: KeyWriteMode,
         ttl_ms: Option<u64>,
-    ) -> Result<(), KeyError> {
+    ) -> Result<(), AppError> {
         let write = KeyWrite {
             key: utf8(key),
             kind,
@@ -128,12 +128,43 @@ impl Db {
         key: &str,
         put: Vec<RedisEntry>,
         remove: Vec<RedisEntry>,
-    ) -> Result<u64, KeyError> {
-        let patch = KeyPatch {
+    ) -> Result<u64, AppError> {
+        self.change(key, put, vec![], remove).await
+    }
+
+    async fn add(&self, key: &str, add: Vec<RedisEntry>) -> Result<u64, AppError> {
+        self.change(key, vec![], add, vec![]).await
+    }
+
+    async fn change(
+        &self,
+        key: &str,
+        put: Vec<RedisEntry>,
+        add: Vec<RedisEntry>,
+        remove: Vec<RedisEntry>,
+    ) -> Result<u64, AppError> {
+        self.send(KeyPatch {
             key: utf8(key),
+            original: vec![],
             put,
+            add,
             remove,
-        };
+        })
+        .await
+    }
+
+    async fn edit(&self, key: &str, seen: RedisEntry, mine: RedisEntry) -> Result<u64, AppError> {
+        self.send(KeyPatch {
+            key: utf8(key),
+            original: vec![seen],
+            put: vec![mine],
+            add: vec![],
+            remove: vec![],
+        })
+        .await
+    }
+
+    async fn send(&self, patch: KeyPatch) -> Result<u64, AppError> {
         let affected = self.driver.patch_key(self.index, &patch).await?;
         Ok(affected.affected)
     }
@@ -144,10 +175,10 @@ fn open(
     username: &str,
     password: &str,
     database: Option<&str>,
-) -> Option<impl Future<Output = Result<RedisSession, AppError>> + use<>> {
+) -> Option<impl Future<Output = Result<Session, AppError>> + use<>> {
     let Ok(server) = env::var(server) else {
         io::stderr()
-            .write_all(b"SKIPPED: TEST_REDIS is not set, run tests/with-redis.sh\n")
+            .write_all(b"SKIPPED: TEST_REDIS is not set, run `make test-db`\n")
             .unwrap();
         return None;
     };
@@ -155,6 +186,10 @@ fn open(
         login(&server, username, password, database),
         None,
     ))
+}
+
+async fn open_redis(login: Login, dialer: Option<Arc<dyn Dialer>>) -> Result<Session, AppError> {
+    ig_drivers::open_through(System::Redis, login, dialer).await
 }
 
 fn login(server: &str, username: &str, password: &str, database: Option<&str>) -> Login {
@@ -216,13 +251,6 @@ fn message(id: Option<&str>, field: &str, text: &str) -> RedisEntry {
     }
 }
 
-fn code(error: KeyError) -> ErrorCode {
-    match error {
-        KeyError::Other(error) => error.code,
-        other => panic!("{other:?} has no code"),
-    }
-}
-
 #[tokio::test]
 async fn signs_in_with_every_method() {
     let Some(opening) = open("TEST_REDIS", "", "", Some("3")) else {
@@ -265,12 +293,12 @@ async fn works_with_a_limited_user() {
     };
     let opening = open("TEST_REDIS_LOCKED", "limited", &password, None).unwrap();
     let db = Db {
-        driver: opening.await.unwrap().driver,
+        driver: opening.await.unwrap().driver.redis().unwrap(),
         index: 0,
     };
     let opening = open("TEST_REDIS_LOCKED", "", &password, None).unwrap();
     let admin = Db {
-        driver: opening.await.unwrap().driver,
+        driver: opening.await.unwrap().driver.redis().unwrap(),
         index: 0,
     };
     admin.run("SET secret 1").await;
@@ -304,12 +332,83 @@ async fn works_with_a_limited_user() {
             None,
         )
         .await;
-    let Err(KeyError::Other(error)) = refused else {
+    let Err(error) = refused else {
         panic!("the write should be refused");
     };
     assert_eq!(error.code, ErrorCode::QueryFailed);
     assert!(error.message.unwrap().starts_with("NOPERM"));
     assert_eq!(admin.run("GET secret").await, "\"1\"");
+}
+
+#[tokio::test]
+async fn tells_a_read_only_user_why_a_change_is_refused() {
+    let Ok(password) = env::var("TEST_REDIS_PASSWORD") else {
+        return;
+    };
+    let sign_in = async |username: &str| {
+        let opening = open("TEST_REDIS_LOCKED", username, &password, None).unwrap();
+        Db {
+            driver: opening.await.unwrap().driver.redis().unwrap(),
+            index: 1,
+        }
+    };
+    let admin = sign_in("").await;
+    let rule = format!("ACL SETUSER reader on >{password} ~* -@all +@read +@connection");
+    admin.run(&rule).await;
+    admin.run("DEL read:new").await;
+    admin.run("HSET read:hash a 1").await;
+    let reader = sign_in("reader").await;
+
+    let expiry = |ttl_ms| KeyExpiry {
+        key: utf8("read:hash"),
+        ttl_ms,
+    };
+    let rename = KeyRename {
+        key: utf8("read:hash"),
+        to: utf8("read:new"),
+        overwrite: false,
+    };
+    let created = reader.write(
+        "read:new",
+        RedisKeyType::Hash,
+        vec![pair("a", "1")],
+        KeyWriteMode::Create,
+        Some(60_000),
+    );
+    let answers = [
+        ("create", created.await),
+        (
+            "edit",
+            reader
+                .edit("read:hash", pair("a", "1"), pair("a", "2"))
+                .await
+                .map(drop),
+        ),
+        (
+            "expire",
+            reader.driver.expire_key(1, &expiry(Some(1000))).await,
+        ),
+        ("persist", reader.driver.expire_key(1, &expiry(None)).await),
+        ("rename", reader.driver.rename_key(1, &rename).await),
+        (
+            "delete",
+            reader
+                .driver
+                .delete_keys(1, &[utf8("read:hash")])
+                .await
+                .map(drop),
+        ),
+    ];
+    for (name, answer) in answers {
+        let error = answer.expect_err(name);
+        assert_eq!(error.code, ErrorCode::QueryFailed, "{name}");
+        let message = error.message.unwrap();
+        assert!(message.starts_with("NOPERM"), "{name}: {message}");
+    }
+    let hash = reader.read("read:hash", None, 10).await.unwrap();
+    assert_eq!(hash.entries, [pair("a", "1")]);
+    assert_eq!(hash.key.ttl_ms, None);
+    assert_eq!(admin.run("EXISTS read:new").await, "(integer) 0");
 }
 
 #[tokio::test]
@@ -333,9 +432,26 @@ async fn connects_over_tls_and_through_a_dialer() {
     let through = through.unwrap();
     assert_eq!(through.server, server);
     assert_eq!(dialer.0.load(Ordering::Relaxed), 1);
-    assert!(through.driver.overview().await.unwrap().version.is_some());
+    assert!(
+        through
+            .driver
+            .redis()
+            .unwrap()
+            .overview()
+            .await
+            .unwrap()
+            .version
+            .is_some()
+    );
     let direct = open_redis(login(&server, "", "", None), None).await;
-    direct.unwrap().driver.overview().await.unwrap();
+    direct
+        .unwrap()
+        .driver
+        .redis()
+        .unwrap()
+        .overview()
+        .await
+        .unwrap();
 
     let plain = server.strip_prefix("rediss://").unwrap();
     let mismatch = open_redis(login(plain, "", "", None), None).await;
@@ -406,7 +522,7 @@ async fn searches_by_pattern_and_type() {
     assert_eq!(binary.entries, [value("binary")]);
     read.key = base64("/wE=");
     let missing = db.driver.get_key(db.index, &read).await;
-    assert_eq!(missing, Err(KeyError::NotFound));
+    assert_eq!(missing, Err(ErrorCode::KeyNotFound.into()));
 }
 
 #[tokio::test]
@@ -444,7 +560,7 @@ async fn searches_a_million_keys_in_short_calls() {
 
     let server = env::var("TEST_REDIS").unwrap();
     let far = open_redis(login(&server, "", "", None), Some(Arc::new(FarAway))).await;
-    let far = far.unwrap().driver;
+    let far = far.unwrap().driver.redis().unwrap();
     far.overview().await.unwrap();
     search.pattern = "nothing".to_owned();
     far.search_keys(db.index, &search).await.unwrap();
@@ -556,7 +672,7 @@ async fn creates_and_replaces_every_type() {
 
         assert_eq!(
             write(KeyWriteMode::Create, None).await,
-            Err(KeyError::Exists)
+            Err(ErrorCode::KeyExists.into())
         );
         write(KeyWriteMode::Replace, None).await.unwrap();
         assert_eq!(db.read("key", None, 10).await.unwrap().key.ttl_ms, None);
@@ -606,7 +722,7 @@ async fn a_failed_replace_keeps_the_old_key() {
             .write("key", kind, entries, KeyWriteMode::Replace, None)
             .await
             .unwrap_err();
-        assert_eq!(code(error), expected);
+        assert_eq!(error.code, expected);
     }
     let zero = db
         .write(
@@ -617,7 +733,7 @@ async fn a_failed_replace_keeps_the_old_key() {
             Some(0),
         )
         .await;
-    assert_eq!(code(zero.unwrap_err()), ErrorCode::RequestInvalid);
+    assert_eq!(zero.unwrap_err().code, ErrorCode::RequestInvalid);
     assert_eq!(db.run("GET key").await, "\"old\"");
     assert_eq!(db.run("DBSIZE").await, "(integer) 1");
 }
@@ -672,14 +788,16 @@ async fn edits_entries_and_keeps_the_expiry() {
     db.run("ZADD zset 1 a 2 b").await;
     db.run("XADD stream 1-1 a 1").await;
 
-    assert_eq!(db.patch("string", vec![value("new")], vec![]).await, Ok(1));
+    let edited = db.edit("string", value("old"), value("new")).await;
+    assert_eq!(edited, Ok(1));
     let string = db.read("string", None, 10).await.unwrap();
     assert_eq!(string.entries, [value("new")]);
     assert!(string.key.ttl_ms.is_some());
 
     let renamed = db
-        .patch(
+        .change(
             "hash",
+            vec![],
             vec![pair("c", "3")],
             vec![pair("a", "1"), pair("b", "2")],
         )
@@ -690,11 +808,13 @@ async fn edits_entries_and_keeps_the_expiry() {
     assert!(hash.key.ttl_ms.is_some());
 
     let edited = db
-        .patch(
-            "list",
-            vec![pair("3", "C"), value("d")],
-            vec![pair("2", "a")],
-        )
+        .send(KeyPatch {
+            key: utf8("list"),
+            original: vec![pair("3", "c")],
+            put: vec![pair("3", "C"), value("d")],
+            add: vec![],
+            remove: vec![pair("2", "a")],
+        })
         .await;
     assert_eq!(edited, Ok(3));
     assert_eq!(
@@ -703,17 +823,19 @@ async fn edits_entries_and_keeps_the_expiry() {
     );
     for stale in [pair("0", "z"), pair("9", "a")] {
         let error = db.patch("list", vec![], vec![stale]).await.unwrap_err();
-        assert_eq!(code(error), ErrorCode::RowChanged);
+        assert_eq!(error.code, ErrorCode::RowChanged);
     }
 
     let swapped = db.patch("set", vec![value("c")], vec![value("a")]).await;
     assert_eq!(swapped, Ok(2));
     let scores = db
-        .patch(
-            "zset",
-            vec![scored("a", "9")],
-            vec![scored("a", "1"), scored("b", "2")],
-        )
+        .send(KeyPatch {
+            key: utf8("zset"),
+            original: vec![scored("a", "1")],
+            put: vec![scored("a", "9")],
+            add: vec![],
+            remove: vec![scored("a", "1"), scored("b", "2")],
+        })
         .await;
     assert_eq!(scores, Ok(2));
     let zset = db.read("zset", None, 10).await.unwrap();
@@ -728,11 +850,270 @@ async fn edits_entries_and_keeps_the_expiry() {
     assert_eq!(streamed, Ok(2));
 
     let missing = db.patch("missing", vec![value("a")], vec![]).await;
-    assert_eq!(missing, Err(KeyError::NotFound));
+    assert_eq!(missing, Err(ErrorCode::KeyNotFound.into()));
     let mut clipped = value("a");
     clipped.truncated = true;
     let error = db.patch("set", vec![], vec![clipped]).await.unwrap_err();
-    assert_eq!(code(error), ErrorCode::RequestInvalid);
+    assert_eq!(error.code, ErrorCode::RequestInvalid);
+}
+
+#[tokio::test]
+async fn adds_only_what_is_not_there_yet() {
+    let Some(db) = Db::open(2).await else {
+        return;
+    };
+    db.run("HSET hash a 1").await;
+    db.run("PEXPIRE hash 60000").await;
+    db.run("SADD set a").await;
+    db.run("ZADD zset 1 a").await;
+    db.run("RPUSH list a").await;
+    db.run("XADD stream 1-1 a 1").await;
+    db.run("SET string a").await;
+
+    let taken = Err(ErrorCode::KeyFieldExists.into());
+    let with_taken = [
+        ("hash", vec![pair("b", "2"), pair("a", "9")]),
+        ("set", vec![value("b"), value("a")]),
+        ("zset", vec![scored("b", "2"), scored("a", "9")]),
+    ];
+    for (key, entries) in with_taken {
+        let before = db.read(key, None, 10).await.unwrap().entries;
+        assert_eq!(db.add(key, entries.clone()).await, taken, "{key}");
+        assert_eq!(db.read(key, None, 10).await.unwrap().entries, before);
+        assert_eq!(db.add(key, entries[..1].to_vec()).await, Ok(1), "{key}");
+        assert_eq!(db.read(key, None, 10).await.unwrap().length, 2);
+    }
+    let hash = db.read("hash", None, 10).await.unwrap();
+    assert!(hash.key.ttl_ms.is_some());
+
+    let moved = db.change("hash", vec![], vec![pair("c", "2")], vec![pair("b", "2")]);
+    assert_eq!(moved.await, Ok(2));
+    let hash = db.read("hash", None, 10).await.unwrap();
+    assert_eq!(hash.entries, [pair("a", "1"), pair("c", "2")]);
+
+    let renames = [
+        ("hash", pair("c", "2"), pair("a", "9"), pair("d", "2")),
+        ("set", value("b"), value("a"), value("d")),
+        ("zset", scored("b", "2"), scored("a", "9"), scored("d", "2")),
+    ];
+    for (key, old, existing, new) in renames {
+        let rename = |to: RedisEntry| db.change(key, vec![], vec![to], vec![old.clone()]);
+        let before = db.read(key, None, 10).await.unwrap().entries;
+        assert_eq!(rename(existing).await, taken, "{key}");
+        assert_eq!(db.read(key, None, 10).await.unwrap().entries, before);
+        assert_eq!(rename(new.clone()).await, Ok(2), "{key}");
+        let after = db.read(key, None, 10).await.unwrap().entries;
+        assert_eq!(after.len(), 2, "{key}");
+        assert!(after.contains(&new) && !after.contains(&old), "{key}");
+    }
+
+    assert_eq!(db.add("list", vec![value("a")]).await, Ok(1));
+    assert_eq!(db.run("LRANGE list 0 -1").await, "1) \"a\"\n2) \"a\"");
+    let sent = db.add("stream", vec![message(None, "a", "1")]).await;
+    assert_eq!(sent, Ok(1));
+    assert_eq!(db.run("XLEN stream").await, "(integer) 2");
+
+    let invalid = Err(ErrorCode::RequestInvalid.into());
+    assert_eq!(db.add("string", vec![value("b")]).await, invalid);
+    assert_eq!(db.add("list", vec![pair("0", "b")]).await, invalid);
+    let twice = vec![pair("e", "1"), pair("e", "2")];
+    assert_eq!(db.add("hash", twice).await, invalid);
+    let both = db.change("hash", vec![pair("e", "1")], vec![pair("e", "2")], vec![]);
+    assert_eq!(both.await, invalid);
+    assert_eq!(db.run("HEXISTS hash e").await, "(integer) 0");
+    let missing = db.add("missing", vec![value("a")]).await;
+    assert_eq!(missing, Err(ErrorCode::KeyNotFound.into()));
+}
+
+#[tokio::test]
+async fn only_one_of_two_connections_adds_a_field() {
+    let (Some(one), Some(other)) = (Db::open(3).await, Db::open(3).await) else {
+        return;
+    };
+    one.run("HSET hash start 0").await;
+    for round in 0..50 {
+        let field = round.to_string();
+        let answers = tokio::join!(
+            one.add("hash", vec![pair(&field, "one")]),
+            other.add("hash", vec![pair(&field, "other")]),
+        );
+        let winner = match answers {
+            (Ok(1), Err(error)) if error.code == ErrorCode::KeyFieldExists => "one",
+            (Err(error), Ok(1)) if error.code == ErrorCode::KeyFieldExists => "other",
+            answers => panic!("round {round}: {answers:?}"),
+        };
+        let stored = one.run(&format!("HGET hash {field}")).await;
+        assert_eq!(stored, format!("\"{winner}\""));
+    }
+    assert_eq!(one.run("HLEN hash").await, "(integer) 51");
+}
+
+#[tokio::test]
+async fn never_edits_over_a_change_made_by_someone_else() {
+    let Some(db) = Db::open(0).await else { return };
+    db.run("SET string seen").await;
+    db.run("HSET hash a seen b 1").await;
+    db.run("RPUSH list first seen last").await;
+    db.run("ZADD zset 1 a 2 b").await;
+    db.run("SADD set a b").await;
+
+    let changed = Err(ErrorCode::RowChanged.into());
+    let cases = [
+        ("string", value("seen"), value("mine"), "SET string theirs"),
+        (
+            "hash",
+            pair("a", "seen"),
+            pair("a", "mine"),
+            "HSET hash a theirs",
+        ),
+        (
+            "list",
+            pair("1", "seen"),
+            pair("1", "mine"),
+            "LPUSH list new",
+        ),
+        ("zset", scored("a", "1"), scored("a", "5"), "ZADD zset 9 a"),
+    ];
+    for (key, seen, mine, their_change) in cases {
+        db.run(their_change).await;
+        let before = db.read(key, None, 10).await.unwrap().entries;
+        assert_eq!(db.edit(key, seen, mine.clone()).await, changed, "{key}");
+        let after = db.read(key, None, 10).await.unwrap().entries;
+        assert_eq!(after, before, "{key}");
+
+        let is_edited = |entry: &&RedisEntry| match key {
+            "zset" => entry.value == mine.value,
+            _ => entry.field == mine.field,
+        };
+        let latest = before.iter().find(is_edited).unwrap().clone();
+        assert_eq!(db.edit(key, latest, mine.clone()).await, Ok(1), "{key}");
+        let entries = db.read(key, None, 10).await.unwrap().entries;
+        assert!(entries.contains(&mine), "{key}: {entries:?}");
+    }
+
+    for (key, seen, mine, their_change) in [
+        ("hash", pair("a", "mine"), pair("a", "z"), "HDEL hash a"),
+        ("list", pair("3", "last"), pair("3", "z"), "RPOP list"),
+        ("zset", scored("a", "5"), scored("a", "6"), "ZREM zset a"),
+    ] {
+        db.run(their_change).await;
+        let before = db.read(key, None, 10).await.unwrap().entries;
+        assert_eq!(db.edit(key, seen, mine).await, changed, "{key}");
+        assert_eq!(db.read(key, None, 10).await.unwrap().entries, before);
+    }
+
+    for (key, seen, renamed, their_change) in [
+        ("set", value("a"), value("c"), "SREM set a"),
+        ("zset", scored("b", "2"), scored("c", "2"), "ZADD zset 7 b"),
+    ] {
+        db.run(their_change).await;
+        let before = db.read(key, None, 10).await.unwrap().entries;
+        let rename = KeyPatch {
+            key: utf8(key),
+            original: vec![seen.clone()],
+            put: vec![],
+            add: vec![renamed],
+            remove: vec![seen],
+        };
+        assert_eq!(db.send(rename).await, changed, "{key}");
+        assert_eq!(db.read(key, None, 10).await.unwrap().entries, before);
+    }
+
+    let invalid = Err(ErrorCode::RequestInvalid.into());
+    let mut cut = pair("b", "1");
+    cut.truncated = true;
+    assert_eq!(db.edit("hash", cut, pair("b", "2")).await, invalid);
+    for (key, put) in [
+        ("string", value("z")),
+        ("hash", pair("b", "z")),
+        ("list", pair("0", "z")),
+        ("zset", scored("b", "0")),
+    ] {
+        assert_eq!(db.patch(key, vec![put], vec![]).await, invalid, "{key}");
+    }
+}
+
+#[tokio::test]
+async fn only_one_of_two_edits_of_the_same_value_is_kept() {
+    let (Some(one), Some(other)) = (Db::open(0).await, Db::open(0).await) else {
+        return;
+    };
+    one.run("HSET race a 0").await;
+    for round in 1..=50 {
+        let seen = pair("a", &(round - 1).to_string());
+        let next = pair("a", &round.to_string());
+        let theirs = pair("a", "theirs");
+        let answers = tokio::join!(
+            one.edit("race", seen.clone(), next.clone()),
+            other.edit("race", seen, theirs.clone()),
+        );
+        match answers {
+            (Ok(1), Err(error)) if error.code == ErrorCode::RowChanged => {}
+            (Err(error), Ok(1)) if error.code == ErrorCode::RowChanged => {
+                assert_eq!(one.edit("race", theirs, next).await, Ok(1));
+            }
+            answers => panic!("round {round}: {answers:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_edited_hash_field_keeps_its_own_expiry() {
+    let Some(db) = Db::open(0).await else { return };
+    db.run("HSET timed a 1 b 2").await;
+    let expire = "HPEXPIRE timed 60000 FIELDS 1 a";
+    let has_field_expiry = db.try_run(expire).await.is_ok();
+
+    for (seen, mine) in [
+        (pair("a", "1"), pair("a", "3")),
+        (pair("b", "2"), pair("b", "4")),
+    ] {
+        assert_eq!(db.edit("timed", seen, mine).await, Ok(1));
+    }
+    assert_eq!(db.run("HGET timed a").await, "\"3\"");
+    assert_eq!(db.run("HGET timed b").await, "\"4\"");
+    if has_field_expiry {
+        let left = db.run("HPTTL timed FIELDS 2 a b").await;
+        let (first, second) = left.split_once('\n').unwrap();
+        let first: i64 = first.rsplit(' ').next().unwrap().parse().unwrap();
+        assert!((50_000..=60_000).contains(&first), "{left}");
+        assert_eq!(second, "2) (integer) -1");
+    }
+}
+
+#[tokio::test]
+async fn writes_every_kind_of_key_name_on_a_cluster() {
+    let Some(opening) = open("TEST_REDIS_CLUSTER", "", "", None) else {
+        return;
+    };
+    let db = Db {
+        driver: opening.await.unwrap().driver.redis().unwrap(),
+        index: 0,
+    };
+    let names = [
+        "plain",
+        "user:{7}:name",
+        "a}b",
+        "{}x",
+        "a{b",
+        "{}{y}",
+        "ấ é",
+    ];
+    for (mode, text) in [
+        (KeyWriteMode::Create, "one"),
+        (KeyWriteMode::Replace, "two"),
+    ] {
+        for name in names {
+            let written = db
+                .write(name, RedisKeyType::String, vec![value(text)], mode, None)
+                .await;
+            assert_eq!(written, Ok(()), "{name}");
+            let content = db.read(name, None, 10).await.unwrap();
+            assert_eq!(content.entries, [value(text)], "{name}");
+        }
+    }
+    let count = names.len();
+    assert_eq!(db.run("DBSIZE").await, format!("(integer) {count}"));
 }
 
 #[tokio::test]
@@ -750,11 +1131,20 @@ async fn renames_expires_and_deletes() {
         let driver = db.driver.clone();
         async move { driver.rename_key(12, &rename).await }
     };
-    assert_eq!(rename("a", "b", false).await, Err(KeyError::Exists));
+    assert_eq!(
+        rename("a", "b", false).await,
+        Err(ErrorCode::KeyExists.into())
+    );
     assert_eq!(rename("a", "c", false).await, Ok(()));
     assert_eq!(rename("c", "b", true).await, Ok(()));
-    assert_eq!(rename("c", "d", true).await, Err(KeyError::NotFound));
-    assert_eq!(rename("c", "d", false).await, Err(KeyError::NotFound));
+    assert_eq!(
+        rename("c", "d", true).await,
+        Err(ErrorCode::KeyNotFound.into())
+    );
+    assert_eq!(
+        rename("c", "d", false).await,
+        Err(ErrorCode::KeyNotFound.into())
+    );
 
     let expire = |key: &str, ttl_ms| {
         let expiry = KeyExpiry {
@@ -769,8 +1159,11 @@ async fn renames_expires_and_deletes() {
     expire("b", None).await.unwrap();
     expire("b", None).await.unwrap();
     assert_eq!(db.read("b", None, 1).await.unwrap().key.ttl_ms, None);
-    assert_eq!(expire("c", Some(1)).await, Err(KeyError::NotFound));
-    assert_eq!(expire("c", None).await, Err(KeyError::NotFound));
+    assert_eq!(
+        expire("c", Some(1)).await,
+        Err(ErrorCode::KeyNotFound.into())
+    );
+    assert_eq!(expire("c", None).await, Err(ErrorCode::KeyNotFound.into()));
 
     let keys = [utf8("b"), utf8("missing")];
     let deleted = db.driver.delete_keys(12, &keys).await.unwrap();
@@ -787,7 +1180,7 @@ async fn runs_commands_in_the_chosen_database() {
     assert_eq!(db.run("GET \"a b\"").await, "\"x y\"");
     assert_eq!(db.run("GET nothing").await, "(nil)");
     assert!(db.run("INFO server").await.contains("\r\nredis_version:"));
-    let Err(KeyError::Other(error)) = db.try_run("INCR \"a b\"").await else {
+    let Err(error) = db.try_run("INCR \"a b\"").await else {
         panic!("INCR should fail");
     };
     assert_eq!(error.code, ErrorCode::QueryFailed);
@@ -797,7 +1190,7 @@ async fn runs_commands_in_the_chosen_database() {
     );
     assert_eq!(
         db.try_run("LPUSH \"a b\" 1").await,
-        Err(KeyError::WrongType)
+        Err(ErrorCode::KeyWrongType.into())
     );
 }
 

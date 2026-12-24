@@ -1,6 +1,6 @@
 use std::{fmt::Write, time::Instant};
 
-use ig_core::{AppError, CommandReply, ErrorCode, KeyError};
+use ig_core::{AppError, CommandReply, ErrorCode};
 use redis::{Value, cmd};
 
 use super::{errors, link::Live};
@@ -32,7 +32,7 @@ const CHANGES_THE_SESSION: [&str; 10] = [
     "AUTH", "DISCARD", "EXEC", "HELLO", "MULTI", "QUIT", "RESET", "SELECT", "UNWATCH", "WATCH",
 ];
 
-pub fn parse(command: &str) -> Result<Vec<Vec<u8>>, KeyError> {
+pub fn parse(command: &str) -> Result<Vec<Vec<u8>>, AppError> {
     let words = split(command)
         .filter(|words| !words.is_empty())
         .ok_or(ErrorCode::RequestInvalid)?;
@@ -54,12 +54,12 @@ pub fn parse(command: &str) -> Result<Vec<Vec<u8>>, KeyError> {
     if is_refused {
         let name = String::from_utf8_lossy(&words[0]).to_uppercase();
         let message = format!("{name} cannot be used here");
-        return Err(AppError::with_message(ErrorCode::QueryFailed, message).into());
+        return Err(AppError::with_message(ErrorCode::QueryFailed, message));
     }
     Ok(words)
 }
 
-pub async fn run(live: &Live, words: &[Vec<u8>]) -> Result<CommandReply, KeyError> {
+pub async fn run(live: &Live, words: &[Vec<u8>]) -> Result<CommandReply, AppError> {
     let mut command = cmd("");
     command.clear();
     for word in words {
@@ -266,7 +266,7 @@ mod tests {
             "SELECT 3",
         ];
         for command in refused {
-            let Err(KeyError::Other(error)) = parse(command) else {
+            let Err(error) = parse(command) else {
                 panic!("{command} should be refused");
             };
             assert_eq!(error.code, ErrorCode::QueryFailed);
