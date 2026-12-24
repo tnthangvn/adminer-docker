@@ -1,0 +1,23 @@
+[
+  { "name": "empty text", "sql": "", "statements": [] },
+  { "name": "only spaces, semicolons and comments", "sql": " ;; \n; -- nothing\n /* at all; */ ; # none", "statements": [] },
+  { "name": "plain statements", "sql": "select 1;\n\nselect 2 ;", "statements": ["select 1", "select 2"] },
+  { "name": "comments before a statement", "sql": "\n-- note;\n/* a\n; */ select 1; ", "statements": ["select 1"] },
+  { "name": "a comment inside a statement", "sql": "select 1 -- it's; one\n+ 1; select 2", "statements": ["select 1 -- it's; one\n+ 1", "select 2"] },
+  { "name": "a hash comment", "sql": "select 1 # a; b\n, 2; select 2", "statements": ["select 1 # a; b\n, 2", "select 2"] },
+  { "name": "two dashes without a space", "sql": "select 5--3; select 2", "statements": ["select 5--3", "select 2"] },
+  { "name": "two dashes at the end", "sql": "select 1; --", "statements": ["select 1"] },
+  { "name": "strings", "sql": "select 'a;b', 'it''s;', \"x\"\";y\", ''; select 2", "statements": ["select 'a;b', 'it''s;', \"x\"\";y\", ''", "select 2"] },
+  { "name": "backslashes in strings", "sql": "select 'a\\';b', \"c\\\";\", '\\\\'; select 2", "statements": ["select 'a\\';b', \"c\\\";\", '\\\\'", "select 2"] },
+  { "name": "quoted names, where a backslash is plain", "sql": "select `a;b`, `x``;y`, `\\`; select 2", "statements": ["select `a;b`, `x``;y`, `\\`", "select 2"] },
+  { "name": "versioned comments", "sql": "/*!40101 SET NAMES utf8mb4; */;/*M!100101 SELECT 1; */; select 2", "statements": ["/*!40101 SET NAMES utf8mb4; */", "/*M!100101 SELECT 1; */", "select 2"] },
+  { "name": "a delimiter around a trigger", "sql": "DELIMITER ;;\nCREATE TRIGGER a BEGIN x; END ;;\nselect ';;';;\ndelimiter ;\nselect 1; select 2", "statements": ["CREATE TRIGGER a BEGIN x; END", "select ';;'", "select 1", "select 2"] },
+  { "name": "other delimiters", "sql": "delimiter $$ \r\nbegin; end$$ select 1$$\r\nDelimiter //\nselect 4 / 2//", "statements": ["begin; end", "select 1", "select 4 / 2"] },
+  { "name": "names that look like the delimiter command", "sql": "delimit; describe t; delimiters", "statements": ["delimit", "describe t", "delimiters"] },
+  { "name": "a delimiter command without a delimiter", "sql": "delimiter\nselect 1; select 2", "statements": ["select 1", "select 2"] },
+  { "name": "letters outside ASCII", "sql": "select 'ê;', tàu from bến; select '😀;'", "statements": ["select 'ê;', tàu from bến", "select '😀;'"] },
+  { "name": "an unfinished string", "sql": "select 1; select 'a;", "statements": ["select 1", "select 'a;"] },
+  { "name": "a string that ends in a backslash", "sql": "select 'a;\\", "statements": ["select 'a;\\"] },
+  { "name": "an unfinished comment", "sql": "select 1 /* ;", "statements": ["select 1 /* ;"] },
+  { "name": "an unfinished versioned comment", "sql": "/*! a;", "statements": ["/*! a;"] }
+]
