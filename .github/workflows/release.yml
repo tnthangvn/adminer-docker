@@ -2,7 +2,7 @@ name: release
 
 on:
   push:
-    tags: ['app-v*']
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
         run: |
           version="$("./dist/$FILE" --version)"
           echo "$version"
-          [[ "$version" == "adminer-instrument ${GITHUB_REF_NAME#app-v}" ]]
+          [[ "$version" == "adminer-instrument ${GITHUB_REF_NAME#v}" ]]
       - name: Run on clean systems
         if: runner.os == 'Linux'
         run: |
@@ -70,8 +70,24 @@ jobs:
           path: dist/${{ matrix.file }}
           if-no-files-found: error
 
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack pnpm install --frozen-lockfile
+        working-directory: ui
+      - run: make licenses
+      - uses: actions/upload-artifact@v7
+        with:
+          name: THIRD-PARTY-LICENSES.txt
+          path: dist/THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [build, licenses]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -88,12 +104,11 @@ jobs:
           cd dist
           sha256sum adminer-instrument-* > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            --title "Adminer Instrument ${GITHUB_REF_NAME#app-v}" \
-            adminer-instrument-* SHA256SUMS.txt
+            --title "Adminer Instrument ${GITHUB_REF_NAME#v}" \
+            adminer-instrument-* SHA256SUMS.txt THIRD-PARTY-LICENSES.txt
 
   install:
     needs: publish
-    if: startsWith(github.ref_name, 'v')
     strategy:
       fail-fast: false
       matrix:

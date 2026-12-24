@@ -19,7 +19,7 @@ One Rust program serves a JSON API and the built React interface. It listens on 
 | `ui/src/client/api/generated` | Generated API client, never edited by hand |
 | `ui/messages/{en,vi}` | Every text on screen, in both languages |
 | `docs/api.json` | Generated OpenAPI document |
-| `packaging` | Install scripts for Linux, macOS and Windows, and their test |
+| `packaging` | Install scripts for Linux, macOS and Windows, their test, and the script that lists the licences of the parts from others |
 | `.github/workflows` | `ci.yml` checks pull requests and every push to `main`, `release.yml` builds and publishes a tag |
 
 ## Rules
@@ -41,4 +41,5 @@ One Rust program serves a JSON API and the built React interface. It listens on 
 | `make check` | Format, lint, tests and API files. CI runs this, `make test-db`, the install tests and the builds |
 | `make test-db` | Tests with real databases and SSH in temporary containers, needs Docker |
 | `make build` | The static Linux file in `dist/` |
+| `make licenses` | The licences of the parts from others, in `dist/THIRD-PARTY-LICENSES.txt` |
 | `python3 packaging/test_install.py` | Test the install script with a temporary home folder |

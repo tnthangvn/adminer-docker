@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "adminer-instrument"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "clap",
@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "ig-core"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1393,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "ig-drivers"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "ig-server"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -1445,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "ig-store"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "dirs",
@@ -1459,7 +1459,7 @@ dependencies = [
 
 [[package]]
 name = "ig-tunnel"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "glob",
  "ring",

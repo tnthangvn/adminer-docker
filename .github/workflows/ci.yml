@@ -23,6 +23,7 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
         working-directory: ui
       - run: make check
+      - run: make licenses
       - run: make test-db
       - run: python3 packaging/test_install.py --image debian:12 --image ubuntu:22.04 --image alpine:3.23
 

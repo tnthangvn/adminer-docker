@@ -143,6 +143,10 @@ build: ## Build the static Linux file for this processor with the UI inside, int
 	@cd dist && sha256sum $(RELEASE_BIN) > SHA256SUMS.txt
 	@ls -lh dist/$(RELEASE_BIN)
 
+.PHONY: licenses
+licenses: ## Write the licences of the parts from others to dist/THIRD-PARTY-LICENSES.txt
+	@$(USE_NODE) python3 packaging/third_party_licenses.py dist/THIRD-PARTY-LICENSES.txt
+
 .PHONY: install
 install: ## Copy the built file to ~/.local/bin/adminer-instrument
 	@[ -f dist/$(RELEASE_BIN) ] || { echo "dist/$(RELEASE_BIN) is missing, run: make build" >&2; exit 1; }

@@ -4,7 +4,6 @@
 
 Ứng dụng quản lý database chạy ngay trên máy của bạn. Cả ứng dụng là một file, giao diện nằm sẵn bên trong: tải về, chạy, rồi dùng trong trình duyệt. Dùng được với PostgreSQL, MySQL, MariaDB, SQLite và Redis. Nối thẳng hoặc qua SSH đều được. Không cần Docker, Node.js hay chương trình `ssh`.
 
-<!-- TODO(0.5.0): take this picture again, the tabs have changed -->
 ![Xem dữ liệu của một bảng](docs/images/data.png)
 
 Với PostgreSQL, MySQL, MariaDB và SQLite, bạn có thể:
@@ -19,9 +18,7 @@ Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy l
 
 ## Cài đặt
 
-Có bản cho Linux x64 và arm64, macOS chạy chip Apple, và Windows x64. File cho Linux không cần thư viện nào của hệ thống.
-
-<!-- TODO(0.5.0): size of the file and memory in use -->
+Có bản cho Linux x64 và arm64, macOS chạy chip Apple, và Windows x64. File cho Linux nặng khoảng 15 MB, không cần thư viện nào của hệ thống, lúc rảnh dùng khoảng 11 MB RAM.
 
 ### Linux và macOS
 
@@ -295,15 +292,13 @@ location / {
 | Database | Đã thử với | Nhập gì vào ô Server |
 | --- | --- | --- |
 | PostgreSQL | 16, 17, 18 | `host:5432` |
-| MySQL | 8.4 | `host:3306` |
-| MariaDB | 11 | `host:3306` |
-| SQLite | phiên bản có sẵn trong ứng dụng | đường dẫn đầy đủ của file đã có, ví dụ `~/data/app.db` |
+| MySQL | 5.7, 8.4 | `host:3306` |
+| MariaDB | 10.6, 11 | `host:3306` |
+| SQLite | phiên bản có sẵn trong ứng dụng | đường dẫn đầy đủ của file đã có, ví dụ `~/data/app.db`, hoặc `C:\data\app.db` trên Windows |
 | Redis | 7 | `host:6379`, hoặc `rediss://host:6379` nếu dùng TLS |
 | Valkey | 8 | giống Redis |
 
-<!-- TODO(0.5.0): add MySQL 5.7 and MariaDB 10.6 if they pass, and the form of a SQLite path on Windows -->
-
-Phiên bản cũ hơn có thể vẫn dùng được, nhưng chưa được thử.
+Các phiên bản khác có thể vẫn dùng được, nhưng chưa được thử.
 
 ## Chưa có và giới hạn
 
@@ -318,9 +313,10 @@ Phiên bản cũ hơn có thể vẫn dùng được, nhưng chưa được th�
 | Export | File `.sql` không có owner, quyền và definer. Đầu file có liệt kê những gì bị bỏ ra. Dữ liệu PostgreSQL được ghi bằng `COPY`, không phải `INSERT` |
 | Kết quả của trang SQL | Nhiều nhất 10.000 dòng cho mỗi câu lệnh |
 | File trong một ô | Nhiều nhất 64 MB |
-| MySQL và MariaDB: hoàn tác | Server lưu ngay các thay đổi cấu trúc, ví dụ `CREATE TABLE`. Các thay đổi đó vẫn còn, kể cả khi bạn chạy trong một transaction và bị lỗi |
+| MySQL và MariaDB: hoàn tác | Server lưu ngay các thay đổi cấu trúc, ví dụ `CREATE TABLE`. Các thay đổi đó vẫn còn, kể cả khi bạn chạy trong một transaction và bị lỗi. Bảng không có transaction, như MyISAM và MEMORY, thì giữ lại mọi thay đổi |
 | MySQL và MariaDB: file lớn | Server từ chối file lớn hơn `max_allowed_packet` của nó |
-| MySQL: `sha256_password` | Tài khoản dùng cách này không đăng nhập được. `caching_sha2_password`, mặc định của MySQL 8, thì được |
+| MySQL và MariaDB: tài khoản | Tài khoản dùng `sha256_password` hoặc `parsec` không đăng nhập được. `caching_sha2_password`, mặc định của MySQL 8, và `ed25519` của MariaDB thì được |
+| MySQL trước 8.0.18 | Không có **Explain analyze** |
 | SQLite | Không có chế độ chỉ đọc. Ứng dụng không tạo file mới, và chỉ mở file trên máy đang chạy ứng dụng, không mở qua SSH |
 | Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
 | SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
@@ -402,4 +398,4 @@ Chạy `make help` để xem các lệnh khác, và đọc [ARCHITECTURE.md](ARC
 
 ## Giấy phép
 
-Apache License 2.0. [NOTICE](NOTICE) liệt kê phần của người khác mà dự án này sử dụng.
+[Apache License 2.0](LICENSE). [NOTICE](NOTICE) nêu phần của người khác mà dự án này sử dụng. Mỗi bản phát hành có giấy phép của các phần đó trong `THIRD-PARTY-LICENSES.txt`.
