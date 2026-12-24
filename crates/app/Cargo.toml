@@ -1,0 +1,14 @@
+[package]
+name = "adminer-instrument"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+ig-server.workspace = true
+open.workspace = true
+rust-embed.workspace = true
+tokio.workspace = true

@@ -3,3 +3,10 @@
 minio
 dev-docker-compose.yml
 .playwright-mcp
+e2e-evidence
+.claude/state/
+/target
+/dist
+ui/dist
+ui/node_modules
+docs/runs/

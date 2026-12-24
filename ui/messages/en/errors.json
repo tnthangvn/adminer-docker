@@ -1,0 +1,12 @@
+{
+  "AUTH": {
+    "TOKEN_REQUIRED": "Go to the terminal where the app is running and open the link it printed.",
+    "FORBIDDEN_ORIGIN": "This address is not allowed. Go to the terminal where the app is running and open the link it printed."
+  },
+  "ROUTE": {
+    "NOT_FOUND": "This page was not found."
+  },
+  "INTERNAL": {
+    "UNEXPECTED": "Something went wrong. Please try again."
+  }
+}

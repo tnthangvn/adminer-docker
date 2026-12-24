@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --ink: #f5f7fa;
+  --panel: #ffffff;
+  --raise: #eef2f7;
+  --edge: #d3dce6;
+  --rule: #eaeff5;
+  --wire: #93a1b0;
+  --fg: #1d252f;
+  --muted: #566474;
+  --amber: #ac6600;
+  --here: #8c5400;
+  --on-amber: #ffffff;
+  --num: #0e7c6b;
+  --str: #8a5a00;
+  --date: #6845a8;
+  --link: #1a6cae;
+  --bin: #b0392a;
+  --ok: #1d5f39;
+  --sel: rgb(172 102 0 / 0.1);
+}
+
+.dark {
+  --ink: #101418;
+  --panel: #171c22;
+  --raise: #1d242c;
+  --edge: #262f39;
+  --rule: #1b222a;
+  --wire: #4d5a68;
+  --fg: #c9d3dd;
+  --muted: #8794a4;
+  --amber: #f2a93b;
+  --here: #f2a93b;
+  --on-amber: #10141a;
+  --num: #7fd4c1;
+  --str: #e4c77e;
+  --date: #b49ae8;
+  --link: #8fc0f0;
+  --bin: #e8897c;
+  --ok: #6fbf8b;
+  --sel: rgb(242 169 59 / 0.1);
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-panel: var(--panel);
+  --color-raise: var(--raise);
+  --color-edge: var(--edge);
+  --color-rule: var(--rule);
+  --color-wire: var(--wire);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-amber: var(--amber);
+  --color-here: var(--here);
+  --color-on-amber: var(--on-amber);
+  --color-num: var(--num);
+  --color-str: var(--str);
+  --color-date: var(--date);
+  --color-link: var(--link);
+  --color-bin: var(--bin);
+  --color-ok: var(--ok);
+  --color-sel: var(--sel);
+  --font-sans: "Inter Variable", ui-sans-serif, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+}
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-tablet: 700px;
+  --breakpoint-desktop: 1100px;
+}
+
+@layer base {
+  body {
+    @apply bg-ink font-sans text-[13px] leading-[1.45] text-fg;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
+  }
+
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+}

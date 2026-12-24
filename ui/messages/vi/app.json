@@ -1,0 +1,17 @@
+{
+  "name": "Adminer Instrument",
+  "theme": {
+    "label": "Giao diện",
+    "system": "Theo hệ thống",
+    "light": "Giao diện sáng",
+    "dark": "Giao diện tối"
+  },
+  "language": "Ngôn ngữ",
+  "loading": "Đang tải…",
+  "running": "Ứng dụng đang chạy",
+  "version": "Phiên bản {{version}}",
+  "loadFailed": "Không tải được ứng dụng",
+  "accessNeeded": "Hãy mở ứng dụng bằng đường link",
+  "unreachable": "Ứng dụng không phản hồi. Hãy kiểm tra ứng dụng còn chạy không rồi thử lại.",
+  "retry": "Thử lại"
+}

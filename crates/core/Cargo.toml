@@ -1,0 +1,9 @@
+[package]
+name = "ig-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+utoipa.workspace = true

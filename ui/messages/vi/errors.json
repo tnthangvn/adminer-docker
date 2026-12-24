@@ -1,0 +1,12 @@
+{
+  "AUTH": {
+    "TOKEN_REQUIRED": "Hãy vào cửa sổ terminal đang chạy ứng dụng và mở đường link được in ra ở đó.",
+    "FORBIDDEN_ORIGIN": "Địa chỉ này không được phép. Hãy vào cửa sổ terminal đang chạy ứng dụng và mở đường link được in ra ở đó."
+  },
+  "ROUTE": {
+    "NOT_FOUND": "Không tìm thấy trang này."
+  },
+  "INTERNAL": {
+    "UNEXPECTED": "Đã có lỗi xảy ra. Vui lòng thử lại."
+  }
+}

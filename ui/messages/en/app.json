@@ -1,0 +1,17 @@
+{
+  "name": "Adminer Instrument",
+  "theme": {
+    "label": "Theme",
+    "system": "Follow the system theme",
+    "light": "Light theme",
+    "dark": "Dark theme"
+  },
+  "language": "Language",
+  "loading": "Loading…",
+  "running": "The app is running",
+  "version": "Version {{version}}",
+  "loadFailed": "The app could not load",
+  "accessNeeded": "Open the app from its link",
+  "unreachable": "The app is not responding. Check that it is still running, then try again.",
+  "retry": "Try again"
+}

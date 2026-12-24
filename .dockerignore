@@ -3,3 +3,7 @@
 docker-compose*.yml
 .dockerignore
 .shots
+target
+dist
+ui
+crates
