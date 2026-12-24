@@ -15,7 +15,15 @@
   "goHome": "Về trang kết nối",
   "notFound": "Không tìm thấy trang",
   "detail": "Thông báo từ database",
+  "mixedLineBreaks": "Chữ này lẫn nhiều kiểu xuống dòng (Windows và Unix). Khi lưu, tất cả sẽ thành một kiểu.",
   "account": "Cài đặt và đăng xuất",
   "logOut": "Đăng xuất",
-  "logOutFailed": "Chưa đăng xuất được. Vui lòng thử lại."
+  "logOutFailed": "Chưa đăng xuất được. Vui lòng thử lại.",
+  "password": {
+    "text": "Nhập mật khẩu truy cập để mở ứng dụng. Nếu không biết mật khẩu, hãy hỏi người đang chạy ứng dụng.",
+    "label": "Mật khẩu truy cập",
+    "name": "mật khẩu truy cập",
+    "submit": "Tiếp tục",
+    "wait": "Nhập sai mật khẩu quá nhiều lần. Hãy chờ {{time}} rồi thử lại."
+  }
 }

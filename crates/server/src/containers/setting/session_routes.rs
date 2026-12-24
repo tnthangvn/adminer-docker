@@ -20,7 +20,7 @@ pub struct SessionCode {
 
 #[derive(Serialize, ToSchema)]
 pub struct SessionToken {
-    token: String,
+    pub(super) token: String,
 }
 
 pub fn router() -> OpenApiRouter<Arc<ServerConfig>> {

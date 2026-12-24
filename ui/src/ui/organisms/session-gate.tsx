@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { errorCodeOf } from "@/client/api/error-code";
@@ -9,11 +9,13 @@ import type { Profile } from "@/client/api/generated/model";
 import { getListProfilesQueryKey, useListProfiles } from "@/client/api/generated/profile/profile";
 import { draftOf, profileInputOf, secretsOf } from "@/client/connection-draft";
 import { queriesUnder } from "@/client/api/query-url";
+import type { ApiError } from "@/client/api/request";
 import { useErrorText } from "@/client/hooks/use-error-text";
 import { useLogin } from "@/client/hooks/use-login";
 import { usePasswordNeeded } from "@/client/hooks/use-password-needed";
 import { useReconnecting } from "@/client/hooks/use-reconnecting";
 import { rememberLogin } from "@/client/last-login";
+import { addressOf } from "@/client/systems";
 import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ErrorDetail } from "@/ui/molecules/error-detail";
 import { Field } from "@/ui/molecules/field";
@@ -21,6 +23,11 @@ import { PasswordInput } from "@/ui/molecules/password-input";
 import { HostKeyDialog } from "@/ui/organisms/host-key-dialog";
 import { AlertDialog } from "@/ui/primitives/alert-dialog";
 import { Button } from "@/ui/primitives/button";
+
+const isPassphraseError = (error: ApiError) => {
+  const code = errorCodeOf(error);
+  return code === "SSH.PASSPHRASE_REQUIRED" || code === "SSH.PASSPHRASE_WRONG";
+};
 
 export function SessionGate({ connectionId }: { connectionId: string }) {
   const { t } = useTranslation();
@@ -49,8 +56,7 @@ export function SessionGate({ connectionId }: { connectionId: string }) {
         <div className="rounded-md border border-edge bg-ink px-3 py-2.5">
           <p className="truncate font-medium">{profile.name}</p>
           <p className="font-mono text-[11px] wrap-anywhere text-muted">
-            PostgreSQL, {profile.ssh ? `SSH ${profile.ssh.host}` : profile.server || "localhost:5432"},{" "}
-            {profile.username}
+            {[addressOf(profile), profile.username].filter(Boolean).join(", ")}
           </p>
         </div>
       )}
@@ -76,6 +82,7 @@ function PasswordForm({ profile, onDone }: { profile: Profile; onDone: () => voi
   const { t } = useTranslation();
   const errorText = useErrorText();
   const queryClient = useQueryClient();
+  const form = useRef<HTMLFormElement>(null);
   const [password, setPassword] = useState("");
   const [sshSecret, setSshSecret] = useState("");
   const [savesPassword, setSavesPassword] = useState(false);
@@ -89,12 +96,17 @@ function PasswordForm({ profile, onDone }: { profile: Profile; onDone: () => voi
       void queryClient.invalidateQueries(queriesUnder(getGetConnectionUrl(profile.id)));
     },
     onFailed: (error) => {
-      if (errorCodeOf(error) === "SSH.PASSPHRASE_REQUIRED" && profile.ssh?.method === "key") setNeedsPassphrase(true);
+      if (isPassphraseError(error) && profile.ssh?.method === "key") setNeedsPassphrase(true);
     },
   });
+  const passphraseError = needsPassphrase && login.error && isPassphraseError(login.error) ? login.error : undefined;
+
+  useEffect(() => {
+    if (passphraseError) form.current?.querySelector<HTMLElement>('[name="sshSecret"]')?.focus();
+  }, [passphraseError]);
 
   const method = profile.ssh?.method;
-  const asksSsh = !profile.hasSshSecret && (method === "password" || needsPassphrase);
+  const asksSsh = needsPassphrase || (!profile.hasSshSecret && method === "password");
   const asksPassword = !profile.hasPassword || !asksSsh;
   const isSshMissing = isChecked && method === "password" && asksSsh && !sshSecret;
   const isPassphrase = method === "key";
@@ -115,15 +127,16 @@ function PasswordForm({ profile, onDone }: { profile: Profile; onDone: () => voi
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
+    <form ref={form} noValidate onSubmit={submit} className="flex flex-col gap-3.5">
       {asksSsh && (
         <Field
           label={t(isPassphrase ? "connect.passphrase" : "connect.sshPassword")}
-          error={isSshMissing ? t("connect.sshPasswordRequired") : undefined}
+          error={isSshMissing ? t("connect.sshPasswordRequired") : passphraseError && errorText(passphraseError)}
         >
           {(control) => (
             <PasswordInput
               {...control}
+              name="sshSecret"
               secretName={t(isPassphrase ? "connect.secret.passphrase" : "connect.secret.sshPassword")}
               value={sshSecret}
               onValueChange={setSshSecret}
@@ -149,7 +162,7 @@ function PasswordForm({ profile, onDone }: { profile: Profile; onDone: () => voi
         checked={savesPassword}
         onChange={setSavesPassword}
       />
-      {login.error && (
+      {login.error && !passphraseError && (
         <div role="alert" className="text-xs text-bin">
           {errorText(login.error)}
           <ErrorDetail>{login.error.info?.error?.message}</ErrorDetail>
