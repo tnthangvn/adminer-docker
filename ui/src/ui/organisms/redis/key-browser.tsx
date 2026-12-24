@@ -129,7 +129,7 @@ export function KeyBrowser({ address }: { address: RedisAddress }) {
   return (
     <div className="flex min-h-0 flex-1 [font-variant-ligatures:none]">
       <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 tablet:px-5 tablet:pt-3">
+        <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 max-desktop:pb-3 tablet:px-5 tablet:pt-3">
           <h1 className="text-lg font-semibold">{t("redis.databases.name", { index: address.database })}</h1>
           <Link
             to={redisDatabasesPath(address.connectionId)}

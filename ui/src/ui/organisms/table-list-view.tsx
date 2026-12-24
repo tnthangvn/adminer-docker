@@ -130,7 +130,7 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
         />
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 tablet:px-5 tablet:pt-3">
+        <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 max-desktop:pb-3 tablet:px-5 tablet:pt-3">
           <h1 className="max-w-full truncate text-lg font-semibold">{placeName ?? <Skeleton className="w-24" />}</h1>
           <p className="text-muted">{tables ? summaryText.join(", ") : <Skeleton className="w-32" />}</p>
           <div className="ml-auto flex items-center gap-3">
