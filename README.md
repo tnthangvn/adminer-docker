@@ -103,13 +103,13 @@ Run the install command again, then [stop the app](#run) and start it again. If 
 To install a chosen version, on Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.0.0
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.1.0
 ```
 
 On Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.0.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.1.0
 ```
 
 ## Uninstall
