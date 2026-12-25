@@ -1,5 +1,5 @@
 use std::{
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -8,11 +8,20 @@ use tokio::time::Instant;
 
 const LIFETIME: Duration = Duration::from_secs(60);
 
-pub struct LaunchCode(Mutex<Option<(String, Instant)>>);
+#[derive(Clone)]
+pub struct LaunchCode(Arc<Mutex<Option<(String, Instant)>>>);
 
 impl LaunchCode {
     pub fn new(code: String) -> Self {
-        Self(Mutex::new(Some((code, Instant::now() + LIFETIME))))
+        Self(Arc::new(Mutex::new(Some((
+            code,
+            Instant::now() + LIFETIME,
+        )))))
+    }
+
+    pub fn renew(&self, code: String) {
+        let mut current = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *current = Some((code, Instant::now() + LIFETIME));
     }
 
     pub(crate) fn redeem(&self, candidate: &str) -> bool {

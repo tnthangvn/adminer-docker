@@ -4,6 +4,8 @@ import functools
 import hashlib
 import http.server
 import os
+import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -16,7 +18,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 UNIX_FILES = ["adminer-instrument-linux-x86_64", "adminer-instrument-linux-aarch64", "adminer-instrument-macos-aarch64"]
 WINDOWS_FILE = "adminer-instrument-windows-x86_64.exe"
-SCRIPT = '#!/bin/sh\n[ "$1" = --version ] && echo "adminer-instrument {}"\n'
+OLD_SCRIPT = '#!/bin/sh\n[ "$1" = --version ] && echo "adminer-instrument {}"\n'
+SCRIPT = """#!/bin/sh
+case "$*" in
+  --version) echo "adminer-instrument {}" ;;
+  "quit --help") ;;
+  "" | quit) echo "ran $*" >> "${{RUN_LOG:-/dev/null}}" ;;
+  *) exit 2 ;;
+esac
+"""
+PROFILE_FILES = ["master.key", "profiles.enc", "profiles.enc.unreadable-1", "store.lock", "running.lock", "running"]
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -39,6 +50,7 @@ def make_releases(root, binary):
 
     release("latest/download", "2.0.0")
     release("download/v1.0.0", "1.0.0")
+    release("download/v0.9.0", "0.9.0", content=OLD_SCRIPT.format("0.9.0").encode())
     wrong = "".join(f"{'0' * 64}  {name}\n" for name in [*UNIX_FILES, WINDOWS_FILE])
     release("download/v3.0.0-wrong-sum", "3.0.0", sums=wrong)
     release("download/v3.0.0-not-listed", "3.0.0", sums=f"{'0' * 64}  another-file\n")
@@ -131,6 +143,77 @@ class Unix:
         expect(result.returncode == 0, f"{self.label}: {message}", result.stdout)
 
 
+def menu_command(line):
+    text = line.removeprefix("Exec=").replace("\\\\", "\\")
+    path, arguments = re.fullmatch(r'"((?:[^"\\`$]|\\.)*)"(.*)', text).groups()
+    return [re.sub(r"\\(.)", r"\1", path).replace("%%", "%"), *arguments.split()]
+
+
+def test_menu(machine, output):
+    home, app = machine.home, f"{machine.home}/.local/bin/adminer-instrument"
+    ok = functools.partial(done, machine.label)
+
+    def paths(data):
+        return f"{data}/applications/adminer-instrument.desktop", f"{data}/icons/hicolor/scalable/apps/adminer-instrument.svg"
+
+    def has_entry(data, app=app):
+        entry, icon = paths(data)
+        lines = machine.shell(f'cat "{entry}"').stdout.splitlines()
+        commands = [menu_command(line) for line in lines if line.startswith("Exec=")]
+        expect(commands == [[app], [app, "quit"]], f"{machine.label}: the entry starts and quits the app", str(lines))
+        expect("Terminal=false" in lines, f"{machine.label}: no terminal opens", str(lines))
+        machine.check(f'grep -q "^<svg " "{icon}" && [ "$(ls -A "{data}/applications")" = adminer-instrument.desktop ]',
+                      "one entry and its icon")
+        return entry
+
+    def has_no_entry(data):
+        machine.check(" && ".join(f'[ ! -e "{path}" ]' for path in paths(data)), "no entry and no icon")
+
+    default = f"{home}/.local/share"
+    expect("in your applications menu" in output, "tells about the applications menu", output)
+    entry = has_entry(default)
+    if not machine.container and shutil.which("desktop-file-validate"):
+        machine.check(f'desktop-file-validate "{entry}"', "the entry is valid")
+    machine.run()
+    has_entry(default)
+    machine.run("--version 0.9.0")
+    has_no_entry(default)
+    machine.run()
+    has_entry(default)
+    ok("adds the app to the applications menu")
+
+    data = {"XDG_DATA_HOME": f"{home}/own data"}
+    machine.run(env=data)
+    has_entry(f"{home}/own data")
+    machine.run("--uninstall", data)
+    has_no_entry(f"{home}/own data")
+    has_entry(default)
+    machine.run(env={"XDG_DATA_HOME": "relative"})
+    log = f"{home}/runs"
+    machine.run("--uninstall", {"RUN_LOG": log})
+    machine.check(f'[ "$(cat "{log}")" = "ran quit" ] && rm "{log}"', "uninstall stops the running app")
+    has_no_entry(default)
+    ok("removes the app from the applications menu")
+
+    odd = f'{home}/odd $HOME `x` "q" 100%'
+    quoted = shlex.quote(odd)
+    machine.check(f"mkdir -p {quoted}", "odd home folder")
+    result = machine.shell(f'HOME={quoted} sh "{machine.script}"')
+    expect(result.returncode == 0, "installs in an odd home folder", result.stdout)
+    lines = machine.shell(f"cat {quoted}/.local/share/applications/adminer-instrument.desktop").stdout.splitlines()
+    expect(menu_command(next(line for line in lines if line.startswith("Exec="))) == [f"{odd}/.local/bin/adminer-instrument"],
+           "escapes the path of the app", str(lines))
+    machine.check(f'rm -r {quoted} "{home}/own data"', "odd home folder is removed")
+
+    machine.check(f'rm -r "{default}" && touch "{default}"', "a data folder that cannot be used")
+    output = machine.run()
+    expect("Could not add the app" in output, "tells that there is no entry", output)
+    machine.check(f'"{app}" --version && rm "{default}"', "the app is installed without an entry")
+    machine.run()
+    has_entry(default)
+    ok("installs also when the entry cannot be written")
+
+
 def test_unix(machine):
     home, app = machine.home, f"{machine.home}/.local/bin/adminer-instrument"
     ok = functools.partial(done, machine.label)
@@ -146,6 +229,12 @@ def test_unix(machine):
            "stays quiet when the folder is in PATH")
     machine.check(f'[ "$(ls -A "{home}")" = .local ]', "no shell startup file is written")
     ok("installs the latest version")
+
+    is_mac = machine.shell("uname -s").stdout.strip() == "Darwin"
+    if is_mac:
+        machine.check(f'[ ! -e "{home}/.local/share" ]', "no menu entry on macOS")
+    else:
+        test_menu(machine, output)
 
     result = machine.shell(f'cat "{machine.script}" | sh -s -- --version v1.0.0')
     expect(result.returncode == 0, "installs through a pipe", result.stdout)
@@ -177,13 +266,12 @@ def test_unix(machine):
     expect("no build for Linux riscv64" in output, "refuses another machine", output)
     ok("refuses a machine without a build")
 
-    is_mac = machine.shell("uname -s").stdout.strip() == "Darwin"
     default = f"{home}/Library/Application Support" if is_mac else f"{home}/.config"
     places = [(f"{default}/adminer-instrument", {}), (f"{home}/own place", {"ADMINER_INSTRUMENT_HOME": f"{home}/own place"})]
     if not is_mac:
         places.append((f"{home}/xdg/adminer-instrument", {"XDG_CONFIG_HOME": f"{home}/xdg"}))
     for place, env in places:
-        files = "master.key profiles.enc profiles.enc.unreadable-1 store.lock"
+        files = " ".join(PROFILE_FILES)
         machine.check(f'mkdir -p "{place}" && cd "{place}" && touch {files} mine', "profiles")
         kept = f'cd "{place}" && ls {files}'
         machine.run(env=env)
@@ -234,6 +322,15 @@ def test_windows(served, releases, shell, binary):
     is_installed("latest/download")
     expect("is not in your PATH" in output, "tells that the folder is not in PATH", output)
     ok("installs the latest version")
+
+    shortcut = root / "roaming" / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Adminer Instrument.lnk"
+    if os.name == "nt":
+        expect("in your Start menu" in output, "tells about the Start menu", output)
+        script = "(New-Object -ComObject WScript.Shell).CreateShortcut($env:SHORTCUT).TargetPath"
+        target = subprocess.check_output([shell, "-NoProfile", "-Command", script],
+                                         env={**env, "SHORTCUT": str(shortcut)}, text=True).strip()
+        expect(shortcut.exists() and os.path.samefile(target, app), "the shortcut starts the app", target)
+        ok("adds the app to the Start menu")
     run("-Version v1.0.0")
     is_installed("download/v1.0.0")
     run()
@@ -266,8 +363,16 @@ def test_windows(served, releases, shell, binary):
         is_installed("latest/download")
         ok("upgrades while the app is running")
 
-    profiles.mkdir(parents=True)
-    names = ["master.key", "profiles.enc", "profiles.enc.unreadable-1", "store.lock"]
+        home = {"ADMINER_INSTRUMENT_HOME": str(root / "running")}
+        running = subprocess.Popen([str(app), "--port", port, "--no-open"], stdout=subprocess.DEVNULL, env={**env, **home})
+        time.sleep(2)
+        run("-Uninstall", **home)
+        expect(running.wait(10) == 0 and not app.exists(), "uninstall stops the running app")
+        run()
+        ok("uninstalls while the app is running")
+
+    profiles.mkdir(parents=True, exist_ok=True)
+    names = PROFILE_FILES
     for name in [*names, "mine"]:
         (profiles / name).touch()
 
@@ -275,7 +380,7 @@ def test_windows(served, releases, shell, binary):
         expect(all((profiles / name).exists() for name in names), "keeps the profiles")
 
     run("-Uninstall")
-    expect(not folder.exists(), "the app is removed")
+    expect(not folder.exists() and not shortcut.exists(), "the app and its shortcut are removed")
     has_profiles()
     for reply in ["\n", "n\n"]:
         run("-Uninstall -Purge", reply)

@@ -1,6 +1,6 @@
 mod cipher;
 mod error;
-mod folder;
+pub mod folder;
 mod profile;
 mod store;
 

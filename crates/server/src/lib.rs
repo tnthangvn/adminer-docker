@@ -8,5 +8,5 @@ pub use engine::{
     openapi::openapi,
     router::build_router,
 };
-pub use ig_store::{Store, config_dir};
+pub use ig_store::{Store, config_dir, folder};
 pub use ig_tunnel::Local;

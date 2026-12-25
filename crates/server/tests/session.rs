@@ -71,6 +71,20 @@ async fn the_code_expires_after_a_minute() {
 }
 
 #[tokio::test]
+async fn a_renewed_code_replaces_the_old_one() {
+    let launch_code = LaunchCode::new(CODE.to_owned());
+    let router = Machine::new().start_with(Some(launch_code.clone()));
+    assert_eq!(exchange(&router, CODE, LOCAL).await.status(), 200);
+
+    launch_code.renew("second-code".to_owned());
+
+    let old = exchange(&router, CODE, LOCAL).await;
+    assert_error(old, 401, "AUTH.TOKEN_REQUIRED").await;
+    let new = exchange(&router, "second-code", LOCAL).await;
+    assert_eq!(new.status(), 200);
+}
+
+#[tokio::test]
 async fn foreign_pages_cannot_use_the_code() {
     let router = router();
     let foreign: [&[(&str, &str)]; 3] = [
