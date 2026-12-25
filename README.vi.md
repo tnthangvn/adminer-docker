@@ -34,6 +34,8 @@ wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packag
 
 Script tải bản mới nhất, kiểm tra checksum SHA-256 rồi đặt ứng dụng vào `~/.local/bin/adminer-instrument`. Script không cần `sudo` và không sửa cấu hình shell của bạn. Nếu `~/.local/bin` chưa có trong `PATH`, script sẽ chỉ dòng cần thêm.
 
+Trên Linux, script còn thêm **Adminer Instrument** vào menu ứng dụng. macOS chưa có biểu tượng: hãy [chạy ứng dụng trong terminal](#chạy).
+
 ### Windows
 
 Trong PowerShell:
@@ -42,7 +44,7 @@ Trong PowerShell:
 irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1 | iex
 ```
 
-Ứng dụng được đặt vào `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. Không cần quyền quản trị.
+Ứng dụng được đặt vào `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. Script còn thêm **Adminer Instrument** vào menu Start. Không cần quyền quản trị.
 
 ### Cài bằng tay
 
@@ -81,6 +83,8 @@ Windows: so kết quả của lệnh này với dòng tương ứng trong `SHA25
 (Get-FileHash adminer-instrument-windows-x86_64.exe).Hash
 ```
 
+Cài bằng tay thì không có biểu tượng trong menu.
+
 ### Cảnh báo file không ký
 
 Các file chưa được ký bằng chứng chỉ trả phí, nên hệ điều hành có thể cảnh báo khi bạn tải bằng trình duyệt. Hãy kiểm tra checksum trước, sau đó:
@@ -94,7 +98,7 @@ Các file chưa được ký bằng chứng chỉ trả phí, nên hệ điều 
 
 ## Nâng cấp
 
-Chạy lại lệnh cài, rồi tắt ứng dụng và mở lại. Nếu bạn cài bằng tay thì tải file mới và làm lại các bước đó. Các profile đã lưu vẫn còn.
+Chạy lại lệnh cài, rồi [tắt ứng dụng](#chạy) và mở lại. Nếu bạn cài bằng tay thì tải file mới và làm lại các bước đó. Các profile đã lưu vẫn còn.
 
 Muốn cài một phiên bản cụ thể, trên Linux và macOS:
 
@@ -110,7 +114,7 @@ Trên Windows:
 
 ## Gỡ cài đặt
 
-Hãy tắt ứng dụng trước. Các lệnh dưới đây gỡ ứng dụng và **giữ lại** profile đã lưu.
+Các lệnh dưới đây tắt ứng dụng, gỡ ứng dụng cùng biểu tượng, và **giữ lại** profile đã lưu.
 
 Linux và macOS:
 
@@ -126,9 +130,16 @@ Windows:
 
 Muốn **xoá** cả profile đã lưu và khoá của chúng, thêm `--purge` sau `--uninstall` (Windows: `-Purge` sau `-Uninstall`). Script sẽ hỏi lại trước, vì xoá rồi thì không lấy lại được.
 
-Gỡ bằng tay: xoá file ứng dụng (`rm ~/.local/bin/adminer-instrument`). Muốn xoá cả profile thì xoá [thư mục chứa dữ liệu](#dữ-liệu-được-lưu-ở-đâu).
+Gỡ bằng tay: [tắt ứng dụng](#chạy) rồi xoá file của nó (`rm ~/.local/bin/adminer-instrument`). Nếu cài bằng script trên Linux thì xoá thêm `~/.local/share/applications/adminer-instrument.desktop` và `~/.local/share/icons/hicolor/scalable/apps/adminer-instrument.svg`. Muốn xoá cả profile thì xoá [thư mục chứa dữ liệu](#dữ-liệu-được-lưu-ở-đâu).
 
 ## Chạy
+
+Mở **Adminer Instrument** từ menu:
+
+- **Linux:** ứng dụng mở trong trình duyệt, không cần terminal. Muốn tắt, bấm chuột phải vào biểu tượng rồi chọn **Thoát**, hoặc chạy `adminer-instrument quit`.
+- **Windows:** ứng dụng mở trong trình duyệt kèm một cửa sổ console. Đóng cửa sổ đó để tắt ứng dụng.
+
+Hoặc chạy trong terminal, dùng được cả trên macOS:
 
 ```sh
 adminer-instrument
@@ -136,10 +147,13 @@ adminer-instrument
 
 Ứng dụng mở trong trình duyệt và in đường link ra terminal. Giữ terminal mở khi đang dùng. Bấm Ctrl+C để tắt.
 
+Nếu ứng dụng đang chạy sẵn, kể cả [như dịch vụ](#chạy-như-dịch-vụ-trên-linux), thì biểu tượng và lệnh `adminer-instrument` không kèm tuỳ chọn sẽ mở ứng dụng đó, không chạy thêm cái thứ hai. Kèm bất kỳ tuỳ chọn nào để chạy ứng dụng, ví dụ `--port`, thì một ứng dụng mới được chạy.
+
 Đường link có mã truy cập, mỗi lần chạy là một mã mới. Đừng gửi link này cho người khác.
 
 | Tuỳ chọn | Tác dụng |
 | --- | --- |
+| `quit` | Tắt ứng dụng đang chạy |
 | `--port 8000` | Dùng port này. Không đặt thì dùng 7432, nếu 7432 đang bận thì dùng một port trống |
 | `--no-open` | Không mở trình duyệt, chỉ in đường link |
 | `--listen 0.0.0.0` | Cho [máy khác](#dùng-từ-máy-khác) mở ứng dụng. Không đặt thì dùng 127.0.0.1 |
@@ -163,8 +177,9 @@ Các profile đã lưu chỉ nằm trên máy đang chạy ứng dụng.
 | --- | --- |
 | `profiles.enc` | Các kết nối và mật khẩu đã lưu, mã hoá bằng AES-256-GCM |
 | `master.key` | Khoá để giải mã, tự tạo khi cần tới lần đầu |
+| `running`, `running.lock` | Cho biết ứng dụng đang chạy ở đâu, để lần mở sau dùng lại. Không cần sao lưu |
 
-- **Sao lưu hoặc chuyển sang máy khác:** tắt ứng dụng rồi chép cả hai file. Thiếu một trong hai thì không dùng được.
+- **Sao lưu hoặc chuyển sang máy khác:** tắt ứng dụng rồi chép `profiles.enc` và `master.key`. Thiếu một trong hai thì không dùng được.
 - **Mất `master.key`** thì không đọc lại được các profile. Khi đó ứng dụng có nút **Bắt đầu lại**: bạn có danh sách trống, còn file cũ được giữ dưới tên khác.
 - **Không muốn lưu mật khẩu?** Bỏ chọn **Lưu mật khẩu** trong profile. Ứng dụng sẽ hỏi mật khẩu khi kết nối.
 - **Muốn dùng thư mục khác:** đặt biến `ADMINER_INSTRUMENT_HOME` trước khi chạy ứng dụng.
@@ -321,6 +336,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
 | SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
 | Windows và macOS | GitHub build các file này, chạy thử và chạy các test không cần server database, có cả SQLite. Chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
+| Biểu tượng trên macOS | Chưa có. Hãy chạy ứng dụng trong terminal |
 | Trình duyệt | Đã thử với Chromium. Firefox, Safari và điện thoại thật thì chưa thử |
 
 ## Bảo mật
@@ -336,7 +352,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | Vấn đề | Cách xử lý |
 | --- | --- |
 | `adminer-instrument: command not found` | Thêm `~/.local/bin` vào `PATH`, hoặc chạy `~/.local/bin/adminer-instrument` |
-| "Hãy mở ứng dụng bằng đường link" | Ứng dụng đã được chạy lại nên link cũ hết dùng được. Hãy mở link trong terminal |
+| "Hãy mở ứng dụng bằng đường link" | Ứng dụng đã được chạy lại nên link cũ hết dùng được. Hãy mở lại từ biểu tượng, hoặc mở link trong terminal |
 | "Địa chỉ này không được phép" | Bạn đã mở ứng dụng bằng tên hoặc port mà ứng dụng không biết. Hãy dùng link trong terminal, hoặc chạy ứng dụng với `--host-name` |
 | "Nhập sai mật khẩu quá nhiều lần" | Chờ hết thời gian ghi trên màn hình, hoặc chạy lại ứng dụng |
 | `port 7432 is already in use` | Tắt chương trình đang dùng port đó, hoặc chọn port khác bằng `--port` |
@@ -380,7 +396,7 @@ make build
 make install
 ```
 
-`make build` tạo file cho đúng loại chip của máy (x64 hoặc arm64) trong `dist/`, `make install` chép file đó vào `~/.local/bin`.
+`make build` tạo file cho đúng loại chip của máy (x64 hoặc arm64) trong `dist/`, `make install` chép file đó vào `~/.local/bin`. Lệnh này không thêm biểu tượng vào menu.
 
 Trên macOS và Windows, chạy trong thư mục của dự án:
 

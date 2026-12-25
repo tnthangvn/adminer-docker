@@ -19,6 +19,8 @@ dependencies = [
  "ig-server",
  "open",
  "rust-embed",
+ "subtle",
+ "tempfile",
  "tokio",
 ]
 

@@ -3,6 +3,7 @@ mod environment;
 mod listener;
 mod network;
 mod password;
+mod running;
 
 use std::{
     env,
@@ -11,10 +12,12 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::PathBuf,
     process::ExitCode,
+    sync::Arc,
 };
 
 use clap::{Args, Parser, Subcommand};
 use ig_server::{LaunchCode, Local, NetworkAccess, ServerConfig, Store};
+use running::Running;
 use rust_embed::RustEmbed;
 
 const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -28,7 +31,7 @@ struct Cli {
     command: Option<Command>,
 }
 
-#[derive(Args)]
+#[derive(Args, PartialEq)]
 struct ServerArgs {
     #[arg(
         long,
@@ -67,6 +70,10 @@ struct ServerArgs {
 }
 
 impl ServerArgs {
+    fn is_default(&self) -> bool {
+        *self == Cli::parse_from([""]).server
+    }
+
     fn network_access(
         &self,
         password: Option<OsString>,
@@ -93,6 +100,8 @@ impl ServerArgs {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Stop the app that is running")]
+    Quit,
     #[command(about = "Print the OpenAPI document as JSON")]
     Openapi,
 }
@@ -111,6 +120,7 @@ fn main() -> ExitCode {
 #[tokio::main]
 async fn run(cli: Cli, password: Option<OsString>, token: Option<OsString>) -> ExitCode {
     let result = match cli.command {
+        Some(Command::Quit) => quit().await,
         Some(Command::Openapi) => print_openapi(),
         None => serve(cli.server, password, token).await,
     };
@@ -128,25 +138,73 @@ fn print_openapi() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn config_dir() -> Result<PathBuf, Box<dyn Error>> {
+    Ok(ig_server::config_dir()
+        .ok_or("cannot find the configuration folder, set ADMINER_INSTRUMENT_HOME")?)
+}
+
+async fn quit() -> Result<(), Box<dyn Error>> {
+    if running::quit(&config_dir()?).await? {
+        println!("Adminer Instrument has stopped.");
+    } else {
+        println!("Adminer Instrument is not running.");
+    }
+    Ok(())
+}
+
+async fn until_stopped(
+    running: Option<Arc<Running>>,
+    link: impl Fn() -> Result<String, Box<dyn Error>>,
+) {
+    let quit = async {
+        match running {
+            Some(running) => running.until_quit(link).await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        () = quit => {}
+    }
+}
+
+fn open_browser(link: &str) {
+    if let Err(error) = open::that_detached(link) {
+        eprintln!("Could not open the browser ({error}). Open the address above yourself.");
+    }
+}
+
 async fn serve(
     args: ServerArgs,
     password: Option<OsString>,
     token: Option<OsString>,
 ) -> Result<(), Box<dyn Error>> {
+    let config_dir = config_dir()?;
+    let running = Running::claim(&config_dir)
+        .await
+        .unwrap_or_else(|error| {
+            eprintln!("Another start of the app will not find this one ({error}).");
+            None
+        })
+        .map(Arc::new);
+    let as_usual = args.is_default() && password.is_none() && token.is_none();
+    if running.is_none()
+        && as_usual
+        && let Some(link) = running::link(&config_dir).await
+    {
+        println!("Adminer Instrument is already running at {link}");
+        open_browser(&link);
+        return Ok(());
+    }
     let network = args.network_access(password)?;
     let token = access_token::given_or_random(token)?;
-    let config_dir = ig_server::config_dir()
-        .ok_or("cannot find the configuration folder, set ADMINER_INSTRUMENT_HOME")?;
     let home = env::home_dir().ok_or("cannot find the home folder")?;
-    let code = if !args.no_open {
-        Some(access_token::random()?)
-    } else {
-        None
-    };
+    let code = access_token::random()?;
+    let launch_code = LaunchCode::new(code.clone());
     let listener = listener::bind(args.listen, args.port).await?;
     let port = listener.local_addr()?.port();
     let link_host = SocketAddr::new(args.link_host(), port);
-    let url = |fragment: String| format!("http://{link_host}/#{fragment}");
+    let url = move |fragment: String| format!("http://{link_host}/#{fragment}");
     println!(
         "Adminer Instrument is running at {}",
         url(format!("token={token}"))
@@ -158,24 +216,26 @@ async fn serve(
     let router = ig_server::build_router(ServerConfig {
         port,
         token,
-        launch_code: code.clone().map(LaunchCode::new),
+        launch_code: Some(launch_code.clone()),
         network,
         assets: |path| UiDist::get(path).map(|file| file.data),
         store: Store::new(config_dir),
         ssh: Local::from_env(home),
     });
 
-    if let Some(code) = code
-        && let Err(error) = open::that_detached(url(format!("code={code}")))
-    {
-        eprintln!("Could not open the browser ({error}). Open the address above yourself.");
+    if !args.no_open {
+        open_browser(&url(format!("code={code}")));
     }
+
+    let new_link = move || {
+        let code = access_token::random()?;
+        launch_code.renew(code.clone());
+        Ok(url(format!("code={code}")))
+    };
 
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(until_stopped(running.clone(), new_link))
         .await?;
     Ok(())
 }
@@ -228,6 +288,19 @@ mod tests {
         for args in [&[][..], &["--listen", "127.0.0.1"]] {
             assert_eq!(network_access(args, None), Ok(false));
             assert_eq!(network_access(args, Some(&password)), Ok(false));
+        }
+    }
+
+    #[test]
+    fn any_option_starts_an_app_of_its_own() {
+        assert!(Cli::parse_from(["adminer-instrument"]).server.is_default());
+        for args in [
+            &["--port", "7432"][..],
+            &["--no-open"],
+            &["--listen", "0.0.0.0"],
+        ] {
+            let cli = Cli::parse_from([&["adminer-instrument"], args].concat());
+            assert!(!cli.server.is_default(), "{args:?}");
         }
     }
 

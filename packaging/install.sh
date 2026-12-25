@@ -58,6 +58,54 @@ sha256() {
   fi | cut -d ' ' -f 1
 }
 
+data_dir() {
+  case "${XDG_DATA_HOME:-}" in
+    /*) say "$XDG_DATA_HOME" ;;
+    *) say "$HOME/.local/share" ;;
+  esac
+}
+
+write_menu_entry() {
+  exec_path="$(say "$app" | sed -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g' -e 's/%/%%/g')"
+  icon_path="$(say "$icon" | sed 's/\\/\\\\/g')"
+  cat > "$work/icon" <<'EOF' || return 1
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#f2a93b" stroke-width="1.3" stroke-linejoin="round">
+  <rect width="16" height="16" rx="3" fill="#101418" stroke="none" />
+  <path d="M3 4h10v8H3zM3 7h10M6.5 7v5" />
+</svg>
+EOF
+  cat > "$work/entry" <<EOF || return 1
+[Desktop Entry]
+Type=Application
+Name=Adminer Instrument
+Comment=Browse and edit databases
+Comment[vi]=Xem và sửa cơ sở dữ liệu
+Exec="$exec_path"
+Icon=$icon_path
+Terminal=false
+StartupNotify=false
+Categories=Development;Database;
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit
+Name[vi]=Thoát
+Exec="$exec_path" quit
+EOF
+  mkdir -p "${entry%/*}" "${icon%/*}" && mv -f "$work/icon" "$icon" && mv -f "$work/entry" "$entry"
+}
+
+add_to_menu() {
+  [ "$(uname -s)" = Linux ] || return 0
+  if ! "$app" quit --help < /dev/null > /dev/null 2>&1; then
+    rm -f "$entry" "$icon" || true
+  elif write_menu_entry 2> /dev/null; then
+    say "Adminer Instrument is now in your applications menu."
+  else
+    say "Could not add the app to your applications menu, the app itself is installed."
+  fi
+}
+
 install_app() {
   file="$(release_file)"
   if [ -n "$version" ]; then
@@ -84,7 +132,8 @@ install_app() {
   mv -f "$work/app" "$app"
 
   say "Installed $installed in $app"
-  say "If the app is running, stop it and start it again to use this version."
+  add_to_menu
+  say "If the app is running, stop it with Ctrl+C or '$NAME quit', then start it again to use this version."
   case ":$PATH:" in
     *":$bin_dir:"*) say "Start it with: $NAME" ;;
     *)
@@ -109,12 +158,15 @@ config_dir() {
 
 uninstall_app() {
   if [ -e "$app" ]; then
+    stopped=''
+    if "$app" quit < /dev/null > /dev/null 2>&1; then stopped=1; fi
     rm -f "$app"
     say "Removed $app"
-    say "If the app is still running, stop it with Ctrl+C."
+    [ -n "$stopped" ] || say "If the app is still running, stop it with Ctrl+C."
   else
     say "$app is not installed."
   fi
+  rm -f "$entry" "$icon"
 
   dir="$(config_dir)"
   [ -d "$dir" ] || return 0
@@ -133,7 +185,7 @@ uninstall_app() {
       return 0
       ;;
   esac
-  rm -f "$dir/master.key" "$dir/master.key.tmp" "$dir/store.lock" "$dir/profiles.enc" "$dir/profiles.enc."*
+  rm -f "$dir/master.key" "$dir/master.key.tmp" "$dir/store.lock" "$dir/running.lock" "$dir/running" "$dir/profiles.enc" "$dir/profiles.enc."*
   if rmdir "$dir" 2> /dev/null; then
     say "Deleted $dir"
   else
@@ -171,6 +223,8 @@ main() {
 
   bin_dir="${HOME:?}/.local/bin"
   app="$bin_dir/$NAME"
+  entry="$(data_dir)/applications/$NAME.desktop"
+  icon="$(data_dir)/icons/hicolor/scalable/apps/$NAME.svg"
   if [ -n "$uninstall" ]; then uninstall_app; else install_app; fi
 }
 

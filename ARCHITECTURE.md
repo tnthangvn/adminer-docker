@@ -6,7 +6,7 @@ One Rust program serves a JSON API and the built React interface. It listens on 
 
 | Path | What is there |
 | --- | --- |
-| `crates/app` | The program: options, address and port, access token and password, opening the browser, the embedded `ui/dist` |
+| `crates/app` | The program: options, address and port, access token and password, opening the browser, finding the app that is already running, the embedded `ui/dist` |
 | `crates/server/src/engine` | Router, access check, password sessions and the limit on wrong passwords, `Host` and `Origin` check, errors to JSON, OpenAPI document |
 | `crates/server/src/containers` | One folder per feature: `routes.rs` for the API, `actions/` with one use case per file, `tasks/` for shared steps |
 | `crates/drivers` | One module and one Cargo feature per database: `postgres`, `mysql` (also MariaDB), `sqlite`, `redis` (also Valkey). Shared parts are next to them: `transfer.rs` for import and export, `tls.rs`, `address.rs`, `common.rs` |

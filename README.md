@@ -34,6 +34,8 @@ wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packag
 
 The script downloads the latest release, checks its SHA-256 checksum and puts the app in `~/.local/bin/adminer-instrument`. It does not need `sudo` and does not change your shell settings. If `~/.local/bin` is not in your `PATH`, it shows the line to add.
 
+On Linux the script also adds **Adminer Instrument** to your applications menu. macOS has no icon yet: [start the app in the terminal](#run).
+
 ### Windows
 
 In PowerShell:
@@ -42,7 +44,7 @@ In PowerShell:
 irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1 | iex
 ```
 
-This puts the app in `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. You do not need administrator rights.
+This puts the app in `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. It also adds **Adminer Instrument** to the Start menu. You do not need administrator rights.
 
 ### By hand
 
@@ -81,6 +83,8 @@ Windows: compare the result of this command with the line in `SHA256SUMS.txt`. U
 (Get-FileHash adminer-instrument-windows-x86_64.exe).Hash
 ```
 
+Installing by hand does not add an icon to the menu.
+
 ### Warnings about an unsigned file
 
 The files are not signed with a paid certificate, so your system may warn you about a file you downloaded with a browser. Check the checksum first, then:
@@ -94,7 +98,7 @@ The files are not signed with a paid certificate, so your system may warn you ab
 
 ## Upgrade
 
-Run the install command again, then stop the app and start it again. If you installed by hand, download the new file and do the same steps again. Your saved profiles stay.
+Run the install command again, then [stop the app](#run) and start it again. If you installed by hand, download the new file and do the same steps again. Your saved profiles stay.
 
 To install a chosen version, on Linux and macOS:
 
@@ -110,7 +114,7 @@ On Windows:
 
 ## Uninstall
 
-Stop the app first. These commands remove the app and **keep** your saved profiles.
+These commands stop the app, remove it and its icon, and **keep** your saved profiles.
 
 Linux and macOS:
 
@@ -126,9 +130,16 @@ Windows:
 
 To **delete** the saved profiles and their key as well, add `--purge` after `--uninstall` (Windows: `-Purge` after `-Uninstall`). The script asks first, because they cannot be recovered.
 
-By hand: delete the app file (`rm ~/.local/bin/adminer-instrument`). To delete the profiles too, delete [the folder with your data](#where-your-data-is-stored).
+By hand: [stop the app](#run) and delete its file (`rm ~/.local/bin/adminer-instrument`). If the script installed it on Linux, also delete `~/.local/share/applications/adminer-instrument.desktop` and `~/.local/share/icons/hicolor/scalable/apps/adminer-instrument.svg`. To delete the profiles too, delete [the folder with your data](#where-your-data-is-stored).
 
 ## Run
+
+Open **Adminer Instrument** from the menu:
+
+- **Linux:** the app opens in your browser, without a terminal. To stop it, right-click the icon and choose **Quit**, or run `adminer-instrument quit`.
+- **Windows:** the app opens in your browser and a console window. Close that window to stop the app.
+
+Or start it in a terminal, on macOS too:
 
 ```sh
 adminer-instrument
@@ -136,10 +147,13 @@ adminer-instrument
 
 The app opens in your browser and prints its link in the terminal. Keep the terminal open while you work. Press Ctrl+C to stop.
 
+If the app is already running, also [as a service](#as-a-service-on-linux), the icon and `adminer-instrument` without options open that one instead of starting a second one. With any of the options for starting the app, such as `--port`, a new one starts.
+
 The link contains an access token, which is new each time the app starts. Do not share it.
 
 | Option | What it does |
 | --- | --- |
+| `quit` | Stop the app that is running |
 | `--port 8000` | Use this port. Without it the app uses 7432, or a free port when 7432 is busy |
 | `--no-open` | Do not open the browser, only print the link |
 | `--listen 0.0.0.0` | Let [other machines](#use-it-from-other-machines) open the app. Without it the app uses 127.0.0.1 |
@@ -163,8 +177,9 @@ Your saved profiles stay on the machine that runs the app.
 | --- | --- |
 | `profiles.enc` | Your saved connections and passwords, encrypted with AES-256-GCM |
 | `master.key` | The key that decrypts them, created the first time it is needed |
+| `running`, `running.lock` | Where the running app is, so that a second start can open it. No need to back them up |
 
-- **Back up, or move to another machine:** stop the app and copy both files. One without the other is useless.
+- **Back up, or move to another machine:** stop the app and copy `profiles.enc` and `master.key`. One without the other is useless.
 - **If you lose `master.key`,** the profiles cannot be read again. The app then offers **Start over**: you get an empty list, and the old file is kept under another name.
 - **Do not want passwords saved?** Clear **Save passwords** in the profile. The app then asks when you connect.
 - **Another folder:** set `ADMINER_INSTRUMENT_HOME` before you start the app.
@@ -321,6 +336,7 @@ Other versions may work, but have not been tried.
 | Redis | Values longer than 64 KB cannot be edited. Messages in a stream can be added and removed, not changed. The app does not follow keys to other servers of a Redis Cluster |
 | SSH | `Match exec` in `~/.ssh/config` is not supported: the app skips that block and says so in the terminal. Hosts that ask for a one-time code do not work |
 | Windows and macOS | GitHub builds these files, starts them and runs the tests that need no database server, SQLite included. No person has used them yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
+| Icon on macOS | There is none yet. Start the app in the terminal |
 | Browsers | Tested in Chromium. Firefox, Safari and real phones have not been tried |
 
 ## Security
@@ -336,7 +352,7 @@ Other versions may work, but have not been tried.
 | Problem | What to do |
 | --- | --- |
 | `adminer-instrument: command not found` | Add `~/.local/bin` to your `PATH`, or run `~/.local/bin/adminer-instrument` |
-| "Open the app from its link" | The app was restarted, so the old link no longer works. Open the link in the terminal |
+| "Open the app from its link" | The app was restarted, so the old link no longer works. Open the app from its icon again, or open the link in the terminal |
 | "This address is not allowed" | You opened the app by a name or a port it does not know. Use the link in the terminal, or start the app with `--host-name` |
 | "Too many wrong passwords" | Wait for the time shown, or restart the app |
 | `port 7432 is already in use` | Stop the other program, or choose another port with `--port` |
@@ -380,7 +396,7 @@ make build
 make install
 ```
 
-`make build` creates the file for your processor (x64 or arm64) in `dist/`, and `make install` copies it to `~/.local/bin`.
+`make build` creates the file for your processor (x64 or arm64) in `dist/`, and `make install` copies it to `~/.local/bin`. It does not add an icon to the menu.
 
 On macOS and Windows, run this in the folder of the project:
 

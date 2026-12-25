@@ -16,6 +16,8 @@ function Invoke-AdminerInstrumentSetup {
     $file = 'adminer-instrument-windows-x86_64.exe'
     $dir = Join-Path $env:LOCALAPPDATA 'Programs\adminer-instrument'
     $app = Join-Path $dir 'adminer-instrument.exe'
+    $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+    $shortcut = Join-Path $menu 'Adminer Instrument.lnk'
 
     if ($Purge -and -not $Uninstall) { throw '-Purge only works together with -Uninstall.' }
     if ($Version -and $Uninstall) { throw '-Version does not work together with -Uninstall.' }
@@ -24,13 +26,20 @@ function Invoke-AdminerInstrumentSetup {
 
     if ($Uninstall) {
         if (Test-Path -LiteralPath $app) {
-            try { Remove-Item -LiteralPath $app -Force }
-            catch { throw "Could not remove $app. If the app is running, stop it and try again." }
+            try { & $app quit *> $null } catch { }
+            for ($attempt = 1; Test-Path -LiteralPath $app; $attempt++) {
+                try { Remove-Item -LiteralPath $app -Force }
+                catch {
+                    if ($attempt -ge 10) { throw "Could not remove $app. If the app is running, stop it and try again." }
+                    Start-Sleep -Milliseconds 200
+                }
+            }
             Get-ChildItem -LiteralPath $dir -Filter '*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
             if (-not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
             Write-Host "Removed $app"
         }
         else { Write-Host "$app is not installed." }
+        if (Test-Path -LiteralPath $shortcut) { Remove-Item -LiteralPath $shortcut -Force }
 
         $config = $env:ADMINER_INSTRUMENT_HOME
         if (-not $config) { $config = Join-Path $env:APPDATA 'adminer-instrument' }
@@ -45,7 +54,7 @@ function Invoke-AdminerInstrumentSetup {
             return
         }
         Get-ChildItem -LiteralPath $config -File -Force |
-            Where-Object { $_.Name -in 'master.key', 'master.key.tmp', 'store.lock' -or $_.Name -like 'profiles.enc*' } |
+            Where-Object { $_.Name -in 'master.key', 'master.key.tmp', 'store.lock', 'running.lock', 'running' -or $_.Name -like 'profiles.enc*' } |
             Remove-Item -Force
         if (Get-ChildItem -LiteralPath $config -Force) {
             Write-Host "Deleted the profiles and the key. Other files are left in $config"
@@ -95,7 +104,17 @@ function Invoke-AdminerInstrumentSetup {
     Get-ChildItem -LiteralPath $dir -Filter '*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
 
     Write-Host "Installed $installed in $app"
-    Write-Host 'If the app is running, stop it and start it again to use this version.'
+    try {
+        New-Item -ItemType Directory -Force -Path $menu | Out-Null
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+        $link.TargetPath = $app
+        $link.WorkingDirectory = $HOME
+        $link.Description = 'Browse and edit databases'
+        $link.Save()
+        Write-Host 'Adminer Instrument is now in your Start menu.'
+    }
+    catch { Write-Warning "Could not add the app to your Start menu, the app itself is installed. $_" }
+    Write-Host "If the app is running, stop it with 'adminer-instrument quit' or close its window, then start it again to use this version."
     if (($env:Path -split ';') -contains $dir) { Write-Host 'Start it with: adminer-instrument' }
     else {
         Write-Host "$dir is not in your PATH. Start the app with its full path:"

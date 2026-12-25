@@ -13,4 +13,8 @@ if-addrs.workspace = true
 ig-server.workspace = true
 open.workspace = true
 rust-embed.workspace = true
-tokio.workspace = true
+subtle.workspace = true
+tokio = { workspace = true, features = ["io-util", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
