@@ -2,7 +2,7 @@
 
 English | [Tiếng Việt](README.vi.md)
 
-A database manager that runs on your own machine. It is one file with the interface inside: download it, run it, and it opens in your browser. It works with PostgreSQL, MySQL, MariaDB, SQLite and Redis. It connects directly or through SSH. You do not need Docker, Node.js or an `ssh` program.
+A database manager that runs on your own machine. It is one file with the interface inside: download it, run it, and it opens in a window of its own or in your browser. It works with PostgreSQL, MySQL, MariaDB, SQLite and Redis. It connects directly or through SSH. You do not need Docker, Node.js or an `ssh` program.
 
 ![Browsing a table](docs/images/data.png)
 
@@ -128,7 +128,7 @@ Windows:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Uninstall
 ```
 
-To **delete** the saved profiles and their key as well, add `--purge` after `--uninstall` (Windows: `-Purge` after `-Uninstall`). The script asks first, because they cannot be recovered.
+To **delete** the saved profiles, their key and the `window` folder as well, add `--purge` after `--uninstall` (Windows: `-Purge` after `-Uninstall`). The script asks first, because they cannot be recovered.
 
 By hand: [stop the app](#run) and delete its file (`rm ~/.local/bin/adminer-instrument`). If the script installed it on Linux, also delete `~/.local/share/applications/adminer-instrument.desktop` and `~/.local/share/icons/hicolor/scalable/apps/adminer-instrument.svg`. To delete the profiles too, delete [the folder with your data](#where-your-data-is-stored).
 
@@ -136,8 +136,8 @@ By hand: [stop the app](#run) and delete its file (`rm ~/.local/bin/adminer-inst
 
 Open **Adminer Instrument** from the menu:
 
-- **Linux:** the app opens in your browser, without a terminal. To stop it, right-click the icon and choose **Quit**, or run `adminer-instrument quit`.
-- **Windows:** the app opens in your browser and a console window. Close that window to stop the app.
+- **Linux:** the app opens, without a terminal. To stop it, right-click the icon and choose **Quit**, or run `adminer-instrument quit`.
+- **Windows:** the app opens together with a console window. Close that console window to stop the app.
 
 Or start it in a terminal, on macOS too:
 
@@ -145,7 +145,13 @@ Or start it in a terminal, on macOS too:
 adminer-instrument
 ```
 
-The app opens in your browser and prints its link in the terminal. Keep the terminal open while you work. Press Ctrl+C to stop.
+The app opens and prints its link in the terminal. Keep the terminal open while you work. Press Ctrl+C to stop.
+
+### The window of the app
+
+With Chrome, Chromium, Edge, Brave or Vivaldi installed, the app opens in a window of its own, without tabs or an address bar. That window is a separate copy of the browser: it has its own profile in the `window` folder next to your saved connections, without your extensions, sync, cookies or history, and closing your usual browser does not close it. The app looks for them in that order, on Windows Edge last.
+
+Without one of them, the app opens in your default browser. That is also what happens with Firefox or Safari only, with a browser installed as a snap or a flatpak (which cannot use a hidden folder such as this one), and on Linux without a display. To use your usual browser anyway, open the link printed in the terminal.
 
 If the app is already running, also [as a service](#as-a-service-on-linux), the icon and `adminer-instrument` without options open that one instead of starting a second one. With any of the options for starting the app, such as `--port`, a new one starts.
 
@@ -178,13 +184,14 @@ Your saved profiles stay on the machine that runs the app.
 | `profiles.enc` | Your saved connections and passwords, encrypted with AES-256-GCM |
 | `master.key` | The key that decrypts them, created the first time it is needed |
 | `running`, `running.lock` | Where the running app is, so that a second start can open it. No need to back them up |
+| `window/` | The browser profile of [the window of the app](#the-window-of-the-app): theme, language, history of the SQL page, column layout and the browser's own files. The app puts no saved database password in it. If the browser offers to remember a password you typed and you accept, the browser keeps it here |
 
 - **Back up, or move to another machine:** stop the app and copy `profiles.enc` and `master.key`. One without the other is useless.
 - **If you lose `master.key`,** the profiles cannot be read again. The app then offers **Start over**: you get an empty list, and the old file is kept under another name.
 - **Do not want passwords saved?** Clear **Save passwords** in the profile. The app then asks when you connect.
 - **Another folder:** set `ADMINER_INSTRUMENT_HOME` before you start the app.
 
-The theme, the language, the view settings and the history of the SQL page are kept in your browser.
+The theme, the language, the view settings and the history of the SQL page are kept by the browser that shows the app: in `window/` for the window of the app, otherwise in your browser. They do not carry over from one to the other, so the first time the window opens it starts with the default settings and an empty history.
 
 ## SSH
 
@@ -356,7 +363,7 @@ Other versions may work, but have not been tried.
 | "This address is not allowed" | You opened the app by a name or a port it does not know. Use the link in the terminal, or start the app with `--host-name` |
 | "Too many wrong passwords" | Wait for the time shown, or restart the app |
 | `port 7432 is already in use` | Stop the other program, or choose another port with `--port` |
-| The browser does not open | Open the printed link yourself |
+| The window or the browser does not open | Open the printed link yourself |
 | "The key of this SSH host has changed" | Ask the owner of the host why. If the change is expected, remove the old key with `ssh-keygen -R your-host`, or `ssh-keygen -R '[your-host]:2222'` when the port is not 22 |
 | "Could not load the saved connections" | Put the right `master.key` back, or choose **Start over** |
 | PostgreSQL says a database "is being accessed by other users" when you rename or drop it | The app still has it open. Log out, log in again, and run the statement from another database |

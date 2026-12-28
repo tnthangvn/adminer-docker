@@ -13,7 +13,7 @@ Usage: install.sh [--version VERSION]
 
   --version VERSION  install this version instead of the latest one
   --uninstall        remove the app and keep the saved profiles
-  --purge            with --uninstall: also delete the saved profiles and their key
+  --purge            with --uninstall: also delete the saved profiles, their key and the settings of the window
   --help             show this text
 EOF
 }
@@ -84,6 +84,7 @@ Exec="$exec_path"
 Icon=$icon_path
 Terminal=false
 StartupNotify=false
+StartupWMClass=adminer-instrument
 Categories=Development;Database;
 Actions=quit;
 
@@ -176,7 +177,7 @@ uninstall_app() {
   fi
 
   (: < /dev/tty) 2> /dev/null || fail "--purge has to ask first, so run it in a terminal. The profiles in $dir were kept"
-  printf 'Delete the saved profiles and their key in %s? This cannot be undone. [y/N] ' "$dir" > /dev/tty
+  printf 'Delete the saved profiles, their key and the settings of the window in %s? This cannot be undone. [y/N] ' "$dir" > /dev/tty
   read -r answer < /dev/tty || answer=
   case "$answer" in
     y | Y | yes | Yes | YES) ;;
@@ -186,6 +187,9 @@ uninstall_app() {
       ;;
   esac
   rm -f "$dir/master.key" "$dir/master.key.tmp" "$dir/store.lock" "$dir/running.lock" "$dir/running" "$dir/profiles.enc" "$dir/profiles.enc."*
+  if [ -d "$dir/window" ] && [ ! -L "$dir/window" ]; then
+    rm -rf "$dir/window" 2> /dev/null || say "Could not delete all of $dir/window. Close the window of the app and delete that folder."
+  fi
   if rmdir "$dir" 2> /dev/null; then
     say "Deleted $dir"
   else

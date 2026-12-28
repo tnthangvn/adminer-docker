@@ -4,13 +4,14 @@ mod listener;
 mod network;
 mod password;
 mod running;
+mod window;
 
 use std::{
     env,
     error::Error,
     ffi::OsString,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     sync::Arc,
 };
@@ -168,7 +169,10 @@ async fn until_stopped(
     }
 }
 
-fn open_browser(link: &str) {
+fn open_browser(config_dir: &Path, link: &str) {
+    if window::open(config_dir, link) {
+        return;
+    }
     if let Err(error) = open::that_detached(link) {
         eprintln!("Could not open the browser ({error}). Open the address above yourself.");
     }
@@ -193,7 +197,7 @@ async fn serve(
         && let Some(link) = running::link(&config_dir).await
     {
         println!("Adminer Instrument is already running at {link}");
-        open_browser(&link);
+        open_browser(&config_dir, &link);
         return Ok(());
     }
     let network = args.network_access(password)?;
@@ -213,18 +217,19 @@ async fn serve(
         print_network_notice(&args, port);
     }
     println!("Press Ctrl+C to stop.");
+    let store = Store::new(config_dir.clone());
     let router = ig_server::build_router(ServerConfig {
         port,
         token,
         launch_code: Some(launch_code.clone()),
         network,
         assets: |path| UiDist::get(path).map(|file| file.data),
-        store: Store::new(config_dir),
+        store,
         ssh: Local::from_env(home),
     });
 
     if !args.no_open {
-        open_browser(&url(format!("code={code}")));
+        open_browser(&config_dir, &url(format!("code={code}")));
     }
 
     let new_link = move || {

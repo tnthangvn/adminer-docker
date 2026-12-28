@@ -2,7 +2,7 @@
 
 [English](README.md) | Tiếng Việt
 
-Ứng dụng quản lý database chạy ngay trên máy của bạn. Cả ứng dụng là một file, giao diện nằm sẵn bên trong: tải về, chạy, rồi dùng trong trình duyệt. Dùng được với PostgreSQL, MySQL, MariaDB, SQLite và Redis. Nối thẳng hoặc qua SSH đều được. Không cần Docker, Node.js hay chương trình `ssh`.
+Ứng dụng quản lý database chạy ngay trên máy của bạn. Cả ứng dụng là một file, giao diện nằm sẵn bên trong: tải về, chạy, rồi dùng trong cửa sổ riêng hoặc trong trình duyệt. Dùng được với PostgreSQL, MySQL, MariaDB, SQLite và Redis. Nối thẳng hoặc qua SSH đều được. Không cần Docker, Node.js hay chương trình `ssh`.
 
 ![Xem dữ liệu của một bảng](docs/images/data.png)
 
@@ -128,7 +128,7 @@ Windows:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Uninstall
 ```
 
-Muốn **xoá** cả profile đã lưu và khoá của chúng, thêm `--purge` sau `--uninstall` (Windows: `-Purge` sau `-Uninstall`). Script sẽ hỏi lại trước, vì xoá rồi thì không lấy lại được.
+Muốn **xoá** cả profile đã lưu, khoá của chúng và thư mục `window`, thêm `--purge` sau `--uninstall` (Windows: `-Purge` sau `-Uninstall`). Script sẽ hỏi lại trước, vì xoá rồi thì không lấy lại được.
 
 Gỡ bằng tay: [tắt ứng dụng](#chạy) rồi xoá file của nó (`rm ~/.local/bin/adminer-instrument`). Nếu cài bằng script trên Linux thì xoá thêm `~/.local/share/applications/adminer-instrument.desktop` và `~/.local/share/icons/hicolor/scalable/apps/adminer-instrument.svg`. Muốn xoá cả profile thì xoá [thư mục chứa dữ liệu](#dữ-liệu-được-lưu-ở-đâu).
 
@@ -136,8 +136,8 @@ Gỡ bằng tay: [tắt ứng dụng](#chạy) rồi xoá file của nó (`rm ~/
 
 Mở **Adminer Instrument** từ menu:
 
-- **Linux:** ứng dụng mở trong trình duyệt, không cần terminal. Muốn tắt, bấm chuột phải vào biểu tượng rồi chọn **Thoát**, hoặc chạy `adminer-instrument quit`.
-- **Windows:** ứng dụng mở trong trình duyệt kèm một cửa sổ console. Đóng cửa sổ đó để tắt ứng dụng.
+- **Linux:** ứng dụng mở ra, không cần terminal. Muốn tắt, bấm chuột phải vào biểu tượng rồi chọn **Thoát**, hoặc chạy `adminer-instrument quit`.
+- **Windows:** ứng dụng mở ra kèm một cửa sổ console. Đóng cửa sổ console đó để tắt ứng dụng.
 
 Hoặc chạy trong terminal, dùng được cả trên macOS:
 
@@ -145,7 +145,13 @@ Hoặc chạy trong terminal, dùng được cả trên macOS:
 adminer-instrument
 ```
 
-Ứng dụng mở trong trình duyệt và in đường link ra terminal. Giữ terminal mở khi đang dùng. Bấm Ctrl+C để tắt.
+Ứng dụng mở ra và in đường link ra terminal. Giữ terminal mở khi đang dùng. Bấm Ctrl+C để tắt.
+
+### Cửa sổ của ứng dụng
+
+Máy có Chrome, Chromium, Edge, Brave hoặc Vivaldi thì ứng dụng mở trong một cửa sổ riêng, không có tab và thanh địa chỉ. Cửa sổ đó là một trình duyệt tách riêng: hồ sơ của nó nằm trong thư mục `window` cạnh các kết nối đã lưu, không có extension, đồng bộ, cookie hay lịch sử của bạn, và đóng trình duyệt đang dùng không làm nó đóng theo. Ứng dụng tìm theo đúng thứ tự trên, riêng Windows thì Edge xếp cuối.
+
+Không có trình duyệt nào trong số đó thì ứng dụng mở trong trình duyệt mặc định. Máy chỉ có Firefox hoặc Safari, trình duyệt cài bằng snap hoặc flatpak (không dùng được thư mục ẩn như thư mục này), hay Linux không có màn hình cũng vậy. Muốn dùng trình duyệt thường ngày thì mở đường link được in ra terminal.
 
 Nếu ứng dụng đang chạy sẵn, kể cả [như dịch vụ](#chạy-như-dịch-vụ-trên-linux), thì biểu tượng và lệnh `adminer-instrument` không kèm tuỳ chọn sẽ mở ứng dụng đó, không chạy thêm cái thứ hai. Kèm bất kỳ tuỳ chọn nào để chạy ứng dụng, ví dụ `--port`, thì một ứng dụng mới được chạy.
 
@@ -178,13 +184,14 @@ Các profile đã lưu chỉ nằm trên máy đang chạy ứng dụng.
 | `profiles.enc` | Các kết nối và mật khẩu đã lưu, mã hoá bằng AES-256-GCM |
 | `master.key` | Khoá để giải mã, tự tạo khi cần tới lần đầu |
 | `running`, `running.lock` | Cho biết ứng dụng đang chạy ở đâu, để lần mở sau dùng lại. Không cần sao lưu |
+| `window/` | Hồ sơ trình duyệt của [cửa sổ ứng dụng](#cửa-sổ-của-ứng-dụng): theme, ngôn ngữ, lịch sử trang SQL, cách xếp cột và các file riêng của trình duyệt. Ứng dụng không đưa mật khẩu database đã lưu vào đây. Nếu trình duyệt hỏi có nhớ mật khẩu bạn vừa gõ không và bạn đồng ý, trình duyệt sẽ giữ mật khẩu đó ở đây |
 
 - **Sao lưu hoặc chuyển sang máy khác:** tắt ứng dụng rồi chép `profiles.enc` và `master.key`. Thiếu một trong hai thì không dùng được.
 - **Mất `master.key`** thì không đọc lại được các profile. Khi đó ứng dụng có nút **Bắt đầu lại**: bạn có danh sách trống, còn file cũ được giữ dưới tên khác.
 - **Không muốn lưu mật khẩu?** Bỏ chọn **Lưu mật khẩu** trong profile. Ứng dụng sẽ hỏi mật khẩu khi kết nối.
 - **Muốn dùng thư mục khác:** đặt biến `ADMINER_INSTRUMENT_HOME` trước khi chạy ứng dụng.
 
-Theme, ngôn ngữ, các tuỳ chọn hiển thị và lịch sử của trang SQL được lưu trong trình duyệt.
+Theme, ngôn ngữ, các tuỳ chọn hiển thị và lịch sử của trang SQL do trình duyệt đang hiển thị ứng dụng lưu: trong `window/` với cửa sổ riêng, còn lại thì trong trình duyệt của bạn. Hai nơi này không dùng chung, nên lần đầu mở cửa sổ riêng sẽ thấy cài đặt mặc định và lịch sử trống.
 
 ## SSH
 
@@ -356,7 +363,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | "Địa chỉ này không được phép" | Bạn đã mở ứng dụng bằng tên hoặc port mà ứng dụng không biết. Hãy dùng link trong terminal, hoặc chạy ứng dụng với `--host-name` |
 | "Nhập sai mật khẩu quá nhiều lần" | Chờ hết thời gian ghi trên màn hình, hoặc chạy lại ứng dụng |
 | `port 7432 is already in use` | Tắt chương trình đang dùng port đó, hoặc chọn port khác bằng `--port` |
-| Trình duyệt không tự mở | Tự mở đường link được in ra |
+| Cửa sổ hoặc trình duyệt không tự mở | Tự mở đường link được in ra |
 | "Key của SSH host này đã thay đổi" | Hỏi người quản lý host vì sao. Nếu đúng là có thay đổi, xoá key cũ bằng `ssh-keygen -R your-host`, hoặc `ssh-keygen -R '[your-host]:2222'` khi port khác 22 |
 | "Không tải được các kết nối đã lưu" | Chép lại đúng file `master.key`, hoặc chọn **Bắt đầu lại** |
 | PostgreSQL báo database "is being accessed by other users" khi đổi tên hoặc xoá | Ứng dụng vẫn đang mở database đó. Hãy đăng xuất, đăng nhập lại rồi chạy câu lệnh từ database khác |
