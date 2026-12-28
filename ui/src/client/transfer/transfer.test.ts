@@ -74,6 +74,22 @@ test("deletes an unfinished new file but keeps a file that was there before", as
   expect(existing.file.remove).not.toHaveBeenCalled();
 });
 
+test("opens the save window in Downloads, and without it where the browser refuses that", async () => {
+  const { file } = pick(0);
+  const picker = vi.fn<(options: object) => Promise<typeof file>>(async () => file);
+  vi.stubGlobal("showSaveFilePicker", picker);
+  await openTarget("hrm.sql");
+  expect(picker.mock.calls).toEqual([[{ suggestedName: "hrm.sql", startIn: "downloads" }]]);
+
+  picker.mockClear();
+  picker.mockRejectedValueOnce(new TypeError("startIn"));
+  expect((await openTarget("hrm.sql"))?.name).toBe("chosen.sql");
+  expect(picker.mock.calls).toEqual([
+    [{ suggestedName: "hrm.sql", startIn: "downloads" }],
+    [{ suggestedName: "hrm.sql" }],
+  ]);
+});
+
 test("opens nothing when the save window is closed", async () => {
   vi.stubGlobal("showSaveFilePicker", async () => {
     throw new DOMException("", "AbortError");
