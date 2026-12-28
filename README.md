@@ -19,11 +19,11 @@ With Redis you can browse and edit keys, set when they expire, and run commands.
 
 ## Install
 
-There are builds for Linux x64 and arm64, macOS on Apple silicon, and Windows x64. The Linux file is about 15 MB, needs no library from the system, and uses about 11 MB of memory when idle.
+The releases have a file for Linux x64. It is about 15 MB, needs no library from the system, and uses about 11 MB of memory when idle.
 
-Releases are built on a Linux x64 machine, so from 1.4.0 on they have the Linux x64 file only. On the other systems, install [version 1.3.0](#upgrade).
+The app also runs on macOS, Windows and Linux arm64. There, [build it from source](#build-from-source).
 
-### Linux and macOS
+### With the script
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
@@ -37,30 +37,11 @@ wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packag
 
 The script downloads the latest release, checks its SHA-256 checksum and puts the app in `~/.local/bin/adminer-instrument`. It does not need `sudo` and does not change your shell settings. If `~/.local/bin` is not in your `PATH`, it shows the line to add.
 
-On Linux the script also adds **Adminer Instrument** to your applications menu. macOS has no icon yet: [start the app in the terminal](#run).
-
-### Windows
-
-In PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1 | iex
-```
-
-This puts the app in `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. It also adds **Adminer Instrument** to the Start menu. You do not need administrator rights.
+The script also adds **Adminer Instrument** to your applications menu.
 
 ### By hand
 
-Get the file for your system and `SHA256SUMS.txt` from the [releases page](https://github.com/tnthangvn/adminer-docker/releases/latest). Put them in the same folder and open a terminal there.
-
-| System | File |
-| --- | --- |
-| Linux x64 | `adminer-instrument-linux-x86_64` |
-| Linux arm64 | `adminer-instrument-linux-aarch64` |
-| macOS, Apple silicon | `adminer-instrument-macos-aarch64` |
-| Windows x64 | `adminer-instrument-windows-x86_64.exe` |
-
-Linux (on arm64, use the name of that file):
+Get `adminer-instrument-linux-x86_64` and `SHA256SUMS.txt` from the [releases page](https://github.com/tnthangvn/adminer-docker/releases/latest). Put them in the same folder and open a terminal there.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -69,35 +50,7 @@ mkdir -p ~/.local/bin
 mv -f adminer-instrument-linux-x86_64 ~/.local/bin/adminer-instrument
 ```
 
-macOS:
-
-```sh
-shasum -a 256 --check --ignore-missing SHA256SUMS.txt
-chmod +x adminer-instrument-macos-aarch64
-mkdir -p ~/.local/bin
-mv -f adminer-instrument-macos-aarch64 ~/.local/bin/adminer-instrument
-```
-
-Go on only when the first command answers `OK`.
-
-Windows: compare the result of this command with the line in `SHA256SUMS.txt`. Upper and lower case do not matter. If they are the same, open the file. You can keep it in any folder.
-
-```powershell
-(Get-FileHash adminer-instrument-windows-x86_64.exe).Hash
-```
-
-Installing by hand does not add an icon to the menu.
-
-### Warnings about an unsigned file
-
-The files are not signed with a paid certificate, so your system may warn you about a file you downloaded with a browser. Check the checksum first, then:
-
-- **Windows:** in the blue SmartScreen window, choose **More info**, then **Run anyway**.
-- **macOS:** remove the download mark, then start the app again:
-
-  ```sh
-  xattr -d com.apple.quarantine ~/.local/bin/adminer-instrument
-  ```
+Go on only when the first command answers `OK`. Installing by hand does not add an icon to the menu.
 
 ## Upgrade
 
@@ -113,18 +66,12 @@ If you installed by hand, download the new file, do the same steps again, and ru
 adminer-instrument restart
 ```
 
-On Windows, stop the app before you replace its file, then start it again.
+If you built the app yourself, run `git pull` in the folder of the project and [build it](#build-from-source) again. On Windows, stop the app before you replace its file, then start it again.
 
-To install a chosen version, on Linux and macOS:
+To install a chosen version:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.4.0
-```
-
-On Windows:
-
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Uninstall
@@ -360,7 +307,7 @@ Other versions may work, but have not been tried.
 | SQLite | There is no read-only mode. The app does not create new files, and opens files only on the machine it runs on, not through SSH |
 | Redis | Values longer than 64 KB cannot be edited. Messages in a stream can be added and removed, not changed. The app does not follow keys to other servers of a Redis Cluster |
 | SSH | `Match exec` in `~/.ssh/config` is not supported: the app skips that block and says so in the terminal. Hosts that ask for a one-time code do not work |
-| Linux arm64, Windows and macOS | The last files are those of 1.3.0. No person has used the Windows and macOS files yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
+| macOS, Windows and Linux arm64 | There is no file to download, [build it from source](#build-from-source). No person has used the app on macOS and Windows yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
 | Icon on macOS | There is none yet. Start the app in the terminal |
 | Browsers | Tested in Chromium. Firefox, Safari and real phones have not been tried |
 
@@ -409,7 +356,13 @@ The variables of the image do not work any more:
 
 ## Build from source
 
-You need Git, Make, a C compiler, [rustup](https://rustup.rs) and Node.js 24. The Linux file also needs `musl-gcc` (package `musl-tools`) or Docker.
+You need Git, [rustup](https://rustup.rs), Node.js 24 and a C compiler:
+
+| System | C compiler and other tools |
+| --- | --- |
+| Linux x64 and arm64 | `gcc`, Make, and `musl-gcc` (package `musl-tools`) or Docker |
+| macOS | `xcode-select --install` |
+| Windows | [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++** |
 
 On Linux:
 
@@ -423,17 +376,25 @@ make install
 
 `make build` creates the file for your processor (x64 or arm64) in `dist/`, and `make install` copies it to `~/.local/bin`. It does not add an icon to the menu.
 
-On macOS and Windows, run this in the folder of the project:
+On macOS and Windows:
 
 ```sh
-cd ui
+git clone https://github.com/tnthangvn/adminer-docker.git
+cd adminer-docker/ui
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 cd ..
 cargo build --release --locked
 ```
 
-The file is then in `target/release/`.
+The file is then in `target/release/`. On macOS, put it in `~/.local/bin`:
+
+```sh
+mkdir -p ~/.local/bin
+install -m 755 target/release/adminer-instrument ~/.local/bin/adminer-instrument
+```
+
+On Windows, the file is `adminer-instrument.exe`. Copy it to any folder and open it.
 
 Run `make help` to see the other commands, and read [ARCHITECTURE.md](ARCHITECTURE.md) before you change the code.
 

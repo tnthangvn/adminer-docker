@@ -19,11 +19,11 @@ Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy l
 
 ## Cài đặt
 
-Có bản cho Linux x64 và arm64, macOS chạy chip Apple, và Windows x64. File cho Linux nặng khoảng 15 MB, không cần thư viện nào của hệ thống, lúc rảnh dùng khoảng 11 MB RAM.
+Trang phát hành có file cho Linux x64. File nặng khoảng 15 MB, không cần thư viện nào của hệ thống, lúc rảnh dùng khoảng 11 MB RAM.
 
-Bản phát hành được build trên máy Linux x64, nên từ 1.4.0 chỉ có file cho Linux x64. Trên các hệ khác, hãy cài [bản 1.3.0](#nâng-cấp).
+Ứng dụng cũng chạy được trên macOS, Windows và Linux arm64. Trên các máy đó, hãy [tự build từ source](#build-từ-source).
 
-### Linux và macOS
+### Bằng script
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
@@ -37,30 +37,11 @@ wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packag
 
 Script tải bản mới nhất, kiểm tra checksum SHA-256 rồi đặt ứng dụng vào `~/.local/bin/adminer-instrument`. Script không cần `sudo` và không sửa cấu hình shell của bạn. Nếu `~/.local/bin` chưa có trong `PATH`, script sẽ chỉ dòng cần thêm.
 
-Trên Linux, script còn thêm **Adminer Instrument** vào menu ứng dụng. macOS chưa có biểu tượng: hãy [chạy ứng dụng trong terminal](#chạy).
-
-### Windows
-
-Trong PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1 | iex
-```
-
-Ứng dụng được đặt vào `%LOCALAPPDATA%\Programs\adminer-instrument\adminer-instrument.exe`. Script còn thêm **Adminer Instrument** vào menu Start. Không cần quyền quản trị.
+Script còn thêm **Adminer Instrument** vào menu ứng dụng.
 
 ### Cài bằng tay
 
-Vào [trang phát hành](https://github.com/tnthangvn/adminer-docker/releases/latest), tải file cho máy của bạn và file `SHA256SUMS.txt`. Để hai file chung một thư mục rồi mở terminal ở đó.
-
-| Hệ điều hành | File |
-| --- | --- |
-| Linux x64 | `adminer-instrument-linux-x86_64` |
-| Linux arm64 | `adminer-instrument-linux-aarch64` |
-| macOS, chip Apple | `adminer-instrument-macos-aarch64` |
-| Windows x64 | `adminer-instrument-windows-x86_64.exe` |
-
-Linux (máy arm64 thì thay bằng tên file tương ứng):
+Vào [trang phát hành](https://github.com/tnthangvn/adminer-docker/releases/latest), tải `adminer-instrument-linux-x86_64` và `SHA256SUMS.txt`. Để hai file chung một thư mục rồi mở terminal ở đó.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -69,35 +50,7 @@ mkdir -p ~/.local/bin
 mv -f adminer-instrument-linux-x86_64 ~/.local/bin/adminer-instrument
 ```
 
-macOS:
-
-```sh
-shasum -a 256 --check --ignore-missing SHA256SUMS.txt
-chmod +x adminer-instrument-macos-aarch64
-mkdir -p ~/.local/bin
-mv -f adminer-instrument-macos-aarch64 ~/.local/bin/adminer-instrument
-```
-
-Chỉ làm tiếp khi lệnh đầu tiên trả lời `OK`.
-
-Windows: so kết quả của lệnh này với dòng tương ứng trong `SHA256SUMS.txt`, không phân biệt hoa thường. Giống nhau thì mở file. Bạn để file ở thư mục nào cũng được.
-
-```powershell
-(Get-FileHash adminer-instrument-windows-x86_64.exe).Hash
-```
-
-Cài bằng tay thì không có biểu tượng trong menu.
-
-### Cảnh báo file không ký
-
-Các file chưa được ký bằng chứng chỉ trả phí, nên hệ điều hành có thể cảnh báo khi bạn tải bằng trình duyệt. Hãy kiểm tra checksum trước, sau đó:
-
-- **Windows:** trong cửa sổ SmartScreen màu xanh, chọn **More info** rồi **Run anyway**.
-- **macOS:** xoá dấu "tải từ mạng" rồi mở lại ứng dụng:
-
-  ```sh
-  xattr -d com.apple.quarantine ~/.local/bin/adminer-instrument
-  ```
+Chỉ làm tiếp khi lệnh đầu tiên trả lời `OK`. Cài bằng tay thì không có biểu tượng trong menu.
 
 ## Nâng cấp
 
@@ -113,18 +66,12 @@ Nếu bạn cài bằng tay thì tải file mới, làm lại các bước đó,
 adminer-instrument restart
 ```
 
-Trên Windows, hãy tắt ứng dụng trước khi thay file, rồi mở lại.
+Nếu bạn tự build thì chạy `git pull` trong thư mục của dự án rồi [build](#build-từ-source) lại. Trên Windows, hãy tắt ứng dụng trước khi thay file, rồi mở lại.
 
-Muốn cài một phiên bản cụ thể, trên Linux và macOS:
+Muốn cài một phiên bản cụ thể:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.4.0
-```
-
-Trên Windows:
-
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Gỡ cài đặt
@@ -360,7 +307,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | SQLite | Không có chế độ chỉ đọc. Ứng dụng không tạo file mới, và chỉ mở file trên máy đang chạy ứng dụng, không mở qua SSH |
 | Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
 | SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
-| Linux arm64, Windows và macOS | File mới nhất là của bản 1.3.0. File cho Windows và macOS chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
+| macOS, Windows và Linux arm64 | Không có file tải sẵn, hãy [tự build từ source](#build-từ-source). Trên macOS và Windows chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
 | Biểu tượng trên macOS | Chưa có. Hãy chạy ứng dụng trong terminal |
 | Trình duyệt | Đã thử với Chromium. Firefox, Safari và điện thoại thật thì chưa thử |
 
@@ -409,7 +356,13 @@ Các biến của image không còn tác dụng:
 
 ## Build từ source
 
-Cần Git, Make, trình biên dịch C, [rustup](https://rustup.rs) và Node.js 24. File cho Linux cần thêm `musl-gcc` (gói `musl-tools`) hoặc Docker.
+Cần Git, [rustup](https://rustup.rs), Node.js 24 và trình biên dịch C:
+
+| Hệ điều hành | Trình biên dịch C và công cụ khác |
+| --- | --- |
+| Linux x64 và arm64 | `gcc`, Make, và `musl-gcc` (gói `musl-tools`) hoặc Docker |
+| macOS | `xcode-select --install` |
+| Windows | [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/), chọn **Desktop development with C++** |
 
 Trên Linux:
 
@@ -423,17 +376,25 @@ make install
 
 `make build` tạo file cho đúng loại chip của máy (x64 hoặc arm64) trong `dist/`, `make install` chép file đó vào `~/.local/bin`. Lệnh này không thêm biểu tượng vào menu.
 
-Trên macOS và Windows, chạy trong thư mục của dự án:
+Trên macOS và Windows:
 
 ```sh
-cd ui
+git clone https://github.com/tnthangvn/adminer-docker.git
+cd adminer-docker/ui
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 cd ..
 cargo build --release --locked
 ```
 
-File kết quả nằm trong `target/release/`.
+File kết quả nằm trong `target/release/`. Trên macOS, chép file vào `~/.local/bin`:
+
+```sh
+mkdir -p ~/.local/bin
+install -m 755 target/release/adminer-instrument ~/.local/bin/adminer-instrument
+```
+
+Trên Windows, file tên là `adminer-instrument.exe`. Chép vào thư mục nào cũng được rồi mở.
 
 Chạy `make help` để xem các lệnh khác, và đọc [ARCHITECTURE.md](ARCHITECTURE.md) trước khi sửa code.
 
