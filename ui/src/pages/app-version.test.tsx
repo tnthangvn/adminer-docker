@@ -110,14 +110,20 @@ test("tells about a new version on the first page too", async () => {
   expect(reloadPage).toHaveBeenCalledOnce();
 });
 
-test("asks again at most once a minute", async () => {
+test("asks again on focus after five seconds, and only once for several focus events", async () => {
   open();
   await screen.findByText("Version 1.3.0");
-  await comeBack(MINUTE / 2);
+  await comeBack(2_000);
   expect(asked).toBe(1);
-  await comeBack(MINUTE);
-  await comeBack(0);
+  await comeBack(3_000);
   expect(asked).toBe(2);
+  await comeBack(1_000);
+  await comeBack(1_000);
+  expect(asked).toBe(2);
+  await comeBack(5_000);
+  await comeBack(0);
+  await comeBack(1_000);
+  expect(asked).toBe(3);
 });
 
 test("asks again after a while without any focus change", async () => {

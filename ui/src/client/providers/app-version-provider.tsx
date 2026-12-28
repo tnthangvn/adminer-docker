@@ -3,7 +3,7 @@ import { useGetHealth } from "@/client/api/generated/setting/setting";
 import { AppVersionContext } from "@/client/hooks/use-app-version";
 import { usePasswordRequired } from "@/client/hooks/use-password-required";
 
-const SHORTEST_GAP = 60_000;
+const SHORTEST_GAP = 5_000;
 const CHECK_INTERVAL = 5 * 60_000;
 
 export function AppVersionProvider({ children }: { children: ReactNode }) {
