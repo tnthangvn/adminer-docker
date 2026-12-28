@@ -1,4 +1,6 @@
-use ig_core::{AppError, Database, Schema, Table};
+use std::collections::HashMap;
+
+use ig_core::{AppError, Database, DatabaseSize, Schema, Table};
 use mysql_async::Value;
 
 use super::{
@@ -12,6 +14,12 @@ SELECT SCHEMA_NAME
 FROM information_schema.SCHEMATA
 WHERE SCHEMA_NAME NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
 ORDER BY SCHEMA_NAME";
+
+const SIZES: &str = "\
+SELECT max(TABLE_SCHEMA), sum(coalesce(DATA_LENGTH, 0) + coalesce(INDEX_LENGTH, 0))
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
+GROUP BY CAST(TABLE_SCHEMA AS BINARY)";
 
 const TABLES: &str = "\
 SELECT TABLE_NAME, TABLE_TYPE, CREATE_OPTIONS, TABLE_COMMENT, TABLE_ROWS, DATA_LENGTH, INDEX_LENGTH
@@ -31,6 +39,20 @@ pub async fn databases(client: &mut Connection) -> Result<Vec<Database>, AppErro
     let rows = client.query::<1>(DATABASES, Vec::new()).await?;
     let names = rows.into_iter().flatten().flatten();
     Ok(names.map(|name| Database { name }).collect())
+}
+
+pub async fn database_sizes(client: &mut Connection) -> Result<Vec<DatabaseSize>, AppError> {
+    let rows = client.query::<2>(SIZES, Vec::new()).await?;
+    let sizes: HashMap<_, _> = rows
+        .into_iter()
+        .filter_map(|[name, size]| Some((name?, number(size))))
+        .collect();
+    let databases = databases(client).await?.into_iter();
+    let sizes = databases.map(|Database { name }| DatabaseSize {
+        size_bytes: sizes.get(&name).copied().unwrap_or(Some(0)),
+        name,
+    });
+    Ok(sizes.collect())
 }
 
 pub async fn schemas(client: &mut Connection, database: &str) -> Result<Vec<Schema>, AppError> {

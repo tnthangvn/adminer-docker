@@ -24,10 +24,10 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, ErrorCode, FileVersion, Filter,
-    InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch, RowUpdate, RowValues,
-    Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table, TableAction, TableChange,
-    TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
+    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseSize, ErrorCode,
+    FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch,
+    RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table,
+    TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
 };
 use rusqlite::Connection;
 use tokio::{sync::mpsc::channel, try_join};
@@ -147,6 +147,10 @@ impl SqlDriver for Sqlite {
         Ok(vec![Database {
             name: DATABASE.to_owned(),
         }])
+    }
+
+    async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError> {
+        Ok(Vec::new())
     }
 
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError> {

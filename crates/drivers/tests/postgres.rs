@@ -1,6 +1,7 @@
 mod support;
 
 use std::{
+    env,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -10,9 +11,9 @@ use std::{
 
 use async_trait::async_trait;
 use ig_core::{AppError, ErrorCode, System, Table, TableKind, TablePath};
-use ig_drivers::{Dialer, Stream};
+use ig_drivers::{Dialer, Login, Stream};
 use support::{Server, open, open_error, quote};
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{net::TcpStream, process::Command, time::timeout};
 
 fn find<'a>(tables: &'a [Table], name: &str) -> &'a Table {
     tables.iter().find(|table| table.name == name).unwrap()
@@ -108,6 +109,74 @@ async fn handles_special_names() {
     assert_eq!(schemas[0].table_count, 1);
     assert_eq!(tables[0].name, name);
     server.drop_database(name).await;
+}
+
+async fn run_in_container(script: &str) {
+    let container = env::var("TEST_POSTGRES_CONTAINER").unwrap();
+    let status = Command::new("docker")
+        .args(["exec", "--user", "postgres", &container, "sh", "-euc"])
+        .arg(script)
+        .status()
+        .await
+        .unwrap();
+    assert!(status.success(), "{script}");
+}
+
+#[tokio::test]
+async fn measures_databases_even_when_one_cannot_be_read() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let (full, broken, closed) = (r"ig_test_size \", "ig_test_size_bad", "ig_test_size_no");
+    let client = server.create_database(full).await;
+    client
+        .batch_execute("CREATE TABLE t AS SELECT repeat('x', 100) FROM generate_series(1, 9999)")
+        .await
+        .unwrap();
+    server.create_database(broken).await;
+    server.create_database(closed).await;
+    let login = server.login(Some("postgres"));
+    let setup = format!(
+        "REVOKE CONNECT ON DATABASE {closed} FROM PUBLIC;
+        DROP ROLE IF EXISTS ig_test_size_role;
+        CREATE ROLE ig_test_size_role LOGIN PASSWORD '{}'",
+        login.password
+    );
+    server.admin.batch_execute(&setup).await.unwrap();
+    let query = "SELECT oid FROM pg_database WHERE datname = $1";
+    let row = server.admin.query_one(query, &[&broken]).await.unwrap();
+    let loop_link = format!("\"$PGDATA\"/base/{}/loop", row.get::<_, u32>(0));
+    run_in_container(&format!("ln -s loop {loop_link}")).await;
+    let session = open(Login {
+        username: "ig_test_size_role".to_owned(),
+        ..login
+    });
+    let driver = session.await.unwrap().driver.sql().unwrap();
+
+    let sizes = driver.database_sizes().await.unwrap();
+
+    run_in_container(&format!("rm {loop_link}")).await;
+    let size_of = |name: &str| {
+        let size = sizes.iter().find(|size| size.name == name);
+        size.map(|size| size.size_bytes)
+    };
+    assert!(size_of(full).unwrap().unwrap() > 1_000_000);
+    assert_eq!(size_of(broken), Some(None));
+    assert_eq!(size_of(closed), None);
+    assert!(size_of("postgres").unwrap().is_some());
+    assert_eq!(size_of("template1"), None);
+    let again = driver.database_sizes().await.unwrap();
+    assert!(
+        again
+            .iter()
+            .any(|size| size.name == broken && size.size_bytes.is_some())
+    );
+    drop(driver);
+    for name in [full, broken, closed] {
+        server.drop_database(name).await;
+    }
+    let drop_role = "DROP ROLE ig_test_size_role";
+    server.admin.batch_execute(drop_role).await.unwrap();
 }
 
 #[tokio::test]

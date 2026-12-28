@@ -374,6 +374,7 @@ async fn lists_the_only_database_and_its_tables() {
         databases.iter().map(|d| &d.name).collect::<Vec<_>>(),
         ["main"]
     );
+    assert_eq!(driver.database_sizes().await.unwrap(), []);
     let schemas = driver.schemas("main").await.unwrap();
     assert_eq!((schemas[0].name.as_str(), schemas[0].table_count), ("-", 4));
     assert!(schemas[0].is_default);

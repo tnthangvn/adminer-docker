@@ -274,6 +274,41 @@ async fn shows_only_databases_the_user_may_see() {
 }
 
 #[tokio::test]
+async fn measures_every_database() {
+    let setup = "CREATE TABLE a (id int PRIMARY KEY, note text, KEY (note(10)));
+        CREATE TABLE b (id int PRIMARY KEY);
+        CREATE VIEW c AS SELECT * FROM a";
+    let Some(mut full) = Fixture::new("ig_test_Size", setup).await else {
+        return;
+    };
+    let empty = Fixture::new("ig_test_size", "").await.unwrap();
+    let only_view = "CREATE VIEW v AS SELECT 1 AS one";
+    let view = Fixture::new("ig_test_size `x`", only_view).await.unwrap();
+    let sum = "SELECT SUM(DATA_LENGTH + INDEX_LENGTH) FROM information_schema.TABLES
+        WHERE BINARY TABLE_SCHEMA = 'ig_test_Size'";
+    let expected: i64 = full.single(sum).await.parse().unwrap();
+
+    let sizes = full.driver.database_sizes().await.unwrap();
+
+    let databases = full.driver.databases().await.unwrap();
+    let size_of = |name: &str| {
+        let size = sizes.iter().find(|size| size.name == name);
+        size.unwrap().size_bytes
+    };
+    assert!(expected >= 3 * 16384);
+    assert_eq!(size_of("ig_test_Size"), Some(expected));
+    assert_eq!(size_of("ig_test_size"), Some(0));
+    assert_eq!(size_of("ig_test_size `x`"), Some(0));
+    for name in ["ig_test_Size", "ig_test_size", "ig_test_size `x`"] {
+        assert!(databases.iter().any(|database| database.name == name));
+    }
+    assert!(!sizes.iter().any(|size| size.name == "mysql"));
+    for fixture in [full, empty, view] {
+        fixture.drop().await;
+    }
+}
+
+#[tokio::test]
 async fn describes_every_kind_of_table() {
     let setup =
         "CREATE TABLE plain (id int AUTO_INCREMENT PRIMARY KEY, note text) COMMENT 'Ghi chú';

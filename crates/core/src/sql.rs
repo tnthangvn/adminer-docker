@@ -11,6 +11,13 @@ pub struct Database {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct DatabaseSize {
+    pub name: String,
+    pub size_bytes: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Schema {
     pub name: String,
     pub table_count: i64,
@@ -43,6 +50,7 @@ pub struct Table {
 pub trait SqlDriver: RowDriver + SchemaDriver + AlterDriver + QueryDriver + TransferDriver {
     async fn wait_until_connected(&self);
     async fn databases(&self) -> Result<Vec<Database>, AppError>;
+    async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError>;
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError>;
     async fn tables(&self, database: &str, schema: &str) -> Result<Vec<Table>, AppError>;
 }

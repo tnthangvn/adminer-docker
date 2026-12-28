@@ -36,6 +36,9 @@ async fn opens_a_file_and_changes_it() {
     assert_eq!(connection["capabilities"]["schemas"], false);
     assert_eq!(connection["capabilities"]["alter"], true);
     let id = connection["id"].as_str().unwrap();
+    let sizes = format!("/api/connections/{id}/database-sizes");
+    let answer = send(&router, "GET", &sizes, Value::Null).await;
+    assert_eq!(answer, (200, json!([])));
     let schema = format!("/api/connections/{id}/databases/main/schemas/-");
 
     let column = |name: &str, type_name: &str, identity: bool| {

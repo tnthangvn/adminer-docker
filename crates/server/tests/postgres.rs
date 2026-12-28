@@ -68,6 +68,13 @@ async fn opens_browses_and_closes_a_connection() {
             .contains(&json!({ "name": "postgres" }))
     );
 
+    let (status, answer) = call(&router, "GET", &format!("{path}/database-sizes"), "").await;
+    assert_eq!(status, 200);
+    let sizes = json_body(&answer);
+    let mut sizes = sizes.as_array().unwrap().iter();
+    let size = sizes.find(|size| size["name"] == "postgres").unwrap();
+    assert!(size["sizeBytes"].as_i64().unwrap() > 0);
+
     let schemas = format!("{path}/databases/postgres/schemas");
     let (status, answer) = call(&router, "GET", &schemas, "").await;
     assert_eq!(status, 200);
