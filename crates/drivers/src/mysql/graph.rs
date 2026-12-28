@@ -24,19 +24,31 @@ SELECT 'reference', TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION, COLUMN_NAME,
     REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
 FROM information_schema.KEY_COLUMN_USAGE
 WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
+UNION ALL
+SELECT 'rule', TABLE_NAME, CONSTRAINT_NAME, 0, NULL, UPDATE_RULE, DELETE_RULE, NULL
+FROM information_schema.REFERENTIAL_CONSTRAINTS
+WHERE CONSTRAINT_SCHEMA = ?
 ORDER BY part, table_name, name, position";
 
 pub async fn read(client: &mut Connection, database: &str) -> Result<SchemaGraph, AppError> {
     let keys = client
-        .query::<8>(KEYS, vec![Value::from(database), Value::from(database)])
+        .query::<8>(KEYS, vec![Value::from(database); 3])
         .await?;
     let mut unique: HashMap<(String, String), Vec<Option<String>>> = HashMap::new();
+    let mut rules: HashMap<(String, String), (Option<String>, Option<String>)> = HashMap::new();
     let mut foreign_keys: Vec<GraphForeignKey> = Vec::new();
     for [part, table, name, _, column, a, b, c] in keys {
         let (table, name) = (table.unwrap_or_default(), name.unwrap_or_default());
-        if part.as_deref() == Some("unique") {
-            unique.entry((table, name)).or_default().push(column);
-            continue;
+        match part.as_deref() {
+            Some("unique") => {
+                unique.entry((table, name)).or_default().push(column);
+                continue;
+            }
+            Some("rule") => {
+                rules.insert((table, name), (a, b));
+                continue;
+            }
+            _ => {}
         }
         if foreign_keys
             .last()
@@ -49,6 +61,8 @@ pub async fn read(client: &mut Connection, database: &str) -> Result<SchemaGraph
                 referenced_schema: schema_of(&a.unwrap_or_default(), database),
                 referenced_table: b.unwrap_or_default(),
                 referenced_columns: Vec::new(),
+                on_update: String::new(),
+                on_delete: String::new(),
                 unique: false,
             });
         }
@@ -71,6 +85,11 @@ pub async fn read(client: &mut Connection, database: &str) -> Result<SchemaGraph
             })
         };
         let candidates = unique_by_table.get(key.table.as_str());
+        let (on_update, on_delete) = rules
+            .remove(&(key.table.clone(), key.name.clone()))
+            .unwrap_or_default();
+        key.on_update = on_update.unwrap_or_else(|| "NO ACTION".to_owned());
+        key.on_delete = on_delete.unwrap_or_else(|| "NO ACTION".to_owned());
         key.unique = candidates.is_some_and(|all| all.iter().any(covers));
     }
 

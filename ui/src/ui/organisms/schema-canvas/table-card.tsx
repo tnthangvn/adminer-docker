@@ -1,8 +1,10 @@
 import { ArrowRight, KeyRound } from "lucide-react";
-import { type CSSProperties, memo } from "react";
+import { type CSSProperties, memo, useSyncExternalStore } from "react";
 import type { SchemaCard } from "@/client/schema-layout/layout";
 import type { SchemaColumn, TableNode } from "@/client/schema-layout/model";
 import { shownColumns } from "@/client/schema-layout/place";
+import type { WireFocus } from "@/ui/organisms/schema-canvas/wire-focus";
+import { lineColour } from "@/ui/organisms/schema-canvas/wires";
 import { cn } from "@/ui/utils";
 
 export type Emphasis = "selected" | "near" | "dim";
@@ -11,6 +13,7 @@ export type CardDetail = "block" | "name" | "rows";
 const LONGEST_FONT = 34;
 const SHORTEST_FONT = 14;
 const LETTER = 0.6;
+const MOST_MARKS = 12;
 
 export function columnTone(type: string): string {
   if (/^(small|big)?(int|serial)|^(numeric|decimal|real|double|float|money)/i.test(type)) return "text-num";
@@ -66,6 +69,7 @@ type TableCardProps = {
   emphasis?: Emphasis;
   tint: CSSProperties;
   more: string | null;
+  focus: WireFocus;
 };
 
 export const TableCard = memo(function TableCard({
@@ -77,8 +81,10 @@ export const TableCard = memo(function TableCard({
   emphasis,
   tint,
   more,
+  focus,
 }: TableCardProps) {
   const { name } = table;
+  const marks = useSyncExternalStore(focus.subscribe, () => focus.marksOf(name));
   const style: Record<string, string | number | undefined> = {
     ...(tint as Record<string, string | number>),
     left: card.x,
@@ -93,6 +99,7 @@ export const TableCard = memo(function TableCard({
       className="schema-card"
       data-table={name}
       data-emphasis={emphasis}
+      data-lit={marks !== undefined || undefined}
       data-rows={detail === "rows" || undefined}
       data-join={table.joins !== null || undefined}
       data-shared={table.shared || undefined}
@@ -114,10 +121,17 @@ export const TableCard = memo(function TableCard({
           <div className="pt-0.5 font-mono text-xs leading-5 whitespace-nowrap">
             {shownColumns(table, allColumns).map((column) => {
               const reference = columnReference(table, column.name, schema);
+              const lines = marks?.get(column.name);
               return (
-                <div key={column.name} className="flex h-5 items-center gap-2 px-3">
+                <div
+                  key={column.name}
+                  className="schema-row"
+                  data-lit={lines !== undefined || undefined}
+                  style={lines?.length === 1 ? lineColour(lines[0]!) : undefined}
+                >
                   <ColumnIcon column={column} reference={reference} />
                   <span className="truncate">{column.name}</span>
+                  {lines && <LineMarks colours={lines} />}
                   <span
                     className={cn(
                       "ml-auto min-w-0 shrink-[1000] truncate",
@@ -137,3 +151,15 @@ export const TableCard = memo(function TableCard({
     </div>
   );
 });
+
+function LineMarks({ colours }: { colours: number[] }) {
+  const rest = colours.length - MOST_MARKS;
+  return (
+    <span className="schema-marks">
+      {colours.slice(0, MOST_MARKS).map((colour, i) => (
+        <span key={i} className="schema-mark" style={lineColour(colour)} />
+      ))}
+      {rest > 0 && <span className="pl-0.5 text-[11px] leading-[13px] text-muted">+{rest}</span>}
+    </span>
+  );
+}

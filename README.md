@@ -10,7 +10,7 @@ With PostgreSQL, MySQL, MariaDB and SQLite you can:
 
 - browse, filter and edit rows,
 - create and change tables,
-- see how tables are related on a diagram,
+- see how tables are related on a diagram: each relation has its own colour, point at a line to follow it, click a table to see only the tables it is linked to,
 - run SQL, with or without a database chosen (with SQLite always in the file you opened),
 - import and export data,
 - create and delete databases (not with SQLite).

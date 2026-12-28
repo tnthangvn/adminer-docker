@@ -66,6 +66,8 @@ async fn answers_the_graph_and_the_structure() {
                 "referencedSchema": "public",
                 "referencedTable": "đơn/1",
                 "referencedColumns": ["id"],
+                "onUpdate": "NO ACTION",
+                "onDelete": "CASCADE",
                 "unique": true,
             }],
         })

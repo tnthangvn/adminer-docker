@@ -9,6 +9,8 @@ export type SchemaForeignKey = {
   referencedSchema: string;
   referencedTable: string;
   referencedColumns: string[];
+  onUpdate: string;
+  onDelete: string;
   unique: boolean;
 };
 
@@ -19,6 +21,7 @@ export type SchemaLink = {
   from: string;
   to: string;
   columns: string[];
+  key: SchemaForeignKey;
   unique: boolean;
   viaJoinTable: boolean;
   toSharedTable: boolean;
@@ -81,6 +84,7 @@ export function buildSchemaModel(graph: SchemaGraph, schema: string): SchemaMode
       from: from.name,
       to: to.name,
       columns: key.columns,
+      key,
       unique: key.unique,
       viaJoinTable: from.joins?.includes(to.name) ?? false,
       toSharedTable: to.shared,

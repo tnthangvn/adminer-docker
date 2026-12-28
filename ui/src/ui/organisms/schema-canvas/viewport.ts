@@ -46,6 +46,11 @@ export function betweenViews(from: View, to: View, size: { width: number; height
   return { k, x: along(from.x, to.x, size.width / 2), y: along(from.y, to.y, size.height / 2) };
 }
 
+export function windowStart(middle: number, room: number, total: number): number {
+  if (total <= room) return (total - room) / 2;
+  return Math.min(total - room, Math.max(0, middle - room / 2));
+}
+
 const detailOf = (k: number) => (k < NAMES_FROM ? 0 : k < ROWS_FROM ? 1 : 2);
 
 export function prefersStill(): boolean {
@@ -57,6 +62,7 @@ export class Viewport {
 
   private stage: HTMLElement | null = null;
   private world: HTMLElement | null = null;
+  private readonly flags = new Map<string, string>();
   private view: View = { x: 0, y: 0, k: 1 };
   private settled: Settled = { x: 0, y: 0, k: 1, width: 0, height: 0 };
   private styledZoom = 0;
@@ -84,6 +90,7 @@ export class Viewport {
   attach = (stage: HTMLElement) => {
     this.stage = stage;
     this.world = stage.querySelector<HTMLElement>("[data-world]");
+    for (const [name, value] of this.flags) stage.dataset[name] = value;
     const pointers = new Map<number, Point>();
     let last: Point & { spread: number } = { x: 0, y: 0, spread: 0 };
     let start: Point = last;
@@ -182,26 +189,34 @@ export class Viewport {
     this.move({ k: zoom, x: size.width / 2 - x * zoom, y: size.height / 2 - y * zoom });
   }
 
+  flag(name: string, value: string | null) {
+    if (value === null) this.flags.delete(name);
+    else this.flags.set(name, value);
+    if (!this.stage) return;
+    if (value === null) delete this.stage.dataset[name];
+    else this.stage.dataset[name] = value;
+  }
+
+  locate(clientX: number, clientY: number): View {
+    const bounds = this.stage?.getBoundingClientRect();
+    const { x, y, k } = this.view;
+    return { x: (clientX - (bounds?.left ?? 0) - x) / k, y: (clientY - (bounds?.top ?? 0) - y) / k, k };
+  }
+
+  onScreen(x: number, y: number): DOMRect {
+    const bounds = this.stage?.getBoundingClientRect();
+    const { x: left, y: top, k } = this.view;
+    return DOMRect.fromRect({ x: (bounds?.left ?? 0) + left + x * k, y: (bounds?.top ?? 0) + top + y * k });
+  }
+
+  fitZoom(): number {
+    return frameView(this.content, this.size(), this.readInsets(), 1).k;
+  }
+
   fit = (animate = true) => {
     this.goTo(frameView(this.content, this.size(), this.readInsets(), 1), animate);
     this.touched = false;
   };
-
-  refit() {
-    if (!this.touched) this.fit();
-  }
-
-  reveal(box: Box) {
-    if (!this.touched) return;
-    const { x, y, k } = this.view;
-    const { width, height } = this.size();
-    const insets = this.readInsets();
-    const shift = (start: number, end: number, low: number, high: number) =>
-      start < low || end - start > high - low ? low - start : Math.min(0, high - end);
-    const dx = shift(box.x * k + x, (box.x + box.width) * k + x, insets.left, width - insets.right);
-    const dy = shift(box.y * k + y, (box.y + box.height) * k + y, insets.top, height - insets.bottom);
-    if (dx || dy) this.goTo({ k, x: x + dx, y: y + dy }, true);
-  }
 
   frameBox(box: Box, maxZoom = 1, animate = true) {
     this.goTo(frameView(box, this.size(), this.readInsets(), maxZoom), animate);
@@ -214,6 +229,19 @@ export class Viewport {
     const room = size.height - insets.top - insets.bottom;
     const top = insets.top + Math.max(0, (room - box.height * zoom) / 2);
     this.goTo({ k: zoom, x: middle - (box.x + box.width / 2) * zoom, y: top - box.y * zoom }, animate);
+  }
+
+  centreWithin(box: Box, zoom: number) {
+    const { width, height } = this.size();
+    const { top, right, bottom, left } = this.readInsets();
+    this.goTo(
+      {
+        k: zoom,
+        x: left - windowStart(box.x + box.width / 2, (width - left - right) / zoom, this.content.width) * zoom,
+        y: top - windowStart(box.y + box.height / 2, (height - top - bottom) / zoom, this.content.height) * zoom,
+      },
+      false,
+    );
   }
 
   lookAt(x: number, y: number) {

@@ -8,6 +8,8 @@
 export interface GraphForeignKey {
   columns: string[];
   name: string;
+  onDelete: string;
+  onUpdate: string;
   referencedColumns: string[];
   referencedSchema: string;
   referencedTable: string;

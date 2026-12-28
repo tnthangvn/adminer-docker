@@ -8382,6 +8382,8 @@
           "referencedSchema",
           "referencedTable",
           "referencedColumns",
+          "onUpdate",
+          "onDelete",
           "unique"
         ],
         "properties": {
@@ -8392,6 +8394,12 @@
             }
           },
           "name": {
+            "type": "string"
+          },
+          "onDelete": {
+            "type": "string"
+          },
+          "onUpdate": {
             "type": "string"
           },
           "referencedColumns": {

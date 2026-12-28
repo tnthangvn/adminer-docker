@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { column, FAKE_SCHEMA, foreignKey, table } from "@/client/schema-layout/fake-graph";
 import { buildSchemaModel } from "@/client/schema-layout/model";
-import { describeRelations, relatedTables } from "@/client/schema-layout/relations";
+import { describeLink, describeRelations, linkLabel } from "@/client/schema-layout/relations";
 
 const model = buildSchemaModel(
   {
@@ -44,6 +44,36 @@ it("describes each side of a link, and many-to-many through the join table", () 
   expect(log.outside).toMatchObject([{ schema: "archive", table: "box", via: "box_id" }]);
 });
 
-it("lists a table together with the tables one link away", () => {
-  expect([...relatedTables(model, ["beacon", null])].toSorted()).toEqual(["beacon", "vessel_beacon"]);
+it("describes a relation with its columns in key order", () => {
+  const composite = buildSchemaModel(
+    {
+      tables: [
+        table("berth", [column("dock", "text"), column("slot")]),
+        table("booking", [column("slot_no"), column("dock_code", "text", { nullable: true })]),
+      ],
+      foreignKeys: [
+        foreignKey("booking", ["dock_code", "slot_no"], "berth", { referencedColumns: ["dock", "slot"] }),
+        foreignKey("berth", ["id"], "berth", { unique: true }),
+      ],
+    },
+    FAKE_SCHEMA,
+  );
+  const [own, booking] = composite.links;
+  expect(describeLink(composite, booking!)).toEqual({
+    kind: "n-1",
+    joins: null,
+    pairs: [
+      { from: "dock_code", to: "dock" },
+      { from: "slot_no", to: "slot" },
+    ],
+    optional: ["dock_code"],
+  });
+  expect(linkLabel(booking!)).toBe("booking.(dock_code, slot_no) → berth.(dock, slot)");
+  expect(linkLabel(own!)).toBe("berth.id → berth.id");
+  expect(describeLink(composite, own!)).toMatchObject({ kind: "1-1", optional: [] });
+});
+
+it("names both sides of a join table", () => {
+  const link = model.links.find(({ from, to }) => from === "vessel_beacon" && to === "beacon")!;
+  expect(describeLink(model, link).joins?.toSorted()).toEqual(["beacon", "vessel"]);
 });
