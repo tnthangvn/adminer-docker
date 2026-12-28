@@ -91,6 +91,8 @@ pub fn read(connection: &Connection) -> Result<SchemaGraph, AppError> {
                 referenced_schema: SCHEMA.to_owned(),
                 referenced_table: referenced_table.clone(),
                 referenced_columns: referenced_columns(connection, key)?,
+                on_update: key.on_update.clone(),
+                on_delete: key.on_delete.clone(),
                 unique,
             });
         }

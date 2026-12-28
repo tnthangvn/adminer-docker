@@ -44,6 +44,8 @@ pub struct GraphForeignKey {
     pub referenced_schema: String,
     pub referenced_table: String,
     pub referenced_columns: Vec<String>,
+    pub on_update: String,
+    pub on_delete: String,
     pub unique: bool,
 }
 

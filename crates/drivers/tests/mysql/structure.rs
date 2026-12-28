@@ -25,10 +25,11 @@ async fn draws_tables_and_foreign_keys() {
             CONSTRAINT person_place FOREIGN KEY (place_id) REFERENCES ig_test_graph_other.place (id)
         );
         CREATE TABLE profile (person_id bigint PRIMARY KEY,
-            CONSTRAINT profile_person FOREIGN KEY (person_id) REFERENCES person (id));
+            CONSTRAINT profile_person FOREIGN KEY (person_id) REFERENCES person (id)
+                ON DELETE CASCADE ON UPDATE CASCADE);
         CREATE TABLE badge (id int, person_id bigint, other_id bigint, UNIQUE (person_id), UNIQUE (other_id, id),
             CONSTRAINT badge_person FOREIGN KEY (person_id) REFERENCES person (id),
-            CONSTRAINT badge_other FOREIGN KEY (other_id) REFERENCES person (id));
+            CONSTRAINT badge_other FOREIGN KEY (other_id) REFERENCES person (id) ON DELETE SET NULL);
         CREATE TABLE tag (kind varchar(5), code varchar(5), PRIMARY KEY (code, kind));
         CREATE TABLE person_tag (person_id bigint, code varchar(5), kind varchar(5), PRIMARY KEY (person_id, code, kind),
             CONSTRAINT person_tag_tag FOREIGN KEY (code, kind) REFERENCES tag (code, kind));
@@ -78,6 +79,13 @@ async fn draws_tables_and_foreign_keys() {
     let pair = key(keys, "person_tag_tag");
     assert_eq!(pair.columns, ["code", "kind"]);
     assert_eq!(pair.referenced_columns, ["code", "kind"]);
+    let rules = |name| {
+        let key = key(keys, name);
+        (key.on_delete.as_str(), key.on_update.as_str())
+    };
+    assert_eq!(rules("profile_person"), ("CASCADE", "CASCADE"));
+    assert_eq!(rules("badge_other").0, "SET NULL");
+    assert!(["NO ACTION", "RESTRICT"].contains(&rules("person_manager").0));
     let unique: Vec<_> = keys
         .iter()
         .filter(|key| key.unique)

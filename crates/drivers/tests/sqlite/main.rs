@@ -1034,6 +1034,8 @@ async fn reads_the_structure_and_the_graph() {
             referenced_schema: "-".to_owned(),
             referenced_table: "shop".to_owned(),
             referenced_columns: vec!["id".to_owned()],
+            on_update: "NO ACTION".to_owned(),
+            on_delete: "CASCADE".to_owned(),
             unique: false,
         }]
     );
