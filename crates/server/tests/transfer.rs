@@ -334,3 +334,84 @@ async fn reads_uploads() {
         .await;
     assert_eq!(status, 400);
 }
+
+#[tokio::test]
+async fn restores_a_dump() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let api = Api::open(&url, "ig_server_archive", "SELECT 1").await;
+    let dump = include_bytes!("../../drivers/tests/support/archives/16-zstd.dump");
+    let packed = gzip(dump);
+    for (content, is_complete) in [
+        (dump.to_vec(), true),
+        (packed.clone(), true),
+        (dump[..9000].to_vec(), false),
+        (packed[..3000].to_vec(), false),
+    ] {
+        let (status, answer) = api.upload("/archive", content).await;
+        let archive = &answer["archive"];
+        assert_eq!((status, &archive["database"]), (200, &json!("Cửa hàng")));
+        assert_eq!(archive["complete"], is_complete, "{answer}");
+    }
+    let (status, answer) = api.upload("/archive", "SELECT 1").await;
+    assert_eq!((status, answer), (200, json!({ "archive": null })));
+    let mut other_version = dump.to_vec();
+    other_version[6] = 99;
+    let (status, answer) = api.upload("/archive", other_version).await;
+    assert_eq!(status, 422);
+    assert_eq!(answer["error"]["code"], "IMPORT.ARCHIVE_VERSION");
+
+    let path = "/import?schema=public&stopOnError=true&transaction=true";
+    let (status, report) = api.upload(path, packed).await;
+    assert_eq!((status, &report["failed"]), (200, &json!(0)), "{report}");
+    assert_eq!(report["archive"]["contents"]["tables"], 11);
+    assert_eq!(report["archive"]["committed"], true);
+    assert_eq!(report["archive"]["notes"][0]["kind"], "privileges");
+    let (_, report) = api.upload(path, dump.to_vec()).await;
+    assert_eq!(report["failed"], 1);
+    assert_eq!(report["archive"]["committed"], false);
+    assert!(report["errors"][0]["object"].is_string(), "{report}");
+    let replace = format!("{path}&replace=true");
+    let (_, report) = api.upload(&replace, dump.to_vec()).await;
+    assert_eq!(report["failed"], 0, "{report}");
+    assert_eq!(api.count("SELECT count(*) FROM parts.big").await, 300);
+}
+
+#[tokio::test]
+async fn exports_a_dump() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let setup = "CREATE TABLE t (id int PRIMARY KEY); INSERT INTO t VALUES (1), (2);
+        CREATE FOREIGN DATA WRAPPER far; SELECT lo_create(7)";
+    let api = Api::open(&url, "ig_server_dump", setup).await;
+    let whole = json!({ "schema": "public", "wholeDatabase": true });
+    let request = |scope: &Value, format: &str| json!({ "scope": scope, "format": format, "gzip": true, "dropExisting": false });
+    let (kind, name, content) = api.download(request(&whole, "dump")).await;
+    assert_eq!(kind, "application/octet-stream");
+    assert!(name.contains("filename=\"ig_server_dump.dump\""), "{name}");
+    assert!(content.starts_with(b"PGDMP"));
+    let table = json!({ "schema": "public", "tables": [
+        { "name": "t", "structure": true, "data": true },
+    ] });
+    let (_, name, _) = api.download(request(&table, "dump")).await;
+    assert!(name.contains("filename=\"t.dump\""), "{name}");
+    let (status, answer) = api.post("/export", request(&whole, "sql")).await;
+    assert_eq!((status, answer), (400, error_body("REQUEST.INVALID")));
+
+    let (status, answer) = api.post("/export/left-out", whole).await;
+    let expected = json!({ "objects": ["foreign-data wrapper far"], "largeObjects": 0 });
+    assert_eq!((status, answer), (200, expected));
+    let (_, answer) = api.post("/export/left-out", table).await;
+    assert_eq!(answer, json!({ "objects": [], "largeObjects": 1 }));
+    let (status, _) = api
+        .post("/export/left-out", json!({ "schema": "public" }))
+        .await;
+    assert_eq!(status, 400);
+
+    let path = "/import?schema=public&stopOnError=true&transaction=true&replace=true";
+    let (status, report) = api.upload(path, content).await;
+    assert_eq!((status, &report["failed"]), (200, &json!(0)), "{report}");
+    assert_eq!(api.count("SELECT count(*) FROM t").await, 2);
+}

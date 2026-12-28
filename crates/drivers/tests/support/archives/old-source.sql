@@ -1,0 +1,12 @@
+CREATE SCHEMA parts;
+CREATE TYPE parts.state AS ENUM ('new', 'done');
+CREATE TABLE customer (id serial PRIMARY KEY, name text, state parts.state DEFAULT 'new');
+CREATE TABLE parts.item (id int PRIMARY KEY, customer int REFERENCES customer, body bytea);
+CREATE INDEX item_customer ON parts.item (customer);
+CREATE VIEW parts.named AS SELECT i.id, c.name FROM parts.item i JOIN customer c ON c.id = i.customer;
+CREATE FUNCTION parts.touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END';
+INSERT INTO customer (name) VALUES ('Ann'), (NULL), ('Đủ dấu');
+INSERT INTO parts.item VALUES (1, 1, '\x00ff'), (2, 3, '');
+CREATE TRIGGER item_touch BEFORE INSERT ON parts.item FOR EACH ROW EXECUTE PROCEDURE parts.touch();
+SELECT lo_create(77);
+SELECT lo_put(77, 0, '\x0102ff');

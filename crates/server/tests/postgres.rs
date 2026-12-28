@@ -51,6 +51,7 @@ async fn opens_browses_and_closes_a_connection() {
                 "keys": false,
                 "regex": true,
                 "dropDatabases": true, "createDatabases": true, "serverSql": true,
+                "dump": true,
             },
         })
     );

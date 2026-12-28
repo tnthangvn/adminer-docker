@@ -334,6 +334,8 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | TLS tới database | Kết nối được mã hoá nhưng chứng chỉ không được kiểm tra. Xem [Bảo mật](#bảo-mật) |
 | Mật khẩu truy cập | Phiên hết hạn sau 12 giờ không dùng. Phần bạn đang gõ dở khi đó sẽ mất |
 | Export | File `.sql` không có owner, quyền và definer. Đầu file có liệt kê những gì bị bỏ ra. Dữ liệu PostgreSQL được ghi bằng `COPY`, không phải `INSERT` |
+| Export file `.dump` | Chỉ từ PostgreSQL: một hoặc nhiều bảng, một schema hoặc cả database, khôi phục được bằng ứng dụng này hoặc `pg_restore` từ bản 12. File không có owner, quyền, role, tablespace, user mapping, publication, subscription, ngôn ngữ và foreign data wrapper tự tạo, cài đặt của database và dữ liệu của foreign table. Large object chỉ có khi export cả database. Form liệt kê những gì bị bỏ ra trước khi bạn bắt đầu |
+| Import file `.dump` | File của `pg_dump -Fc` từ PostgreSQL 9.0 đến 18, vào PostgreSQL. File được khôi phục vào database đang mở, không có owner, quyền, tablespace và thống kê của bộ lập kế hoạch. Không hỗ trợ file `.tar` và thư mục của `pg_dump` |
 | Kết quả của trang SQL | Nhiều nhất 10.000 dòng cho mỗi câu lệnh |
 | File trong một ô | Nhiều nhất 64 MB |
 | MySQL và MariaDB: hoàn tác | Server lưu ngay các thay đổi cấu trúc, ví dụ `CREATE TABLE`. Các thay đổi đó vẫn còn, kể cả khi bạn chạy trong một transaction và bị lỗi. Bảng không có transaction, như MyISAM và MEMORY, thì giữ lại mọi thay đổi |

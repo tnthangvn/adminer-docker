@@ -81,6 +81,8 @@ pub struct Relation {
     pub triggers: Vec<Trigger>,
     pub partitions: Vec<Partition>,
     pub parents: Vec<Parent>,
+    #[serde(default)]
+    pub inherits: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -386,6 +388,9 @@ pub fn create_relation(relation: &Relation) -> Vec<String> {
         "CREATE {unlogged}{kind} {name} {}",
         block(columns.chain(constraints.map(Check::clause)))
     );
+    if !relation.inherits.is_empty() {
+        table.push_str(&format!("\nINHERITS ({})", relation.inherits.join(", ")));
+    }
     if let Some(key) = &relation.partition_key {
         table.push_str(&format!("\nPARTITION BY {key}"));
     }

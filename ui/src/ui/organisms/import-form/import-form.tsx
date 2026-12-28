@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ImportProgress } from "@/client/api/generated/model";
+import type { ArchiveContents, ImportProgress } from "@/client/api/generated/model";
 import { formatNumber } from "@/client/format";
 import type { ImportRequest, ImportResult } from "@/client/hooks/use-import";
 import { useLocale } from "@/client/hooks/use-locale";
@@ -10,6 +10,7 @@ import { Field } from "@/ui/molecules/field";
 import { SearchSelect } from "@/ui/molecules/search-select";
 import { Segmented } from "@/ui/molecules/segmented";
 import { TransferProgress } from "@/ui/organisms/export-form/transfer-progress";
+import { ArchiveSummary } from "@/ui/organisms/import-form/archive-summary";
 import { FileDrop } from "@/ui/organisms/import-form/file-drop";
 import { formatOf, tableNamedLike } from "@/ui/organisms/import-form/import-file";
 import { ImportOutcome } from "@/ui/organisms/import-form/import-outcome";
@@ -21,26 +22,36 @@ export type ImportStatus =
   | { state: "done"; result: ImportResult; isUndone: boolean }
   | { state: "failed"; message: string; detail?: string | null; progress?: ImportProgress | null };
 
+export type ArchiveStatus =
+  | { state: "none" }
+  | { state: "reading" }
+  | { state: "read"; contents: ArchiveContents }
+  | { state: "refused"; message: string; detail?: string | null };
+
 export type ImportFormProps = {
   place: string;
+  database: string;
+  archive: ArchiveStatus;
   commitsItself?: boolean;
   tables: string[];
   initialTable?: string;
   status: ImportStatus;
   onImport: (request: ImportRequest) => void;
   onCancel: () => void;
-  onReset: () => void;
+  onChoose: (file: File | null) => void;
 };
 
 export function ImportForm({
   place,
+  database,
+  archive,
   commitsItself = false,
   tables,
   initialTable = "",
   status,
   onImport,
   onCancel,
-  onReset,
+  onChoose,
 }: ImportFormProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
@@ -52,6 +63,7 @@ export function ImportForm({
   const [mode, setMode] = useState<"insert" | "upsert">("insert");
   const [stopOnError, setStopOnError] = useState(true);
   const [transaction, setTransaction] = useState(true);
+  const [replace, setReplace] = useState(false);
 
   const format = file && formatOf(file.name);
   const running = status.state === "running";
@@ -59,17 +71,30 @@ export function ImportForm({
     ? t("transfer.import.nothingChosen")
     : format !== "sql" && !table
       ? t("transfer.import.tableNeeded")
-      : null;
+      : archive.state === "reading"
+        ? t("transfer.archive.reading")
+        : archive.state === "refused"
+          ? t("transfer.archive.refused")
+          : null;
+  const isArchive = format === "sql" && archive.state === "read";
 
   const choose = (next: File | null) => {
     setFile(next);
     if (next && !table) setTable(tableNamedLike(next.name, tables));
-    onReset();
+    setReplace(false);
+    onChoose(next);
   };
   const submit = () => {
     if (!file || !format || reason || running) return;
-    if (format === "sql") onImport({ kind: "sql", file, stopOnError: transaction || stopOnError, transaction });
-    else onImport({ kind: "rows", file, table, format, header, mode });
+    if (format === "sql") {
+      onImport({
+        kind: "sql",
+        file,
+        stopOnError: transaction || stopOnError,
+        transaction,
+        replace: isArchive && replace,
+      });
+    } else onImport({ kind: "rows", file, table, format, header, mode });
   };
 
   return (
@@ -82,6 +107,21 @@ export function ImportForm({
     >
       <h1 className="text-lg font-semibold wrap-anywhere">{t("transfer.import.title", { name: place })}</h1>
       <FileDrop file={file} disabled={running} onFile={choose} />
+      {isArchive && status.state !== "done" && (
+        <>
+          <ArchiveSummary contents={archive.contents} />
+          <div className="flex flex-col gap-1">
+            <p>{t("transfer.archive.target", { name: database })}</p>
+            <p className="text-xs text-muted">{t("transfer.archive.ignored")}</p>
+          </div>
+        </>
+      )}
+      {format === "sql" && archive.state === "refused" && (
+        <div role="alert">
+          <p className="text-bin">{archive.message}</p>
+          <ErrorDetail>{archive.detail}</ErrorDetail>
+        </div>
+      )}
       {format === "sql" && (
         <fieldset disabled={running} className="flex min-w-0 flex-col gap-2 disabled:opacity-60">
           <legend className="sr-only">{t("transfer.import.title", { name: place })}</legend>
@@ -93,6 +133,20 @@ export function ImportForm({
           />
           {!transaction && (
             <CheckboxField label={t("transfer.import.stopOnError")} checked={stopOnError} onChange={setStopOnError} />
+          )}
+          {isArchive && (
+            <CheckboxField
+              label={t("transfer.archive.replace")}
+              hint={t("transfer.archive.replaceHint")}
+              checked={replace}
+              onChange={setReplace}
+            />
+          )}
+          {isArchive && replace && (
+            <p role="alert" className="rounded-[7px] border border-bin px-3 py-2 text-bin">
+              {t("transfer.archive.replaceWarning", { name: database })}
+              {!transaction && ` ${t("transfer.archive.replaceNoUndo")}`}
+            </p>
           )}
         </fieldset>
       )}

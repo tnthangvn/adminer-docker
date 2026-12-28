@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ExportFormat } from "@/client/api/generated/model";
 import { matchesName } from "@/client/table-list";
-import { type ExportTable, hasDataIn } from "@/ui/organisms/export-form/export-request";
+import { type ExportTable, hasDataIn, hasStructureIn } from "@/ui/organisms/export-form/export-request";
 import { Input } from "@/ui/primitives/input";
 import { cn } from "@/ui/utils";
 
@@ -24,7 +24,7 @@ export function ExportTables({ tables, format, chosen, onChoose }: ExportTablesP
   const [filter, setFilter] = useState("");
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const shown = tables.filter(({ name }) => matchesName(name, filter));
-  const columns: Column[] = format === "sql" ? ["structure", "data"] : ["data"];
+  const columns: Column[] = hasStructureIn(format) ? ["structure", "data"] : ["data"];
   const layout = cn(ROW, columns.length > 1 ? "grid-cols-[minmax(0,1fr)_84px_84px]" : "grid-cols-[minmax(0,1fr)_84px]");
   const rows = useVirtualizer({
     count: shown.length,

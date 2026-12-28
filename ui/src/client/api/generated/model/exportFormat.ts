@@ -13,4 +13,5 @@ export const ExportFormat = {
   csv: 'csv',
   tsv: 'tsv',
   json: 'json',
+  dump: 'dump',
 } as const;

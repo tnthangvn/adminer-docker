@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod dump;
+
 use std::{
     env,
     io::{self, Write},

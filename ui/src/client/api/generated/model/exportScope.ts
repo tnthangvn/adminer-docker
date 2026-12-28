@@ -10,4 +10,5 @@ export interface ExportScope {
   everything?: boolean;
   schema: string;
   tables?: ExportedTable[];
+  wholeDatabase?: boolean;
 }

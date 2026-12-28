@@ -9,4 +9,5 @@ export type ImportSqlParams = {
   schema: string;
   stopOnError: boolean;
   transaction: boolean;
+  replace?: boolean;
 };

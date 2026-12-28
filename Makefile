@@ -101,7 +101,7 @@ test: ## Run the Rust and UI tests
 
 .PHONY: test-db
 test-db: ## Run the database and SSH tests against temporary containers
-	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres --test databases --test rows --test structure --test alter --test query --test transfer
+	@crates/drivers/tests/with-postgres.sh cargo test --locked --package ig-drivers --package ig-server --test postgres --test databases --test rows --test structure --test alter --test query --test transfer --test archive
 	@crates/drivers/tests/with-mysql.sh cargo test --locked --package ig-drivers --package ig-server --test mysql
 	@MYSQL_IMAGE=mariadb:11 MYSQL_TLS=off MYSQL_SQL_MODE=ANSI_QUOTES,NO_BACKSLASH_ESCAPES \
 		crates/drivers/tests/with-mysql.sh cargo test --locked --package ig-drivers --package ig-server --test mysql

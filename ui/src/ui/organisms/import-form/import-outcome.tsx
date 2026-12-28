@@ -1,7 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/client/format";
+import type { ArchiveReport, ImportNote } from "@/client/api/generated/model";
 import type { ImportResult } from "@/client/hooks/use-import";
 import { useLocale } from "@/client/hooks/use-locale";
+import { ErrorDetail } from "@/ui/molecules/error-detail";
+import { ArchiveSummary } from "@/ui/organisms/import-form/archive-summary";
 import { HeaderCell, Table } from "@/ui/primitives/table";
 
 const CELL = "border-b border-rule px-3 py-2 align-top";
@@ -21,7 +24,7 @@ export function ImportOutcome({ result, isUndone, commitsItself }: ImportOutcome
     );
   }
 
-  const { statements, failed, errors, elapsedMs } = result;
+  const { statements, failed, errors, elapsedMs, archive } = result;
   return (
     <div className="flex flex-col gap-3">
       <div role="status">
@@ -42,15 +45,23 @@ export function ImportOutcome({ result, isUndone, commitsItself }: ImportOutcome
           <Table aria-label={t("transfer.import.errors")}>
             <thead>
               <tr>
-                <HeaderCell className="w-20 text-right">{t("transfer.import.line")}</HeaderCell>
+                {archive ? (
+                  <HeaderCell>{t("transfer.archive.object")}</HeaderCell>
+                ) : (
+                  <HeaderCell className="w-20 text-right">{t("transfer.import.line")}</HeaderCell>
+                )}
                 <HeaderCell className="w-24 text-right max-tablet:hidden">{t("transfer.import.statement")}</HeaderCell>
                 <HeaderCell>{t("transfer.import.message")}</HeaderCell>
               </tr>
             </thead>
             <tbody>
-              {errors.map(({ statement, line, message }) => (
+              {errors.map(({ statement, line, object, message }) => (
                 <tr key={statement}>
-                  <td className={`${CELL} text-right font-mono text-num`}>{formatNumber(line, locale)}</td>
+                  {archive ? (
+                    <td className={`${CELL} min-w-28 font-mono wrap-anywhere`}>{object}</td>
+                  ) : (
+                    <td className={`${CELL} text-right font-mono text-num`}>{formatNumber(line, locale)}</td>
+                  )}
                   <td className={`${CELL} text-right font-mono text-num max-tablet:hidden`}>
                     {formatNumber(statement, locale)}
                   </td>
@@ -61,6 +72,37 @@ export function ImportOutcome({ result, isUndone, commitsItself }: ImportOutcome
           </Table>
         </div>
       )}
+      {archive && <ArchiveOutcome report={archive} />}
     </div>
+  );
+}
+
+function ArchiveOutcome({ report: { contents, notes } }: { report: ArchiveReport }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {notes.length > 0 && (
+        <section aria-label={t("transfer.archive.notes")} className="flex flex-col gap-1">
+          <h2 className="font-semibold">{t("transfer.archive.notes")}</h2>
+          <ul className="flex list-disc flex-col gap-1 pl-5">
+            {notes.map((note) => (
+              <Note key={`${note.kind} ${note.object}`} note={note} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <ArchiveSummary contents={contents} />
+    </>
+  );
+}
+
+function Note({ note: { kind, count, object, message } }: { note: ImportNote }) {
+  const { t } = useTranslation();
+  const { locale } = useLocale();
+  return (
+    <li className="wrap-anywhere">
+      {t(`transfer.archive.note.${kind}`, { count, value: formatNumber(count, locale), object })}
+      <ErrorDetail>{message}</ErrorDetail>
+    </li>
   );
 }

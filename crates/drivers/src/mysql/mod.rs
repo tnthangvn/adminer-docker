@@ -33,12 +33,13 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedDatabase, ApprovedTableChange, ByteSink, ByteSource, CellPath, ColumnTypes, Database,
-    DatabaseDraft, DatabaseDriver, DatabaseError, DatabaseOptions, DatabasePreview, DatabaseSize,
-    ErrorCode, ExportRequest, FileVersion, Filter, ImportedRows, InsertedRow, RowCells, RowCount,
-    RowDriver, RowImport, RowKey, RowPage, RowSearch, RowUpdate, RowValues, Schema, SchemaDriver,
-    SchemaGraph, SqlDriver, SqlImport, SqlImportReport, Structure, Table, TableAction, TableChange,
-    TableChangePreview, TableColumns, TableMove, TablePath, TextMatches, TransferDriver,
+    ApprovedDatabase, ApprovedTableChange, ArchiveContents, ByteSink, ByteSource, CellPath,
+    ColumnTypes, Database, DatabaseDraft, DatabaseDriver, DatabaseError, DatabaseOptions,
+    DatabasePreview, DatabaseSize, ErrorCode, ExportRequest, FileVersion, Filter, ImportedRows,
+    InsertedRow, RowCells, RowCount, RowDriver, RowImport, RowKey, RowPage, RowSearch, RowUpdate,
+    RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, SqlImport, SqlImportReport, Structure,
+    Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath,
+    TextMatches, TransferDriver,
 };
 
 use self::{
@@ -47,7 +48,11 @@ use self::{
     relation::Relation,
     session::Session,
 };
-use crate::{Dialer, Driver, Login, address::ServerAddress, transfer::RunningQueries};
+use crate::{
+    Dialer, Driver, Login,
+    address::ServerAddress,
+    transfer::{Recognised, RunningQueries},
+};
 
 const DEFAULT_PORT: u16 = 3306;
 const SCHEMA: &str = "-";
@@ -401,11 +406,20 @@ impl TransferDriver for Mysql {
         options: &SqlImport,
         source: &mut dyn ByteSource,
     ) -> Result<SqlImportReport, AppError> {
+        let mut source = Recognised::text(source).await?;
         let link = self.link.for_database(Some(database));
         let mut session = Session::open(link, Some(&options.schema)).await?;
-        let report = import::import_sql(&mut session, options, source).await?;
+        let report = import::import_sql(&mut session, options, &mut source).await?;
         session.close().await;
         Ok(report)
+    }
+
+    async fn read_archive(
+        &self,
+        source: &mut dyn ByteSource,
+    ) -> Result<Option<ArchiveContents>, AppError> {
+        Recognised::text(source).await?;
+        Ok(None)
     }
 
     async fn import_rows(

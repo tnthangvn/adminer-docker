@@ -13,7 +13,22 @@ use ig_core::{AppError, ByteSource, ErrorCode, SqlImportError, SqlImportReport};
 use tokio::sync::oneshot;
 
 const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
-const MAX_ERRORS: usize = 100;
+pub const MAX_ERRORS: usize = 100;
+pub const ARCHIVE_START: &[u8] = b"PGDMP";
+const START_BYTES: usize = 512;
+const TAR_MARK_AT: usize = 257;
+const TAR_MARK: &[u8] = b"ustar";
+const TAR_CONTENTS: &[u8] = b"toc.dat\0";
+const OTHER_FORMATS: [&[u8]; 8] = [
+    b"PK\x03\x04",
+    b"BZh",
+    b"\xFD7zXZ\0",
+    b"7z\xBC\xAF\x27\x1C",
+    b"\x28\xB5\x2F\xFD",
+    b"\x04\x22\x4D\x18",
+    b"SQLite format 3\0",
+    b"%PDF-",
+];
 #[cfg(any(feature = "mysql", feature = "postgres", feature = "sqlite"))]
 pub const ONLY_FILTERED: &str = "-- Only the filtered rows\n";
 #[cfg(any(feature = "mysql", feature = "postgres"))]
@@ -92,6 +107,82 @@ impl<'a> Text<'a> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Text,
+    Archive,
+}
+
+pub struct Recognised<'a> {
+    pub kind: FileKind,
+    start: Option<Bytes>,
+    failure: Option<AppError>,
+    source: &'a mut dyn ByteSource,
+}
+
+impl<'a> Recognised<'a> {
+    pub async fn read(source: &'a mut dyn ByteSource) -> Result<Self, AppError> {
+        let mut start = BytesMut::new();
+        let mut failure = None;
+        while start.len() < START_BYTES {
+            match source.next().await {
+                Ok(Some(chunk)) => start.extend_from_slice(&chunk),
+                Ok(None) => break,
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+        Ok(Self {
+            kind: kind_of(&start)?,
+            start: Some(start.freeze()),
+            failure,
+            source,
+        })
+    }
+
+    #[cfg(any(feature = "mysql", feature = "sqlite"))]
+    pub async fn text(source: &'a mut dyn ByteSource) -> Result<Self, AppError> {
+        let recognised = Self::read(source).await?;
+        match recognised.kind {
+            FileKind::Text => Ok(recognised),
+            FileKind::Archive => Err(ErrorCode::ArchiveNeedsPostgres.into()),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl ByteSource for Recognised<'_> {
+    async fn next(&mut self) -> Result<Option<Bytes>, AppError> {
+        if let Some(start) = self.start.take()
+            && !start.is_empty()
+        {
+            return Ok(Some(start));
+        }
+        match self.failure.take() {
+            Some(error) => Err(error),
+            None => self.source.next().await,
+        }
+    }
+}
+
+fn kind_of(start: &[u8]) -> Result<FileKind, AppError> {
+    if start.starts_with(ARCHIVE_START) {
+        return Ok(FileKind::Archive);
+    }
+    let is_tar = start
+        .get(TAR_MARK_AT..)
+        .is_some_and(|rest| rest.starts_with(TAR_MARK));
+    if is_tar || start.starts_with(TAR_CONTENTS) {
+        return Err(ErrorCode::TarArchive.into());
+    }
+    if OTHER_FORMATS.iter().any(|other| start.starts_with(other)) {
+        return Err(ErrorCode::UnknownFormat.into());
+    }
+    Ok(FileKind::Text)
+}
+
 pub struct WholeText(Option<Bytes>);
 
 impl WholeText {
@@ -119,6 +210,7 @@ pub fn record(report: &mut SqlImportReport, line: u64, outcome: Result<(), Strin
             report.errors.push(SqlImportError {
                 statement: report.statements,
                 line,
+                object: None,
                 message,
             });
         }
@@ -147,7 +239,10 @@ impl Saved {
     }
 
     pub fn explain(&self, error: AppError, report: &SqlImportReport) -> AppError {
-        if error.code != ErrorCode::ImportUnreadable {
+        if !matches!(
+            error.code,
+            ErrorCode::ImportUnreadable | ErrorCode::ArchiveOrder
+        ) {
             return error;
         }
         error.with_progress(ImportProgress {
@@ -419,6 +514,59 @@ mod tests {
             String::from_utf8(output).unwrap(),
             "\"a\\\"\\\\\\n\\u0001đ\""
         );
+    }
+
+    struct Steps(Vec<Result<Bytes, AppError>>);
+
+    #[async_trait::async_trait]
+    impl ByteSource for Steps {
+        async fn next(&mut self) -> Result<Option<Bytes>, AppError> {
+            self.0.pop().transpose()
+        }
+    }
+
+    #[test]
+    fn recognises_a_file_by_its_content() {
+        let mut tar = vec![0; 512];
+        tar[..5].copy_from_slice(b"a.sql");
+        assert_eq!(kind_of(&tar), Ok(FileKind::Text));
+        tar[257..262].copy_from_slice(b"ustar");
+        for (start, expected) in [
+            (&b"PGDMP\x01\x0e"[..], Ok(FileKind::Archive)),
+            (b"PGDM", Ok(FileKind::Text)),
+            (b"", Ok(FileKind::Text)),
+            (b"\xEF\xBB\xBFSELECT 1", Ok(FileKind::Text)),
+            (b"--\n-- PostgreSQL database dump", Ok(FileKind::Text)),
+            (b"toc.dat\0\0\0", Err(ErrorCode::TarArchive)),
+            (&tar, Err(ErrorCode::TarArchive)),
+            (b"PK\x03\x04", Err(ErrorCode::UnknownFormat)),
+            (b"\x28\xB5\x2F\xFD\0", Err(ErrorCode::UnknownFormat)),
+        ] {
+            assert_eq!(
+                kind_of(start),
+                expected.map_err(AppError::from),
+                "{start:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_recognised_file_is_read_whole_and_fails_where_it_failed() {
+        let cut_off = || Err(ErrorCode::ImportUnreadable.into());
+        let mut source = Steps(vec![
+            cut_off(),
+            Ok(Bytes::from_static(b"SELECT 1;")),
+            Ok(Bytes::from_static(b"PG")),
+        ]);
+        let mut file = Recognised::read(&mut source).await.unwrap();
+        assert_eq!(file.next().await.unwrap().unwrap(), "PGSELECT 1;");
+        let error = file.next().await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::ImportUnreadable);
+        assert_eq!(file.next().await, Ok(None));
+
+        let mut source = Steps(vec![Ok(Bytes::from_static(b"PGDMP"))]);
+        let error = Recognised::text(&mut source).await.err().unwrap();
+        assert_eq!(error.code, ErrorCode::ArchiveNeedsPostgres);
     }
 
     #[test]

@@ -9,14 +9,14 @@ import { upload } from "@/client/api/upload";
 import type { SchemaAddress } from "@/client/paths";
 
 export type ImportRequest =
-  | { kind: "sql"; file: File; stopOnError: boolean; transaction: boolean }
+  | { kind: "sql"; file: File; stopOnError: boolean; transaction: boolean; replace: boolean }
   | ({ kind: "rows"; file: File; table: string } & ImportRowsParams);
 export type ImportResult = SqlImportReport | ImportedRows;
 
 function urlOf({ connectionId, database, schema }: SchemaAddress, request: ImportRequest): string {
   if (request.kind === "sql") {
-    const { stopOnError, transaction } = request;
-    return getImportSqlUrl(connectionId, database, { schema, stopOnError, transaction });
+    const { stopOnError, transaction, replace } = request;
+    return getImportSqlUrl(connectionId, database, { schema, stopOnError, transaction, replace });
   }
   const { table, format, header, mode } = request;
   return getImportRowsUrl(connectionId, database, schema, table, { format, header, mode });

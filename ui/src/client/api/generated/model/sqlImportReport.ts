@@ -4,9 +4,11 @@
  * Adminer Instrument
  * OpenAPI spec version: 1.2.0
  */
+import type { ArchiveReport } from './archiveReport';
 import type { SqlImportError } from './sqlImportError';
 
 export interface SqlImportReport {
+  archive?: ArchiveReport | null;
   /** @minimum 0 */
   elapsedMs: number;
   /** @maxItems 100 */

@@ -33,7 +33,7 @@ async fn serves_a_mysql_database() {
     assert_eq!(status, 201, "{connection}");
     let capabilities = json!({
         "sql": true, "schemas": false, "structure": true, "alter": true, "keys": false, "regex": true,
-        "dropDatabases": true, "createDatabases": true, "serverSql": true,
+        "dropDatabases": true, "createDatabases": true, "serverSql": true, "dump": false,
     });
     assert_eq!(connection["system"], "mysql");
     assert_eq!(connection["capabilities"], capabilities);
@@ -118,6 +118,10 @@ async fn serves_a_mysql_database() {
     let path = format!("{database}/export");
     let (status, csv) = call(&router, "POST", &path, &wanted.to_string()).await;
     assert_eq!((status, csv.as_str()), (200, "id,note\n1,ba\n2,bốn\n"));
+
+    wanted["format"] = "dump".into();
+    let answer = send("POST", &path, wanted.clone()).await;
+    assert_eq!(answer, (400, error_body("REQUEST.INVALID")));
 
     let schemas = format!("{database}/schemas");
     let answer = send("POST", &schemas, json!({ "name": "x" })).await;
