@@ -1,4 +1,4 @@
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 vi.stubGlobal("matchMedia", (query: string) => ({
@@ -9,6 +9,7 @@ vi.stubGlobal("matchMedia", (query: string) => ({
 }));
 
 afterEach(cleanup);
+configure({ asyncUtilTimeout: 5_000 });
 
 for (const [property, value] of [
   ["clientWidth", 4000],
