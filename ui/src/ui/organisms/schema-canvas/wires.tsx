@@ -80,6 +80,7 @@ export const LitWires = memo(function LitWires({
 }) {
   const { wires, flowing } = useSyncExternalStore(focus.subscribe, focus.snapshot);
   const marks = far ? FAR_MARKS : NEAR_MARKS;
+  const styleOf = ({ link, room }: SchemaWire) => lineColour(colours.get(link.id) ?? 0, room);
   const crowdedEnds = new Map(
     wires
       .filter((wire) => wire.endRoom < ROOM_FOR_LABEL)
@@ -89,27 +90,35 @@ export const LitWires = memo(function LitWires({
 
   return (
     <g>
-      {wires.map((wire) => {
-        const { link, start, end } = wire;
-        return (
-          <g key={link.id} data-wire={link.id} style={lineColour(colours.get(link.id) ?? 0, wire.room)}>
-            <path className="schema-lit" d={wire.path + startMark(wire, marks) + endMark(wire, marks)} />
-            {flowing && <path className="schema-flow" d={wire.path} />}
-            {!far && (
-              <>
-                <text className="schema-end-label" textAnchor="middle" x={start.x + start.side * 25} y={start.y - 6}>
-                  {link.unique ? "1" : "n"}
-                </text>
-                {wire.endRoom >= ROOM_FOR_LABEL && (
-                  <text className="schema-end-label" textAnchor="middle" x={end.x + end.side * 20} y={end.y - 10}>
-                    1
-                  </text>
-                )}
-              </>
+      {wires.map((wire) => (
+        <g key={wire.link.id} data-wire={wire.link.id} style={styleOf(wire)}>
+          <path className="schema-lit" d={wire.path + startMark(wire, marks) + endMark(wire, marks)} />
+          {flowing && <path className="schema-flow" d={wire.path} />}
+        </g>
+      ))}
+      {!far &&
+        wires.map((wire) => (
+          <g key={wire.link.id} style={styleOf(wire)}>
+            <text
+              className="schema-end-label"
+              textAnchor="middle"
+              x={wire.start.x + wire.start.side * 25}
+              y={wire.start.y - 6}
+            >
+              {wire.link.unique ? "1" : "n"}
+            </text>
+            {wire.endRoom >= ROOM_FOR_LABEL && (
+              <text
+                className="schema-end-label"
+                textAnchor="middle"
+                x={wire.end.x + wire.end.side * 20}
+                y={wire.end.y - 10}
+              >
+                1
+              </text>
             )}
           </g>
-        );
-      })}
+        ))}
       {!far &&
         [...crowdedEnds].map(([key, end]) => (
           <text key={key} className="schema-end-label" textAnchor="middle" x={end.x + end.side * 20} y={end.y - 8}>
