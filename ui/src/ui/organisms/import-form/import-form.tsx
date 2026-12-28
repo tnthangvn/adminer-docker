@@ -7,13 +7,13 @@ import { useLocale } from "@/client/hooks/use-locale";
 import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ErrorDetail } from "@/ui/molecules/error-detail";
 import { Field } from "@/ui/molecules/field";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { Segmented } from "@/ui/molecules/segmented";
 import { TransferProgress } from "@/ui/organisms/export-form/transfer-progress";
 import { FileDrop } from "@/ui/organisms/import-form/file-drop";
 import { formatOf, tableNamedLike } from "@/ui/organisms/import-form/import-file";
 import { ImportOutcome } from "@/ui/organisms/import-form/import-outcome";
 import { Button } from "@/ui/primitives/button";
-import { Select } from "@/ui/primitives/select";
 
 export type ImportStatus =
   | { state: "idle" }
@@ -101,12 +101,15 @@ export function ImportForm({
           <legend className="sr-only">{t("transfer.import.title", { name: place })}</legend>
           <Field label={t("transfer.import.table")}>
             {(control) => (
-              <Select {...control} value={table} onChange={(event) => setTable(event.target.value)}>
-                <option value="">{t("transfer.import.chooseTable")}</option>
-                {tables.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </Select>
+              <SearchSelect
+                {...control}
+                value={table}
+                options={[
+                  { value: "", label: t("transfer.import.chooseTable") },
+                  ...tables.map((name) => ({ value: name, label: name })),
+                ]}
+                onChange={setTable}
+              />
             )}
           </Field>
           <CheckboxField label={t("transfer.import.header")} checked={header} onChange={setHeader} />

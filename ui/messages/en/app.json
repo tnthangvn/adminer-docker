@@ -7,6 +7,12 @@
     "dark": "Dark theme"
   },
   "language": "Language",
+  "select": {
+    "choices": "Choices",
+    "find": "Find in the list",
+    "noMatch": "No choice matches",
+    "required": "Choose a value."
+  },
   "loading": "Loading…",
   "loadFailed": "The app could not load",
   "accessNeeded": "Open the app from its link",

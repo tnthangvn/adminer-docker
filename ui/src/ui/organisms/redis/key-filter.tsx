@@ -1,9 +1,9 @@
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { RedisKeyType } from "@/client/api/redis";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 
 type KeyFilterProps = {
   search: string;
@@ -37,18 +37,15 @@ export function KeyFilter({ search, type, onSearch, onType }: KeyFilterProps) {
         </Button>
       </form>
       <div className="max-tablet:flex-1 tablet:w-36">
-        <Select
+        <SearchSelect<RedisKeyType | "">
           aria-label={t("redis.keys.type")}
           value={type ?? ""}
-          onChange={({ target }) => onType(Object.values(RedisKeyType).find((name) => name === target.value) ?? null)}
-        >
-          <option value="">{t("redis.keys.anyType")}</option>
-          {Object.values(RedisKeyType).map((name) => (
-            <option key={name} value={name}>
-              {t(`redis.type.${name}`)}
-            </option>
-          ))}
-        </Select>
+          options={[
+            { value: "", label: t("redis.keys.anyType") },
+            ...Object.values(RedisKeyType).map((name) => ({ value: name, label: t(`redis.type.${name}`) })),
+          ]}
+          onChange={(name) => onType(name || null)}
+        />
       </div>
     </>
   );

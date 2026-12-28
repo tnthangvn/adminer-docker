@@ -95,8 +95,7 @@
     outline-offset: 1px;
   }
 
-  button:not(:disabled),
-  select {
+  button:not(:disabled) {
     cursor: pointer;
   }
 }

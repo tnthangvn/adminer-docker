@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { EXPIRY_UNITS, type ExpiryDraft, type ExpiryProblem, type ExpiryUnit } from "@/client/redis/expiry";
 import { Field } from "@/ui/molecules/field";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { IntegerInput } from "@/ui/primitives/integer-input";
-import { Select } from "@/ui/primitives/select";
 
 type ExpiryFieldsProps = {
   label: string;
@@ -29,20 +29,12 @@ export function ExpiryFields({ label, draft, problem, autoFocus, onChange }: Exp
             onValueChange={(amount) => onChange({ ...draft, amount })}
           />
           <div className="w-32 shrink-0">
-            <Select
+            <SearchSelect
               aria-label={t("redis.expiry.unit")}
               value={draft.unit}
-              onChange={({ target }) => {
-                const unit = UNITS.find((name) => name === target.value);
-                if (unit) onChange({ ...draft, unit });
-              }}
-            >
-              {UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {t(`redis.expiry.units.${unit}`)}
-                </option>
-              ))}
-            </Select>
+              options={UNITS.map((unit) => ({ value: unit, label: t(`redis.expiry.units.${unit}`) }))}
+              onChange={(unit) => onChange({ ...draft, unit })}
+            />
           </div>
         </div>
       )}

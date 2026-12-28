@@ -7,6 +7,12 @@
     "dark": "Giao diện tối"
   },
   "language": "Ngôn ngữ",
+  "select": {
+    "choices": "Các lựa chọn",
+    "find": "Tìm trong danh sách",
+    "noMatch": "Không có lựa chọn nào khớp",
+    "required": "Hãy chọn một giá trị."
+  },
   "loading": "Đang tải…",
   "loadFailed": "Không tải được ứng dụng",
   "accessNeeded": "Hãy mở ứng dụng bằng đường link",

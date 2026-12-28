@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import { changeLocale } from "@/client/i18n";
+import { optionsOf, pickOption } from "@/test-select";
 
 const DATABASE = "/api/connections/k1/databases/port";
 type Answer = [status: number, body?: unknown];
@@ -104,8 +105,8 @@ test("moves the chosen tables to another schema", async () => {
   await user.click(screen.getByRole("button", { name: "Move…" }));
   const dialog = within(await screen.findByRole("alertdialog", { name: "Move boat to another schema" }));
   const target = dialog.getByRole("combobox", { name: "New schema" });
-  await waitFor(() => expect(within(target).getAllByRole("option")).toHaveLength(2));
-  await user.selectOptions(target, "yard");
+  await waitFor(async () => expect(await optionsOf(target)).toEqual(["Choose a schema", "yard"]));
+  await pickOption(target, "yard");
   schemas = { dock: ["crew"], yard: ["crane", "boat"] };
   await user.click(dialog.getByRole("button", { name: "Move" }));
   expect(await screen.findByText("Moved 1 table to yard")).toBeTruthy();

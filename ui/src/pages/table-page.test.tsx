@@ -13,6 +13,7 @@ import type {
   RowUpdate,
 } from "@/client/api/generated/model";
 import { changeLocale } from "@/client/i18n";
+import { optionsOf, pickOption } from "@/test-select";
 
 const BASE = "/api/connections/k1/databases/shop/schemas/public";
 const PAGE = "/c/k1/shop/public/orders";
@@ -145,7 +146,7 @@ const cell = (row: number, name: string) =>
 const field = (panel: HTMLElement, name: string) => within(panel).getByLabelText(new RegExp(`^${name} `));
 
 const fillOf = (panel: HTMLElement, name: string) =>
-  within(panel).getByRole<HTMLSelectElement>("combobox", { name: `How to fill ${name}` });
+  within(panel).getByRole("combobox", { name: `How to fill ${name}` });
 
 test("shows NULL, empty text, numbers and links to other rows", async () => {
   await open();
@@ -180,7 +181,7 @@ test("adds a filter, and a pasted list becomes one of several values", async () 
   const value = screen.getByRole("textbox", { name: "Value" });
   await user.click(value);
   await user.paste('a,b\n "c"\n');
-  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Comparison" }).value).toBe("in");
+  expect(screen.getByRole("combobox", { name: "Comparison" }).textContent).toBe("is one of");
   await user.click(screen.getByRole("button", { name: "Apply" }));
   await waitFor(() => expect(lastSearch().filters).toEqual([{ column: "note", op: "in", value: '"a,b"," ""c"""' }]));
   expect(screen.getByRole("button", { name: "Change filter on note" }).textContent).toContain("is one of");
@@ -189,13 +190,13 @@ test("adds a filter, and a pasted list becomes one of several values", async () 
 async function pickFilter(column: string, op: string) {
   await user.click(screen.getByRole("button", { name: "Add filter" }));
   await user.type(screen.getByRole("searchbox", { name: "Find a column" }), `${column}{Enter}`);
-  await user.selectOptions(screen.getByRole("combobox", { name: "Comparison" }), op);
+  await pickOption(screen.getByRole("combobox", { name: "Comparison" }), op);
 }
 const apply = () => screen.getByRole<HTMLButtonElement>("button", { name: "Apply" });
 
 test("leaves out a list of values and says that NULL is left out too", async () => {
   await open();
-  await pickFilter("note", "notIn");
+  await pickFilter("note", "is not one of");
   expect(screen.getByText("Rows with NULL here are left out.")).toBeTruthy();
   expect(apply().disabled).toBe(true);
   await user.type(screen.getByRole("textbox", { name: "Value" }), "a{Enter}b");
@@ -206,7 +207,7 @@ test("leaves out a list of values and says that NULL is left out too", async () 
 
 test("shows what is wrong with a regex before using it", async () => {
   await open();
-  await pickFilter("note", "matches");
+  await pickFilter("note", "matches regex");
   expect(apply().disabled).toBe(true);
   const value = screen.getByRole("textbox", { name: "Value" });
   await user.type(value, "a(");
@@ -228,21 +229,23 @@ test("shows what is wrong with a regex before using it", async () => {
 test("offers no regex when the database has none", async () => {
   hasRegex = false;
   await open();
-  await pickFilter("note", "notContains");
-  expect(screen.queryByRole("option", { name: "matches regex" })).toBeNull();
+  await pickFilter("note", "does not contain");
+  const offered = await optionsOf(screen.getByRole("combobox", { name: "Comparison" }));
+  expect(offered).toContain("is one of");
+  expect(offered).not.toContain("matches regex");
+  expect(offered).not.toContain("does not match regex");
 });
 
 test("fills a cell with a function of the database", async () => {
   await open();
   const panel = await startEditing();
-  const options = (name: string) => Array.from(fillOf(panel, name).options, ({ text }) => text);
-  expect(options("buyer_id")).toEqual(["Value", "NULL", "Increase by", "Decrease by", "SQL"]);
-  expect(options("due")).toEqual(["Value", "Today", "SQL"]);
+  expect(await optionsOf(fillOf(panel, "buyer_id"))).toEqual(["Value", "NULL", "Increase by", "Decrease by", "SQL"]);
+  expect(await optionsOf(fillOf(panel, "due"))).toEqual(["Value", "Today", "SQL"]);
 
-  await user.selectOptions(fillOf(panel, "due"), "Today");
+  await pickOption(fillOf(panel, "due"), "Today");
   expect((field(panel, "due") as HTMLInputElement).value).toBe("current_date");
-  await user.selectOptions(fillOf(panel, "buyer_id"), "Increase by");
-  await user.selectOptions(fillOf(panel, "note"), "SQL");
+  await pickOption(fillOf(panel, "buyer_id"), "Increase by");
+  await pickOption(fillOf(panel, "note"), "SQL");
   await press("Save");
   expect(within(panel).getByText("Enter a number, for example 1234.5.")).toBeTruthy();
   expect(within(panel).getByText("Enter an expression.")).toBeTruthy();
@@ -260,7 +263,7 @@ test("fills a cell with a function of the database", async () => {
 test("shows the reason next to the only expression the database refuses", async () => {
   await open();
   const panel = await startEditing();
-  await user.selectOptions(fillOf(panel, "note"), "SQL");
+  await pickOption(fillOf(panel, "note"), "SQL");
   await user.type(field(panel, "note"), "nope()");
   replies[`PATCH ${BASE}/tables/orders/rows`] = () => [
     422,
@@ -275,7 +278,7 @@ test("shows the reason next to the only expression the database refuses", async 
 test("closes the row when its new key is not known", async () => {
   await open();
   const panel = await startEditing();
-  await user.selectOptions(fillOf(panel, "id"), "Increase by");
+  await pickOption(fillOf(panel, "id"), "Increase by");
   await user.type(field(panel, "id"), "10");
   await press("Save");
   await screen.findByText("Saved");
@@ -483,7 +486,7 @@ test("edits a whole row and checks each value first", async () => {
   expect(buyer.value).toBe("12");
   await user.clear(field(panel, "due"));
   fireEvent.change(field(panel, "extra"), { target: { value: "{a" } });
-  await user.selectOptions(field(panel, "state"), "paid");
+  await pickOption(field(panel, "state"), "paid");
   await user.click(save);
   expect(within(panel).getByText("Enter a value. This column cannot be NULL.")).toBeTruthy();
   expect(within(panel).getByText("This is not valid JSON.")).toBeTruthy();
@@ -516,7 +519,7 @@ test("a row changed by someone else shows both values and lets me choose", async
   const note = field(panel, "note");
   await user.clear(note);
   await user.type(note, "mine");
-  await user.selectOptions(field(panel, "state"), "paid");
+  await pickOption(field(panel, "state"), "paid");
   rows[0]![3] = "theirs";
   const save = within(panel).getByRole<HTMLButtonElement>("button", { name: "Save" });
   await user.click(save);
@@ -715,10 +718,10 @@ test("an enum can have an empty value that is not NULL", async () => {
   ];
   await open();
   const panel = await startEditing();
-  const state = field(panel, "state") as HTMLSelectElement;
-  expect(Array.from(state.options, ({ text }) => text)).toEqual(["Empty text", "open", "NULL"]);
-  await user.selectOptions(state, "Empty text");
-  expect(state.selectedOptions[0]!.text).toBe("Empty text");
+  const state = field(panel, "state");
+  expect(await optionsOf(state)).toEqual(["Empty text", "open", "NULL"]);
+  await pickOption(state, "Empty text");
+  expect(state.textContent).toBe("Empty text");
   await press("Save");
   await screen.findByText("Saved");
   expect(sent("PATCH", "/rows")[0]!.values).toEqual({ state: { kind: "value", text: "" } });
@@ -751,7 +754,7 @@ test("changes several rows at once, only the columns that were touched", async (
   await user.click(screen.getByRole("checkbox", { name: "Select every row on this page" }));
   await user.click(screen.getByRole("button", { name: "Edit…" }));
   const panel = await screen.findByRole("complementary", { name: "Edit 3 rows" });
-  await user.selectOptions(fillOf(panel, "note"), "null");
+  await pickOption(fillOf(panel, "note"), "NULL");
   await user.click(within(panel).getByRole("button", { name: "Review…" }));
   const question = await screen.findByRole("alertdialog", { name: "Change 3 rows?" });
   expect(question.textContent).toContain("3 rows in orders");

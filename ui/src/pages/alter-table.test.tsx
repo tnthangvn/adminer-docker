@@ -10,6 +10,7 @@ import type {
   TableChangePreview,
 } from "@/client/api/generated/model";
 import { changeLocale } from "@/client/i18n";
+import { pickOption } from "@/test-select";
 
 const DATABASE = "/api/connections/k1/databases/port";
 const BASE = `${DATABASE}/schemas/dock`;
@@ -327,7 +328,7 @@ test("creates a table with a key and a foreign key", async () => {
   await user.click(await screen.findByRole("button", { name: /^id/ }));
   await user.click(key.getByRole("button", { name: "Refers to column: Choose a column" }));
   await user.click(await screen.findByRole("button", { name: /crew_id/ }));
-  await user.selectOptions(key.getByRole("combobox", { name: "When the row is deleted" }), "CASCADE");
+  await pickOption(key.getByRole("combobox", { name: "When the row is deleted" }), "CASCADE");
 
   await press("Preview changes");
   await screen.findByRole("button", { name: "Apply" });

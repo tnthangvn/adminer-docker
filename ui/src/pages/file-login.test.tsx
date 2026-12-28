@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import { changeLocale } from "@/client/i18n";
+import { pickOption } from "@/test-select";
 
 let sent: unknown[];
 let refusal: string;
@@ -37,7 +38,7 @@ test("SQLite asks for a file and nothing else, and sends nothing typed before", 
   await userEvent.type(field("Password"), "typed-before");
   await userEvent.type(field("Database (optional)"), "port");
   await userEvent.click(screen.getByRole("button", { name: "Through SSH" }));
-  await userEvent.selectOptions(field("System"), "SQLite");
+  await pickOption(field("System"), "SQLite");
 
   expect(field("Database file").value).toBe("");
   for (const name of ["Username", "Password", "Database (optional)"]) expect(screen.queryByLabelText(name)).toBeNull();
@@ -68,7 +69,7 @@ test.each([
   ["CONNECTION.FILE_NOT_ALLOWED", /cannot be opened over the network.*--sqlite-folder/],
 ])("%s is shown at the file too", async (code, text) => {
   refusal = code;
-  await userEvent.selectOptions(field("System"), "SQLite");
+  await pickOption(field("System"), "SQLite");
   await userEvent.type(field("Database file"), "/tmp/notes.txt");
   await logIn();
   await waitFor(() => expect(field("Database file").getAttribute("aria-invalid")).toBe("true"));
@@ -79,12 +80,12 @@ test("MySQL suggests its port, starts empty and needs a username, and going back
   await userEvent.type(field("Server"), "db.test");
   await userEvent.type(field("Username"), "app");
   await userEvent.type(field("Password"), "s3cret");
-  await userEvent.selectOptions(field("System"), "MySQL");
+  await pickOption(field("System"), "MySQL");
   expect(field("Server").placeholder).toBe("localhost:3306");
   expect(field("Server").value).toBe("");
-  await userEvent.selectOptions(field("System"), "PostgreSQL");
+  await pickOption(field("System"), "PostgreSQL");
   expect([field("Server").value, field("Username").value, field("Password").value]).toEqual(["db.test", "app", ""]);
-  await userEvent.selectOptions(field("System"), "MySQL");
+  await pickOption(field("System"), "MySQL");
   await logIn();
   expect(screen.getByText("Enter a username.")).toBeTruthy();
   expect(sent).toEqual([]);

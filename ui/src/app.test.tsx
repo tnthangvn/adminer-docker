@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import { changeLocale } from "@/client/i18n";
+import { pickOption } from "@/test-select";
 
 type Reply = () => Response | Promise<Response>;
 
@@ -148,7 +149,7 @@ test("stays and says so when logging out fails", async () => {
 test("switches language and theme inside a connection", async () => {
   open(TABLES_URL);
   await screen.findByText("orders");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language" }), "Tiếng Việt");
+  await pickOption(screen.getByRole("combobox", { name: "Language" }), "Tiếng Việt");
   expect(await screen.findByText("2 bảng, 1 view, 2,0 MB")).toBeTruthy();
   const dark = screen.getByRole("button", { name: "Giao diện tối" });
   await userEvent.click(dark);

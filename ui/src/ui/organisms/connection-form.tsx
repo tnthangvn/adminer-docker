@@ -34,12 +34,12 @@ import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ErrorDetail } from "@/ui/molecules/error-detail";
 import { Field } from "@/ui/molecules/field";
 import { PasswordInput } from "@/ui/molecules/password-input";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { Segmented } from "@/ui/molecules/segmented";
 import { SshFields } from "@/ui/organisms/ssh-fields";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { IntegerInput } from "@/ui/primitives/integer-input";
-import { Select } from "@/ui/primitives/select";
 
 type FieldName = "password" | "database" | "signIn" | DraftProblem;
 
@@ -239,20 +239,12 @@ export function ConnectionForm({
       <div className={isFile ? "grid gap-4" : "grid gap-4 tablet:grid-cols-2"}>
         <Field label={t("connect.system")}>
           {(control) => (
-            <Select
+            <SearchSelect
               {...control}
               value={draft.system}
-              onChange={({ target }) => {
-                const system = Object.values(System).find((name) => name === target.value);
-                if (system) change(changeSystem(draft, system, profile));
-              }}
-            >
-              {Object.values(System).map((system) => (
-                <option key={system} value={system}>
-                  {SYSTEMS[system].name}
-                </option>
-              ))}
-            </Select>
+              options={Object.values(System).map((system) => ({ value: system, label: SYSTEMS[system].name }))}
+              onChange={(system) => change(changeSystem(draft, system, profile))}
+            />
           )}
         </Field>
         <Field label={t(serverLabel)} error={errorOf("server")}>

@@ -6,11 +6,11 @@ import type { ColumnForm, ColumnPair, ForeignKeyForm, FormAction } from "@/clien
 import { useListColumns, useListSchemas, useListTables } from "@/client/api/generated/browse/browse";
 import { Field } from "@/ui/molecules/field";
 import { PickField } from "@/ui/molecules/pick-field";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { PartRow } from "@/ui/organisms/alter/part-row";
 import type { SchemaAddress } from "@/client/paths";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 
 const ACTIONS = ["NO ACTION", "RESTRICT", "CASCADE", "SET NULL", "SET DEFAULT"];
 
@@ -71,17 +71,14 @@ export function ForeignKeyRow(props: ForeignKeyRowProps) {
       {hasSchemas && (
         <Field label={t("alter.schema")}>
           {(control) => (
-            <Select
+            <SearchSelect
               {...control}
               value={referencedSchema}
-              onChange={({ target: { value } }) =>
-                change({ referencedSchema: value, referencedTable: "", isSelf: false, pairs: withoutTargets })
+              options={schemaNames.map((known) => ({ value: known, label: known }))}
+              onChange={(picked) =>
+                change({ referencedSchema: picked, referencedTable: "", isSelf: false, pairs: withoutTargets })
               }
-            >
-              {schemaNames.map((known) => (
-                <option key={known}>{known}</option>
-              ))}
-            </Select>
+            />
           )}
         </Field>
       )}
@@ -179,11 +176,12 @@ function Rule({ label, value, onChange }: { label: string; value: string; onChan
   return (
     <Field label={label}>
       {(control) => (
-        <Select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
-          {ACTIONS.map((action) => (
-            <option key={action}>{action}</option>
-          ))}
-        </Select>
+        <SearchSelect
+          {...control}
+          value={value}
+          options={ACTIONS.map((action) => ({ value: action, label: action }))}
+          onChange={onChange}
+        />
       )}
     </Field>
   );

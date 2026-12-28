@@ -12,10 +12,10 @@ import {
 import { hasMixedLineBreaks, keepLineBreaks } from "@/client/line-breaks";
 import { formatJson, isJson } from "@/client/table-data/format-json";
 import { textOfDraft, type FieldDraft, type FieldProblem } from "@/client/table-data/row-draft";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { ValueInput } from "@/ui/molecules/value-input";
 import { DecimalInput } from "@/ui/primitives/decimal-input";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 import { Textarea } from "@/ui/primitives/textarea";
 import { ToggleText } from "@/ui/primitives/toggle-text";
 
@@ -98,26 +98,19 @@ export function FieldEditor(props: FieldEditorProps) {
               {t("data.format")}
             </ToggleText>
           )}
-          <Select
+          <SearchSelect
             aria-label={t("data.fillWith", { name })}
             value={draft?.kind === "function" ? draft.name : (draft?.kind ?? "")}
-            onChange={({ target }) => choose(target.value)}
-            className="h-9 w-auto max-w-[170px] border-transparent bg-transparent pr-7 text-xs text-muted hover:text-fg tablet:h-9 tablet:text-xs desktop:h-6 desktop:text-[11px]"
-          >
-            {!draft && (
-              <option value="" disabled>
-                {t("data.unchanged")}
-              </option>
-            )}
-            <option value="value">{t("data.function.value")}</option>
-            {nullable && <option value="null">NULL</option>}
-            {hasDefault && <option value="default">{t("data.function.default")}</option>}
-            {functions.map((option) => (
-              <option key={option} value={option}>
-                {t(`data.function.${option}`)}
-              </option>
-            ))}
-          </Select>
+            options={[
+              ...(draft ? [] : [{ value: "", label: t("data.unchanged"), isDisabled: true }]),
+              { value: "value", label: t("data.function.value") },
+              ...(nullable ? [{ value: "null", label: "NULL" }] : []),
+              ...(hasDefault ? [{ value: "default", label: t("data.function.default") }] : []),
+              ...functions.map((option) => ({ value: option, label: t(`data.function.${option}`) })),
+            ]}
+            onChange={choose}
+            className="h-9 w-auto max-w-[170px] border-transparent bg-transparent text-xs text-muted before:absolute before:inset-x-0 before:-inset-y-1 hover:text-fg tablet:h-9 tablet:text-xs tablet:before:hidden desktop:h-6 desktop:text-[11px]"
+          />
         </span>
       </div>
       {renderInput()}
