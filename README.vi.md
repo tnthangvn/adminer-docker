@@ -26,13 +26,13 @@ Trang phát hành có file cho Linux x64. File nặng khoảng 15 MB, không c�
 ### Bằng script
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh
 ```
 
 Máy không có `curl` thì dùng `wget`:
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
+wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh
 ```
 
 Script tải bản mới nhất, kiểm tra checksum SHA-256 rồi đặt ứng dụng vào `~/.local/bin/adminer-instrument`. Script không cần `sudo` và không sửa cấu hình shell của bạn. Nếu `~/.local/bin` chưa có trong `PATH`, script sẽ chỉ dòng cần thêm.
@@ -41,7 +41,7 @@ Script còn thêm **Adminer Instrument** vào menu ứng dụng.
 
 ### Cài bằng tay
 
-Vào [trang phát hành](https://github.com/tnthangvn/adminer-docker/releases/latest), tải `adminer-instrument-linux-x86_64` và `SHA256SUMS.txt`. Để hai file chung một thư mục rồi mở terminal ở đó.
+Vào [trang phát hành](https://github.com/tnthangvn/adminer-instrument/releases/latest), tải `adminer-instrument-linux-x86_64` và `SHA256SUMS.txt`. Để hai file chung một thư mục rồi mở terminal ở đó.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -71,7 +71,7 @@ Nếu bạn tự build thì chạy `git pull` trong thư mục của dự án r�
 Muốn cài một phiên bản cụ thể:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.4.0
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh -s -- --version 1.4.0
 ```
 
 ## Gỡ cài đặt
@@ -81,13 +81,13 @@ Các lệnh dưới đây tắt ứng dụng, gỡ ứng dụng cùng biểu tư
 Linux và macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh -s -- --uninstall
 ```
 
 Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.ps1))) -Uninstall
 ```
 
 Muốn **xoá** cả profile đã lưu, khoá của chúng và thư mục `window`, thêm `--purge` sau `--uninstall` (Windows: `-Purge` sau `-Uninstall`). Script sẽ hỏi lại trước, vì xoá rồi thì không lấy lại được.
@@ -307,7 +307,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | SQLite | Không có chế độ chỉ đọc. Ứng dụng không tạo file mới, và chỉ mở file trên máy đang chạy ứng dụng, không mở qua SSH |
 | Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
 | SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
-| macOS, Windows và Linux arm64 | Không có file tải sẵn, hãy [tự build từ source](#build-từ-source). Trên macOS và Windows chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
+| macOS, Windows và Linux arm64 | Không có file tải sẵn, hãy [tự build từ source](#build-từ-source). Trên macOS và Windows chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-instrument/issues) |
 | Biểu tượng trên macOS | Chưa có. Hãy chạy ứng dụng trong terminal |
 | Trình duyệt | Đã thử với Chromium. Firefox, Safari và điện thoại thật thì chưa thử |
 
@@ -332,7 +332,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | "Key của SSH host này đã thay đổi" | Hỏi người quản lý host vì sao. Nếu đúng là có thay đổi, xoá key cũ bằng `ssh-keygen -R your-host`, hoặc `ssh-keygen -R '[your-host]:2222'` khi port khác 22 |
 | "Không tải được các kết nối đã lưu" | Chép lại đúng file `master.key`, hoặc chọn **Bắt đầu lại** |
 | PostgreSQL báo database "is being accessed by other users" khi đổi tên hoặc xoá ở trang SQL | Ứng dụng tự đóng các kết nối đang rảnh của mình trước khi chạy câu lệnh như vậy, nên lỗi này nghĩa là chương trình khác đang mở database đó, hoặc bạn còn câu lệnh đang chạy ở đó. Cũng không đổi tên hay xoá được chính database mà câu lệnh đang chạy trên đó: hãy mở **Chạy SQL** ở danh sách database rồi chọn database khác. Muốn xoá bằng được thì xoá từ danh sách, ở đó có thể đóng cả kết nối của người khác |
-| Script cài báo checksum sai | Chưa có gì được cài. Hãy chạy lại. Nếu vẫn bị, hãy [tạo issue](https://github.com/tnthangvn/adminer-docker/issues) |
+| Script cài báo checksum sai | Chưa có gì được cài. Hãy chạy lại. Nếu vẫn bị, hãy [tạo issue](https://github.com/tnthangvn/adminer-instrument/issues) |
 
 ## Chuyển từ image Docker
 
@@ -367,8 +367,8 @@ Cần Git, [rustup](https://rustup.rs), Node.js 24 và trình biên dịch C:
 Trên Linux:
 
 ```sh
-git clone https://github.com/tnthangvn/adminer-docker.git
-cd adminer-docker
+git clone https://github.com/tnthangvn/adminer-instrument.git
+cd adminer-instrument
 make setup
 make build
 make install
@@ -379,8 +379,8 @@ make install
 Trên macOS và Windows:
 
 ```sh
-git clone https://github.com/tnthangvn/adminer-docker.git
-cd adminer-docker/ui
+git clone https://github.com/tnthangvn/adminer-instrument.git
+cd adminer-instrument/ui
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 cd ..

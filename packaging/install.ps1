@@ -35,7 +35,7 @@ function Invoke-AdminerInstrumentSetup {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
     $releases = $env:ADMINER_INSTRUMENT_RELEASES
-    if (-not $releases) { $releases = 'https://github.com/tnthangvn/adminer-docker/releases' }
+    if (-not $releases) { $releases = 'https://github.com/tnthangvn/adminer-instrument/releases' }
     $file = 'adminer-instrument-windows-x86_64.exe'
     $dir = Join-Path $env:LOCALAPPDATA 'Programs\adminer-instrument'
     $app = Join-Path $dir 'adminer-instrument.exe'

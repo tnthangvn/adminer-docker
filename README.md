@@ -26,13 +26,13 @@ The app also runs on macOS, Windows and Linux arm64. There, [build it from sourc
 ### With the script
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh
 ```
 
 If you have no `curl`, use `wget`:
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh
+wget -qO- https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh
 ```
 
 The script downloads the latest release, checks its SHA-256 checksum and puts the app in `~/.local/bin/adminer-instrument`. It does not need `sudo` and does not change your shell settings. If `~/.local/bin` is not in your `PATH`, it shows the line to add.
@@ -41,7 +41,7 @@ The script also adds **Adminer Instrument** to your applications menu.
 
 ### By hand
 
-Get `adminer-instrument-linux-x86_64` and `SHA256SUMS.txt` from the [releases page](https://github.com/tnthangvn/adminer-docker/releases/latest). Put them in the same folder and open a terminal there.
+Get `adminer-instrument-linux-x86_64` and `SHA256SUMS.txt` from the [releases page](https://github.com/tnthangvn/adminer-instrument/releases/latest). Put them in the same folder and open a terminal there.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -71,7 +71,7 @@ If you built the app yourself, run `git pull` in the folder of the project and [
 To install a chosen version:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.4.0
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh -s -- --version 1.4.0
 ```
 
 ## Uninstall
@@ -81,13 +81,13 @@ These commands stop the app, remove it and its icon, and **keep** your saved pro
 Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.sh | sh -s -- --uninstall
 ```
 
 Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-instrument/main/packaging/install.ps1))) -Uninstall
 ```
 
 To **delete** the saved profiles, their key and the `window` folder as well, add `--purge` after `--uninstall` (Windows: `-Purge` after `-Uninstall`). The script asks first, because they cannot be recovered.
@@ -307,7 +307,7 @@ Other versions may work, but have not been tried.
 | SQLite | There is no read-only mode. The app does not create new files, and opens files only on the machine it runs on, not through SSH |
 | Redis | Values longer than 64 KB cannot be edited. Messages in a stream can be added and removed, not changed. The app does not follow keys to other servers of a Redis Cluster |
 | SSH | `Match exec` in `~/.ssh/config` is not supported: the app skips that block and says so in the terminal. Hosts that ask for a one-time code do not work |
-| macOS, Windows and Linux arm64 | There is no file to download, [build it from source](#build-from-source). No person has used the app on macOS and Windows yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
+| macOS, Windows and Linux arm64 | There is no file to download, [build it from source](#build-from-source). No person has used the app on macOS and Windows yet. Please [report problems](https://github.com/tnthangvn/adminer-instrument/issues) |
 | Icon on macOS | There is none yet. Start the app in the terminal |
 | Browsers | Tested in Chromium. Firefox, Safari and real phones have not been tried |
 
@@ -332,7 +332,7 @@ Other versions may work, but have not been tried.
 | "The key of this SSH host has changed" | Ask the owner of the host why. If the change is expected, remove the old key with `ssh-keygen -R your-host`, or `ssh-keygen -R '[your-host]:2222'` when the port is not 22 |
 | "Could not load the saved connections" | Put the right `master.key` back, or choose **Start over** |
 | PostgreSQL says a database "is being accessed by other users" when you rename or drop it on the SQL page | The app closes its own idle connections before it runs such a statement, so another program has the database open, or a statement of yours is still running there. You also cannot rename or drop the database the statement runs on: open **Run SQL** on the list of databases and choose another one. To delete it anyway, use the list, which can close the connections of others |
-| The install script says the checksum is wrong | Nothing was installed. Run it again. If it happens again, [open an issue](https://github.com/tnthangvn/adminer-docker/issues) |
+| The install script says the checksum is wrong | Nothing was installed. Run it again. If it happens again, [open an issue](https://github.com/tnthangvn/adminer-instrument/issues) |
 
 ## Moving from the Docker image
 
@@ -367,8 +367,8 @@ You need Git, [rustup](https://rustup.rs), Node.js 24 and a C compiler:
 On Linux:
 
 ```sh
-git clone https://github.com/tnthangvn/adminer-docker.git
-cd adminer-docker
+git clone https://github.com/tnthangvn/adminer-instrument.git
+cd adminer-instrument
 make setup
 make build
 make install
@@ -379,8 +379,8 @@ make install
 On macOS and Windows:
 
 ```sh
-git clone https://github.com/tnthangvn/adminer-docker.git
-cd adminer-docker/ui
+git clone https://github.com/tnthangvn/adminer-instrument.git
+cd adminer-instrument/ui
 corepack pnpm install --frozen-lockfile
 corepack pnpm build
 cd ..

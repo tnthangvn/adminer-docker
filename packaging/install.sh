@@ -2,7 +2,7 @@
 set -eu
 
 NAME=adminer-instrument
-RELEASES="${ADMINER_INSTRUMENT_RELEASES:-https://github.com/tnthangvn/adminer-docker/releases}"
+RELEASES="${ADMINER_INSTRUMENT_RELEASES:-https://github.com/tnthangvn/adminer-instrument/releases}"
 
 usage() {
   cat <<EOF
