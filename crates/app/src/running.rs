@@ -24,6 +24,7 @@ const OPEN: &str = "open";
 const QUIT: &str = "quit";
 const RESTART: &str = "restart";
 const VERSION: &str = "version";
+const PROGRAM: &str = "program";
 const RESTARTING: &str = "restarting";
 const LONGEST_REQUEST: u64 = 256;
 const ANSWER_TIME: Duration = Duration::from_secs(2);
@@ -119,6 +120,12 @@ impl Running {
                     .write_all(env!("CARGO_PKG_VERSION").as_bytes())
                     .await?;
             }
+            PROGRAM => {
+                let program = self.program().unwrap_or(Path::new(""));
+                stream
+                    .write_all(program.to_string_lossy().as_bytes())
+                    .await?;
+            }
             _ => {}
         }
         Ok(None)
@@ -131,6 +138,12 @@ pub async fn link(dir: &Path) -> Option<String> {
 
 pub async fn version(dir: &Path) -> Option<String> {
     first_answer(dir, VERSION, |_| true).await
+}
+
+pub async fn program(dir: &Path) -> Option<PathBuf> {
+    first_answer(dir, PROGRAM, |_| true)
+        .await
+        .map(PathBuf::from)
 }
 
 async fn first_answer(dir: &Path, wish: &str, is_enough: impl Fn(&str) -> bool) -> Option<String> {
@@ -299,14 +312,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tells_its_version() {
+    async fn tells_its_version_and_its_file() {
         let dir = tempfile::tempdir().unwrap();
         let app = claimed(dir.path()).await;
 
         tokio::select! {
             _ = app.until_stopped(give_link) => panic!("nobody asked to stop"),
-            version = version(dir.path()) => {
-                assert_eq!(version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
+            answers = async { (version(dir.path()).await, program(dir.path()).await) } => {
+                assert_eq!(answers.0.as_deref(), Some(env!("CARGO_PKG_VERSION")));
+                assert_eq!(answers.1, env::current_exe().ok());
             }
         }
     }

@@ -103,6 +103,7 @@ class Unix:
         self.stubs = "/tmp/stubs" if image else tempfile.mkdtemp(prefix="stubs-")
         self.shell(f'mkdir -p "{self.home}" "{self.stubs}"')
         self.shell(f"printf %s {shlex.quote(SYSTEMCTL)} > {self.stubs}/systemctl && chmod +x {self.stubs}/systemctl")
+        self.shell(f"printf '#!/bin/sh\\n' > {self.stubs}/xdg-open && chmod +x {self.stubs}/xdg-open")
 
     def close(self):
         if self.container:
@@ -310,12 +311,12 @@ def test_restart(binary):
             publish(Path(root) / folder, dict.fromkeys(UNIX_FILES, content))
         machine = Unix(serve(root))
         try:
-            run_restart(machine, version, newer, ok)
+            run_restart(machine, root, version, newer, ok)
         finally:
             machine.close()
 
 
-def run_restart(machine, version, newer, ok):
+def run_restart(machine, releases, version, newer, ok):
     app = f"{machine.home}/.local/bin/adminer-instrument"
     config = Path(machine.home) / ".config" / "adminer-instrument"
     log = Path(machine.home) / "log"
@@ -340,6 +341,9 @@ def run_restart(machine, version, newer, ok):
         with socket.create_connection(("127.0.0.1", int(port)), timeout=10) as stream:
             stream.sendall(f"{secret} version\n".encode())
             return stream.makefile().read()
+
+    def starts():
+        return log.read_text().count("Press Ctrl+C")
 
     def quit_app(process):
         machine.check(f'"{app}" quit', "quit")
@@ -390,6 +394,22 @@ def run_restart(machine, version, newer, ok):
         quit_app(process)
         ok("keeps the options, the given token and the access password")
 
+        installs(older)
+        process, port, token = start("--port 0 --no-open")
+        machine.check(f'cp "{app}" "{machine.home}/copy"', "a copy of the old version")
+        machine.check(f'cp "{releases}/latest/download/{UNIX_FILES[0]}" "{app}.new" && chmod +x "{app}.new"', "the new file")
+        plain = f'"$FILE" | grep -q "already running at http://127.0.0.1:{port}/"'
+        machine.check(f'FILE="{app}.new"; {plain}', "a plain start opens the running app")
+        expect(running_version() == version and starts() == 1, "a start from another file restarts nothing", log.read_text())
+        machine.check(f'mv "{app}.new" "{app}"; FILE="{app}"; {plain}', "a plain start of the replaced file opens the app")
+        expect(running_version() == newer and starts() == 2, "the replaced file is used", log.read_text())
+        machine.check(f'FILE="{machine.home}/copy"; {plain}', "a copy opens the running app")
+        expect(running_version() == newer and starts() == 2, "an older copy restarts nothing", log.read_text())
+        expect(process.poll() is None and ask(port, token) == 200, "the same process, port and token")
+        quit_app(process)
+        installs(older)
+        ok("a plain start restarts only an app whose own file was replaced")
+
         process, port, token = start("--port 0 --no-open")
         upload = socket.create_connection(("127.0.0.1", port))
         upload.sendall(f"POST /api/profiles HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n"
@@ -400,7 +420,7 @@ def run_restart(machine, version, newer, ok):
         upload.sendall(b"}")
         expect(upload.recv(100).startswith(b"HTTP/1.1 4"), "the request that was running gets its answer")
         upload.close()
-        wait_for(lambda: log.read_text().count("Press Ctrl+C") == 2, "the app changes when its work is done", log)
+        wait_for(lambda: starts() == 2, "the app changes when its work is done", log)
         expect(running_version() == newer and ask(port, token) == 200, "the new version runs on the same port")
         quit_app(process)
         ok("lets the running app finish its work first")

@@ -166,7 +166,7 @@ With Chrome, Chromium, Edge, Brave or Vivaldi installed, the app opens in a wind
 
 Without one of them, the app opens in your default browser. That is also what happens with Firefox or Safari only, with a browser installed as a snap or a flatpak (which cannot use a hidden folder such as this one), and on Linux without a display. To use your usual browser anyway, open the link printed in the terminal.
 
-If the app is already running, also [as a service](#as-a-service-on-linux), the icon and `adminer-instrument` without options open that one instead of starting a second one. If it is another version, it restarts first, so that a new file is used. With any of the options for starting the app, such as `--port`, a new one starts.
+If the app is already running, also [as a service](#as-a-service-on-linux), the icon and `adminer-instrument` without options open that one instead of starting a second one. If its file was replaced by another version, it restarts first to use that version. With any of the options for starting the app, such as `--port`, a new one starts.
 
 The link contains an access token, which is new each time you start the app. Do not share it.
 

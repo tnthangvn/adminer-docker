@@ -281,9 +281,26 @@ async fn claim(config_dir: &Path) -> Option<Arc<Running>> {
         .map(Arc::new)
 }
 
+fn is_same_file(running: &Path, this: &Path) -> bool {
+    match (running.canonicalize(), this.canonicalize()) {
+        (Ok(running), Ok(this)) => running == this,
+        _ => false,
+    }
+}
+
+async fn would_become_this_version(config_dir: &Path, version: &str) -> bool {
+    if version.is_empty() || version == VERSION {
+        return false;
+    }
+    let running = running::program(config_dir).await;
+    running
+        .zip(env::current_exe().ok())
+        .is_some_and(|(running, this)| is_same_file(&running, &this))
+}
+
 async fn link_of_running_app(config_dir: &Path) -> Option<String> {
     let version = running::version(config_dir).await?;
-    if !version.is_empty() && version != VERSION {
+    if would_become_this_version(config_dir, &version).await {
         match running::restart(config_dir).await {
             Ok(Restarted::WhenWorkIsDone) => {
                 println!("{STILL_WORKING}");
@@ -449,6 +466,43 @@ mod tests {
             ("", None),
         ] {
             assert_eq!(port_of(link), port, "{link}");
+        }
+    }
+
+    #[test]
+    fn only_the_same_file_counts_as_the_same() {
+        let dir = tempfile::tempdir().unwrap();
+        let [this, copy, missing] = ["app", "copy", "missing"].map(|name| dir.path().join(name));
+        std::fs::write(&this, "app").unwrap();
+        std::fs::write(&copy, "app").unwrap();
+
+        assert!(is_same_file(&this, &this));
+        assert!(is_same_file(&dir.path().join(".").join("app"), &this));
+        assert!(!is_same_file(&copy, &this));
+        assert!(!is_same_file(&missing, &this));
+        assert!(!is_same_file(&missing, &missing));
+        assert!(!is_same_file(Path::new(""), &this));
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&this, &missing).unwrap();
+            assert!(is_same_file(&missing, &this));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_plain_start_restarts_only_another_version_of_its_own_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let running = Running::claim(dir.path()).await.unwrap().unwrap();
+        let no_link = || Err("not needed".into());
+
+        tokio::select! {
+            _ = running.until_stopped(no_link) => panic!("nobody asked to stop"),
+            () = async {
+                assert!(would_become_this_version(dir.path(), "0.0.1").await);
+                assert!(!would_become_this_version(dir.path(), VERSION).await);
+                assert!(!would_become_this_version(dir.path(), "").await);
+            } => {}
         }
     }
 

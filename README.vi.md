@@ -166,7 +166,7 @@ Máy có Chrome, Chromium, Edge, Brave hoặc Vivaldi thì ứng dụng mở tro
 
 Không có trình duyệt nào trong số đó thì ứng dụng mở trong trình duyệt mặc định. Máy chỉ có Firefox hoặc Safari, trình duyệt cài bằng snap hoặc flatpak (không dùng được thư mục ẩn như thư mục này), hay Linux không có màn hình cũng vậy. Muốn dùng trình duyệt thường ngày thì mở đường link được in ra terminal.
 
-Nếu ứng dụng đang chạy sẵn, kể cả [như dịch vụ](#chạy-như-dịch-vụ-trên-linux), thì biểu tượng và lệnh `adminer-instrument` không kèm tuỳ chọn sẽ mở ứng dụng đó, không chạy thêm cái thứ hai. Nếu nó là phiên bản khác thì nó chạy lại trước, để dùng file mới. Kèm bất kỳ tuỳ chọn nào để chạy ứng dụng, ví dụ `--port`, thì một ứng dụng mới được chạy.
+Nếu ứng dụng đang chạy sẵn, kể cả [như dịch vụ](#chạy-như-dịch-vụ-trên-linux), thì biểu tượng và lệnh `adminer-instrument` không kèm tuỳ chọn sẽ mở ứng dụng đó, không chạy thêm cái thứ hai. Nếu file của nó đã được thay bằng phiên bản khác thì nó chạy lại trước để dùng phiên bản đó. Kèm bất kỳ tuỳ chọn nào để chạy ứng dụng, ví dụ `--port`, thì một ứng dụng mới được chạy.
 
 Đường link có mã truy cập, mỗi lần bạn mở ứng dụng là một mã mới. Đừng gửi link này cho người khác.
 
