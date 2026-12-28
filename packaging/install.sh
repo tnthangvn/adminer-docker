@@ -107,6 +107,27 @@ add_to_menu() {
   fi
 }
 
+has_service() {
+  [ "$(uname -s)" = Linux ] && has systemctl && systemctl --user --quiet is-active "$NAME" < /dev/null 2> /dev/null
+}
+
+switch_running_app() {
+  if has_service; then
+    if systemctl --user restart "$NAME" < /dev/null && sleep 1 && has_service; then
+      say "Restarted the service $NAME. It uses this version now."
+    else
+      say "Could not restart the service $NAME. To see why, run: journalctl --user -u $NAME"
+    fi
+  elif ! "$app" restart --help < /dev/null > /dev/null 2>&1; then
+    say "If the app is running, stop it with Ctrl+C or '$NAME quit', then start it again to use this version."
+  elif result="$("$app" restart < /dev/null 2>&1)"; then
+    [ "$result" = "Adminer Instrument is not running." ] || say "$result"
+  else
+    say "$result"
+    say "Could not switch the running app to this version. Stop it with Ctrl+C or '$NAME quit', then start it again."
+  fi
+}
+
 install_app() {
   file="$(release_file)"
   if [ -n "$version" ]; then
@@ -134,7 +155,7 @@ install_app() {
 
   say "Installed $installed in $app"
   add_to_menu
-  say "If the app is running, stop it with Ctrl+C or '$NAME quit', then start it again to use this version."
+  switch_running_app
   case ":$PATH:" in
     *":$bin_dir:"*) say "Start it with: $NAME" ;;
     *)

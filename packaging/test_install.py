@@ -3,6 +3,7 @@ import argparse
 import functools
 import hashlib
 import http.server
+import json
 import os
 import re
 import shlex
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -22,9 +24,17 @@ OLD_SCRIPT = '#!/bin/sh\n[ "$1" = --version ] && echo "adminer-instrument {}"\n'
 SCRIPT = """#!/bin/sh
 case "$*" in
   --version) echo "adminer-instrument {}" ;;
-  "quit --help") ;;
+  "quit --help" | "restart --help") ;;
   "" | quit) echo "ran $*" >> "${{RUN_LOG:-/dev/null}}" ;;
+  restart) echo "ran $*" >> "${{RUN_LOG:-/dev/null}}"; echo "${{RESTART_SAYS:-Adminer Instrument is not running.}}"; exit "${{RESTART_EXIT:-0}}" ;;
   *) exit 2 ;;
+esac
+"""
+SYSTEMCTL = """#!/bin/sh
+echo "systemctl $*" >> "${RUN_LOG:-/dev/null}"
+case "$*" in
+  *is-active*) [ -n "${SERVICE:-}" ] ;;
+  *) [ "${SERVICE:-}" != broken ] ;;
 esac
 """
 PROFILE_FILES = ["master.key", "profiles.enc", "profiles.enc.unreadable-1", "store.lock", "running.lock", "running"]
@@ -35,18 +45,20 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def publish(folder, files, sums=None):
+    folder.mkdir(parents=True)
+    for name, data in files.items():
+        (folder / name).write_bytes(data)
+    lines = [f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in files.items()]
+    (folder / "SHA256SUMS.txt").write_text("".join(lines) if sums is None else sums, newline="\n")
+
+
 def make_releases(root, binary):
     def release(folder, version, *, sums=None, content=None):
-        target = root / folder
-        target.mkdir(parents=True)
-        lines = []
-        for name in [*UNIX_FILES, WINDOWS_FILE]:
-            data = content or SCRIPT.format(version).encode()
-            if binary and name == WINDOWS_FILE and content is None:
-                data = binary.read_bytes() + version.encode()
-            (target / name).write_bytes(data)
-            lines.append(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
-        (target / "SHA256SUMS.txt").write_text("".join(lines) if sums is None else sums, newline="\n")
+        files = dict.fromkeys([*UNIX_FILES, WINDOWS_FILE], content or SCRIPT.format(version).encode())
+        if binary and content is None:
+            files[WINDOWS_FILE] = binary.read_bytes() + version.encode()
+        publish(root / folder, files, sums)
 
     release("latest/download", "2.0.0")
     release("download/v1.0.0", "1.0.0")
@@ -88,17 +100,21 @@ class Unix:
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.home = "/tmp/home dir" if image else tempfile.mkdtemp(prefix="home dir ")
         self.script = "/packaging/install.sh" if image else str(HERE / "install.sh")
-        self.shell(f'mkdir -p "{self.home}"')
+        self.stubs = "/tmp/stubs" if image else tempfile.mkdtemp(prefix="stubs-")
+        self.shell(f'mkdir -p "{self.home}" "{self.stubs}"')
+        self.shell(f"printf %s {shlex.quote(SYSTEMCTL)} > {self.stubs}/systemctl && chmod +x {self.stubs}/systemctl")
 
     def close(self):
         if self.container:
             subprocess.run(["docker", "rm", "--force", self.container], check=True, stdout=subprocess.DEVNULL)
         else:
             shutil.rmtree(self.home)
+            shutil.rmtree(self.stubs)
 
     def command(self, script, env, tty=False):
         values = {"HOME": self.home, "PATH": "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                   "ADMINER_INSTRUMENT_RELEASES": self.releases, **env}
+        values["PATH"] = f"{self.stubs}:{values['PATH']}"
         pairs = [f"{key}={value}" for key, value in values.items()]
         inner = ["env", "-i", *pairs, "sh", "-c", script]
         if self.container:
@@ -228,6 +244,188 @@ def test_menu(machine, output):
     ok("installs also when the entry cannot be written")
 
 
+def test_switch(machine):
+    log = f"{machine.home}/runs"
+    stop_it = "If the app is running, stop it"
+
+    def install(args="", **env):
+        output = machine.run(args, {"RUN_LOG": log, **env})
+        runs = machine.shell(f'cat "{log}"; rm "{log}"').stdout.splitlines()
+        return output, [line for line in runs if "is-active" not in line]
+
+    is_linux = machine.shell("uname -s").stdout.strip() == "Linux"
+    output, runs = install()
+    expect(runs == ["ran restart"], f"{machine.label}: asks the running app to restart", str(runs))
+    expect("running" not in output and "stop" not in output, "stays quiet when the app was not running", output)
+    output, _ = install(RESTART_SAYS="Adminer Instrument 2.0.0 is running now.")
+    expect("\nAdminer Instrument 2.0.0 is running now.\n" in output, "tells which version runs now", output)
+    output, _ = install(RESTART_SAYS="error: the app did not answer", RESTART_EXIT="1")
+    expect("the app did not answer" in output and "Could not switch the running app" in output,
+           "installs and tells when the running app was not switched", output)
+    output, _ = install("--version 0.9.0")
+    expect(stop_it in output, "tells how to switch to a version without restart", output)
+    if is_linux:
+        for version in ["", "--version 0.9.0"]:
+            output, runs = install(version, SERVICE="active")
+            expect(runs == ["systemctl --user restart adminer-instrument"], "restarts the service only", str(runs))
+            expect("Restarted the service" in output and stop_it not in output, "tells about the service", output)
+        output, runs = install(SERVICE="broken")
+        expect("Could not restart the service" in output and "Restarted" not in output,
+               "tells when the service was not restarted", output)
+    machine.run()
+    done(machine.label, "switches the running app or its service")
+
+
+class OldApp:
+    def __init__(self, folder):
+        import fcntl
+
+        folder.mkdir(parents=True, exist_ok=True)
+        self.wishes = []
+        self.lock = open(folder / "running.lock", "w")
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        (folder / "running").write_text(f"{self.listener.getsockname()[1]} secret")
+        self.thread = threading.Thread(target=self.answer, daemon=True)
+        self.thread.start()
+
+    def answer(self):
+        while "quit" not in self.wishes:
+            stream, _ = self.listener.accept()
+            with stream:
+                self.wishes.append(stream.makefile().readline().split()[1])
+        self.listener.close()
+        self.lock.close()
+
+
+def test_restart(binary):
+    version = subprocess.check_output([str(binary), "--version"], text=True).split()[1]
+    newer = re.sub(r"\d", "9", version)
+    ok = functools.partial(done, "real app")
+
+    with tempfile.TemporaryDirectory() as root:
+        data = binary.read_bytes()
+        for folder, content in [("latest/download", data.replace(version.encode(), newer.encode())),
+                                (f"download/v{version}", data)]:
+            publish(Path(root) / folder, dict.fromkeys(UNIX_FILES, content))
+        machine = Unix(serve(root))
+        try:
+            run_restart(machine, version, newer, ok)
+        finally:
+            machine.close()
+
+
+def run_restart(machine, version, newer, ok):
+    app = f"{machine.home}/.local/bin/adminer-instrument"
+    config = Path(machine.home) / ".config" / "adminer-instrument"
+    log = Path(machine.home) / "log"
+    started = []
+
+    def start(options, **env):
+        with log.open("w") as output:
+            process = subprocess.Popen(machine.command(f'exec "{app}" {options}', env), stdin=subprocess.DEVNULL,
+                                       stdout=output, stderr=output, start_new_session=True)
+        started.append(process)
+        wait_for(lambda: "Press Ctrl+C" in log.read_text(), "the app starts", log)
+        port, token = re.search(r":(\d+)/#token=(\S+)", log.read_text()).groups()
+        return process, int(port), token
+
+    def ask(port, token, path="profiles"):
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/{path}", headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status
+
+    def running_version():
+        port, secret = (config / "running").read_text().split()
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=10) as stream:
+            stream.sendall(f"{secret} version\n".encode())
+            return stream.makefile().read()
+
+    def quit_app(process):
+        machine.check(f'"{app}" quit', "quit")
+        expect(process.wait(10) == 0, "the app stops", log.read_text())
+
+    def installs(args, *texts):
+        output = machine.run(args)
+        expect(all(text in output for text in texts), f"install.sh {args} tells {texts}", output)
+        return output
+
+    older = f"--version {version}"
+    try:
+        output = installs(older)
+        expect("running" not in output and not config.exists(), "nothing is started or told", output)
+        machine.check(f'"{app}" restart | grep -qx "Adminer Instrument is not running."', "restart without an app")
+        ok("nothing runs, nothing is started")
+
+        process, port, token = start("--port 0 --no-open")
+        idle = socket.create_connection(("127.0.0.1", port))
+        expect(running_version() == version, "the old version runs")
+        installs("", f"Adminer Instrument {newer} is running now.")
+        idle.close()
+        expect(process.poll() is None and running_version() == newer, "the same process runs the new version")
+        expect(ask(port, token) == 200, "the port and the token are the same")
+        expect(token not in machine.shell(f"tr '\\0' ' ' < /proc/{process.pid}/cmdline").stdout, "no token in the command line")
+        installs(older, f"Adminer Instrument {version} is running now.")
+        expect(process.poll() is None and running_version() == version and ask(port, token) == 200,
+               "a second switch works, also to an older version")
+        quit_app(process)
+        ok("switches the running app and keeps its process, port and token")
+
+        secret, given = "a-long-access-password", "t" * 40
+        folder = Path(machine.home) / "files"
+        folder.mkdir()
+        options = f'--no-open --port 0 --listen 127.0.0.2 --host-name db.example.com --sqlite-folder "{folder}"'
+        process, port, token = start(options, ADMINER_INSTRUMENT_PASSWORD=secret, ADMINER_INSTRUMENT_TOKEN=given)
+        before = Path(f"/proc/{process.pid}/cmdline").read_bytes().split(b"\0")[1:]
+        installs("", f"Adminer Instrument {newer} is running now.")
+        expect(Path(f"/proc/{process.pid}/cmdline").read_bytes().split(b"\0")[1:] == before, "the options are the same")
+        text = log.read_text()
+        expect(token == given and text.count(f"http://127.0.0.2:{port}/#token={given}") == 2, "the given token stays", text)
+        expect(text.count("Names accepted: db.example.com") == 2 and secret not in text, "the options stay", text)
+        body = json.dumps({"password": secret}).encode()
+        request = urllib.request.Request(f"http://127.0.0.2:{port}/api/session/password", body,
+                                         {"Content-Type": "application/json", "Host": f"db.example.com:{port}"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            expect(response.status == 200, "the access password stays")
+        quit_app(process)
+        ok("keeps the options, the given token and the access password")
+
+        process, port, token = start("--port 0 --no-open")
+        upload = socket.create_connection(("127.0.0.1", port))
+        upload.sendall(f"POST /api/profiles HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n"
+                       "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{".encode())
+        time.sleep(0.5)
+        installs("", "is still working")
+        expect(process.poll() is None, "an app that is working is not stopped")
+        upload.sendall(b"}")
+        expect(upload.recv(100).startswith(b"HTTP/1.1 4"), "the request that was running gets its answer")
+        upload.close()
+        wait_for(lambda: log.read_text().count("Press Ctrl+C") == 2, "the app changes when its work is done", log)
+        expect(running_version() == newer and ask(port, token) == 200, "the new version runs on the same port")
+        quit_app(process)
+        ok("lets the running app finish its work first")
+
+        old_app = OldApp(config)
+        output = installs("", f"Adminer Instrument {newer} is running now", "could not hand over its options", "ssh -L")
+        expect(old_app.wishes[-1] == "quit" and running_version() == newer, "the old app is replaced", str(old_app.wishes))
+        code = re.search(r"http://127\.0\.0\.1:\d+/#code=\w+", output)
+        expect(code, "tells how to open the app", output)
+        machine.check(f'"{app}" quit', "quit")
+        ok("replaces an app that is too old for restart")
+    finally:
+        for process in started:
+            if process.poll() is None:
+                process.kill()
+
+
+def wait_for(is_true, message, log):
+    for _ in range(100):
+        if is_true():
+            return
+        time.sleep(0.1)
+    sys.exit(f"FAILED: {message}\n{log.read_text()}")
+
+
 def test_unix(machine):
     home, app = machine.home, f"{machine.home}/.local/bin/adminer-instrument"
     ok = functools.partial(done, machine.label)
@@ -256,6 +454,7 @@ def test_unix(machine):
     machine.run()
     is_version("2.0.0")
     ok("installs a chosen version and upgrades")
+    test_switch(machine)
 
     for version, text in [("3.0.0-wrong-sum", "checksum"), ("3.0.0-not-listed", "does not list"),
                           ("3.0.0-broken", "does not run"), ("8.8.8", "could not download"), ("../1", "not a version")]:
@@ -369,6 +568,24 @@ def test_windows(served, releases, shell, binary):
     ok("keeps the installed version when something is wrong")
 
     if binary:
+        home = {"ADMINER_INSTRUMENT_HOME": str(root / "switched")}
+        log = root / "log"
+
+        def starts():
+            return re.findall(r"http://127\.0\.0\.1:(\d+)/#token=(\w+)", log.read_text())
+
+        with log.open("w") as output:
+            running = subprocess.Popen([str(app), "--port", "0", "--no-open"], stdout=output, env={**env, **home})
+        wait_for(starts, "the app starts", log)
+        output = run("-Version 1.0.0", **home)
+        expect("is running now" in output, "tells which version runs now", output)
+        expect(running.wait(10) == 0, "the old process ends")
+        expect(len(starts()) == 2 and len(set(starts())) == 1, "the port and the token stay", log.read_text())
+        is_installed("download/v1.0.0")
+        subprocess.run([str(app), "quit"], env={**env, **home}, check=True)
+        expect("is running now" not in run(**home), "stays quiet when the app was not running")
+        ok("switches the running app and keeps its port and token")
+
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = str(probe.getsockname()[1])
@@ -423,9 +640,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Test install.sh and install.ps1 with releases served from this machine")
     parser.add_argument("--image", action="append", default=[], help="test install.sh in this Docker image, repeatable")
     parser.add_argument("--powershell", help="test install.ps1 with this shell: powershell or pwsh")
-    parser.add_argument("--binary", type=Path, help="a real Windows build, needed to test install.ps1 on Windows")
+    parser.add_argument("--binary", type=Path, help="a real build: needed to test install.ps1 on Windows, "
+                        "and on Linux it tests that a running app is switched")
     options = parser.parse_args()
 
+    if options.binary and not options.powershell:
+        test_restart(options.binary)
     with tempfile.TemporaryDirectory() as releases_root:
         make_releases(Path(releases_root), options.binary)
         url = serve(releases_root)

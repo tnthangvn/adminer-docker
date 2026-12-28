@@ -7,6 +7,29 @@ param(
 function Invoke-AdminerInstrumentSetup {
     param([string]$Version, [bool]$Uninstall, [bool]$Purge)
 
+    function Remove-OldFiles {
+        for ($attempt = 1; $attempt -le 10; $attempt++) {
+            Get-ChildItem -LiteralPath $dir -Filter '*.old' | Remove-Item -Force -ErrorAction SilentlyContinue
+            if (-not (Get-ChildItem -LiteralPath $dir -Filter '*.old')) { return }
+            Start-Sleep -Milliseconds 200
+        }
+    }
+
+    function Switch-RunningApp {
+        $ErrorActionPreference = 'Continue'
+        & $app restart --help *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "If the app is running, stop it with 'adminer-instrument quit' or close its window, then start it again to use this version."
+            return
+        }
+        $result = @(& $app restart 2>&1 | ForEach-Object { "$_" })
+        $isSwitched = $LASTEXITCODE -eq 0
+        if ($isSwitched -and "$result" -eq 'Adminer Instrument is not running.') { return }
+        $result | ForEach-Object { Write-Host $_ }
+        if ($isSwitched) { Remove-OldFiles }
+        else { Write-Host "Could not switch the running app to this version. Stop it with 'adminer-instrument quit' or close its window, then start it again." }
+    }
+
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -120,7 +143,8 @@ function Invoke-AdminerInstrumentSetup {
         Write-Host 'Adminer Instrument is now in your Start menu.'
     }
     catch { Write-Warning "Could not add the app to your Start menu, the app itself is installed. $_" }
-    Write-Host "If the app is running, stop it with 'adminer-instrument quit' or close its window, then start it again to use this version."
+    try { Switch-RunningApp }
+    catch { Write-Warning "Could not switch the running app to this version. Stop it and start it again. $_" }
     if (($env:Path -split ';') -contains $dir) { Write-Host 'Start it with: adminer-instrument' }
     else {
         Write-Host "$dir is not in your PATH. Start the app with its full path:"

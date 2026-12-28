@@ -26,6 +26,8 @@ jobs:
       - run: make licenses
       - run: make test-db
       - run: python3 packaging/test_install.py --image debian:12 --image ubuntu:22.04 --image alpine:3.23
+      - run: cargo build --locked --package adminer-instrument
+      - run: python3 packaging/test_install.py --binary target/debug/adminer-instrument
 
   static:
     strategy:
