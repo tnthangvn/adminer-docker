@@ -121,7 +121,7 @@ test("a Redis connection only has the screens it can use", async () => {
     within(menu)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Keys", "Command"]);
+  ).toEqual(["Databases", "Keys", "Command"]);
 });
 
 test("groups keys by prefix, and remembers when that is turned off", async () => {

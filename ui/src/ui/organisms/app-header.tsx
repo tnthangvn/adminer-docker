@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { errorCodeOf } from "@/client/api/error-code";
 import { useCloseConnection, useGetConnection } from "@/client/api/generated/connection/connection";
+import { System } from "@/client/api/generated/model";
 import { useUnsavedChanges } from "@/client/hooks/use-unsaved-changes";
 import { endPasswordSession } from "@/client/password-log-in";
 import { AccountMenu } from "@/ui/organisms/account-menu";
@@ -19,6 +20,8 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
   const queryClient = useQueryClient();
   const { guard } = useUnsavedChanges();
   const { data: connection } = useGetConnection(connectionId);
+
+  const hasDatabases = connection !== undefined && connection.system !== System.sqlite;
 
   const leave = async () => {
     await endPasswordSession();
@@ -49,12 +52,13 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
           schema={schema}
           isRedis={isRedis}
         />
-        {database && (
+        {(database || hasDatabases) && (
           <AppNav
             connectionId={connectionId}
             database={database}
             schema={schema}
             isRedis={isRedis}
+            hasDatabases={hasDatabases}
             runsSql={connection?.capabilities?.sql ?? false}
           />
         )}

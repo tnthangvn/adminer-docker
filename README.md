@@ -184,14 +184,14 @@ Your saved profiles stay on the machine that runs the app.
 | `profiles.enc` | Your saved connections and passwords, encrypted with AES-256-GCM |
 | `master.key` | The key that decrypts them, created the first time it is needed |
 | `running`, `running.lock` | Where the running app is, so that a second start can open it. No need to back them up |
-| `window/` | The browser profile of [the window of the app](#the-window-of-the-app): theme, language, history of the SQL page, column layout and the browser's own files. The app puts no saved database password in it. If the browser offers to remember a password you typed and you accept, the browser keeps it here |
+| `window/` | The browser profile of [the window of the app](#the-window-of-the-app): theme, language, history of the SQL page, names of the databases opened last, column layout and the browser's own files. The app puts no saved database password in it. If the browser offers to remember a password you typed and you accept, the browser keeps it here |
 
 - **Back up, or move to another machine:** stop the app and copy `profiles.enc` and `master.key`. One without the other is useless.
 - **If you lose `master.key`,** the profiles cannot be read again. The app then offers **Start over**: you get an empty list, and the old file is kept under another name.
 - **Do not want passwords saved?** Clear **Save passwords** in the profile. The app then asks when you connect.
 - **Another folder:** set `ADMINER_INSTRUMENT_HOME` before you start the app.
 
-The theme, the language, the view settings and the history of the SQL page are kept by the browser that shows the app: in `window/` for the window of the app, otherwise in your browser. They do not carry over from one to the other, so the first time the window opens it starts with the default settings and an empty history.
+The theme, the language, the view settings, the history of the SQL page and the names of the databases opened last are kept by the browser that shows the app: in `window/` for the window of the app, otherwise in your browser. They do not carry over from one to the other, so the first time the window opens it starts with the default settings and an empty history.
 
 ## SSH
 

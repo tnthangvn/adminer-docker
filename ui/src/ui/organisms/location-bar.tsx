@@ -7,7 +7,7 @@ import { useGetConnection } from "@/client/api/generated/connection/connection";
 import { System } from "@/client/api/generated/model";
 import { useGetRedisOverview } from "@/client/api/redis";
 import { useHasSchemas } from "@/client/hooks/use-has-schemas";
-import { databasePath, redisKeysPath, tablesPath } from "@/client/paths";
+import { databasePath, databasesPath, redisDatabasesPath, redisKeysPath, tablesPath } from "@/client/paths";
 import { fileNameOf } from "@/client/systems";
 import { LocationMenu } from "@/ui/organisms/location-menu";
 import { cn } from "@/ui/utils";
@@ -70,7 +70,14 @@ export function LocationBar({ connectionId, server, database, schema, isRedis }:
             current={database}
             label={t("browse.changeDatabase", { name: database })}
             query={isRedis ? redisDatabases : databases}
+            findLabel={t("browse.databases.filter")}
+            noMatch={t("browse.databases.noMatch")}
             pathOf={(name) => (isRedis ? redisKeysPath : databasePath)(connectionId, name)}
+            pinned={{
+              label: t("browse.databases.all"),
+              path: (isRedis ? redisDatabasesPath : databasesPath)(connectionId),
+            }}
+            open={databasesOpen}
             onOpenChange={setDatabasesOpen}
           />
         </>
@@ -82,7 +89,10 @@ export function LocationBar({ connectionId, server, database, schema, isRedis }:
             current={schema}
             label={t("browse.changeSchema", { name: schema })}
             query={schemas}
+            findLabel={t("browse.schemas.filter")}
+            noMatch={t("browse.schemas.noMatch")}
             pathOf={(name) => tablesPath(connectionId, database, name)}
+            open={schemasOpen}
             onOpenChange={setSchemasOpen}
           />
         </>

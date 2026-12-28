@@ -5,6 +5,8 @@ import type { Table } from "@/client/api/generated/model";
 import { formatBytes, formatNumber } from "@/client/format";
 import type { Locale } from "@/client/i18n";
 import type { ListedGroup } from "@/client/table-groups";
+import { SizeBar } from "@/ui/molecules/size-bar";
+import { UnknownValue } from "@/ui/molecules/unknown-value";
 import { Checkbox } from "@/ui/primitives/checkbox";
 import { Cell, RowHeaderCell } from "@/ui/primitives/table";
 import { cn } from "@/ui/utils";
@@ -41,7 +43,7 @@ export const TableListRow = memo(function TableListRow({
 }: TableListRowProps) {
   const { name, kind, rowEstimate, dataBytes, indexBytes, totalBytes } = table;
   const isView = kind === "view" || kind === "materializedView";
-  const bytes = (value: number | null | undefined) => (value == null ? <Unknown t={t} /> : formatBytes(value, locale));
+  const bytes = (value: number | null | undefined) => (value == null ? <UnknownValue /> : formatBytes(value, locale));
 
   return (
     <tr
@@ -87,7 +89,7 @@ export const TableListRow = memo(function TableListRow({
         )}
       >
         {rowEstimate == null ? (
-          <Unknown t={t} />
+          <UnknownValue />
         ) : (
           <>
             {formatNumber(rowEstimate, locale)}
@@ -104,25 +106,10 @@ export const TableListRow = memo(function TableListRow({
           "max-tablet:col-start-3 max-tablet:row-start-1 max-tablet:text-[13px] tablet:pr-5",
         )}
       >
-        <span className="flex items-center gap-2.5">
-          <span className="tablet:w-[62px] tablet:shrink-0">{bytes(totalBytes)}</span>
-          <span aria-hidden className="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-raise max-tablet:hidden">
-            <span
-              className="block h-full rounded-[3px] bg-wire"
-              style={{ width: `${largestBytes ? ((totalBytes ?? 0) / largestBytes) * 100 : 0}%` }}
-            />
-          </span>
-        </span>
+        <SizeBar bytes={totalBytes ?? 0} largestBytes={largestBytes}>
+          {bytes(totalBytes)}
+        </SizeBar>
       </Cell>
     </tr>
   );
 });
-
-function Unknown({ t }: { t: TFunction }) {
-  return (
-    <span className="text-muted">
-      <span aria-hidden>–</span>
-      <span className="sr-only">{t("browse.tables.unknown")}</span>
-    </span>
-  );
-}
