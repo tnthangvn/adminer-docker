@@ -26,6 +26,7 @@ export * from './connection';
 export * from './connectionInput';
 export * from './connectProfile';
 export * from './database';
+export * from './databaseSize';
 export * from './defaultDraft';
 export * from './dropSchemaParams';
 export * from './errorBody';

@@ -5,7 +5,15 @@
   "changeDatabase": "Đổi database, đang mở {{name}}",
   "changeSchema": "Đổi schema, đang mở {{name}}",
   "databases": {
-    "title": "Chọn database",
+    "title": "Database",
+    "all": "Mọi database",
+    "count_one": "{{value}} database",
+    "count_other": "{{value}} database",
+    "name": "Database",
+    "size": "Dung lượng",
+    "recent": "Mở gần đây",
+    "other": "Khác",
+    "groupsHint": "Gom theo phần đầu của tên.",
     "filter": "Lọc theo tên database",
     "empty": "Không có database nào để mở",
     "emptyHint": "User này không mở được database nào trên server.",
@@ -13,6 +21,8 @@
     "loadFailed": "Không tải được danh sách database"
   },
   "schemas": {
+    "filter": "Lọc theo tên schema",
+    "noMatch": "Không có schema nào khớp",
     "empty": "Database này không có schema nào",
     "emptyHint": "Hãy chọn database khác để tiếp tục.",
     "chooseDatabase": "Chọn database khác",

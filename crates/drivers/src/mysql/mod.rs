@@ -31,10 +31,10 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, ByteSource, CellPath, ColumnTypes, Database, ErrorCode,
-    ExportRequest, FileVersion, Filter, ImportedRows, InsertedRow, RowCells, RowCount, RowDriver,
-    RowImport, RowKey, RowPage, RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph,
-    SqlDriver, SqlImport, SqlImportReport, Structure, Table, TableAction, TableChange,
+    ApprovedTableChange, ByteSink, ByteSource, CellPath, ColumnTypes, Database, DatabaseSize,
+    ErrorCode, ExportRequest, FileVersion, Filter, ImportedRows, InsertedRow, RowCells, RowCount,
+    RowDriver, RowImport, RowKey, RowPage, RowSearch, RowUpdate, RowValues, Schema, SchemaDriver,
+    SchemaGraph, SqlDriver, SqlImport, SqlImportReport, Structure, Table, TableAction, TableChange,
     TableChangePreview, TableColumns, TableMove, TablePath, TextMatches, TransferDriver,
 };
 
@@ -112,6 +112,13 @@ impl SqlDriver for Mysql {
         let mut lease = pool.begin().await?;
         let databases = browse::databases(&mut lease).await;
         lease.finish(databases).await
+    }
+
+    async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError> {
+        let pool = self.pool(self.login_database.as_deref());
+        let mut lease = pool.begin().await?;
+        let sizes = browse::database_sizes(&mut lease).await;
+        lease.finish(sizes).await
     }
 
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError> {

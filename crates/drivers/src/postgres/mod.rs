@@ -34,10 +34,10 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, ErrorCode, FileVersion, Filter,
-    InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch, RowUpdate, RowValues,
-    Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table, TableAction, TableChange,
-    TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
+    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseSize, ErrorCode,
+    FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch,
+    RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table,
+    TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
 };
 use tokio_postgres::Config;
 
@@ -139,6 +139,13 @@ impl SqlDriver for Postgres {
         let lease = self.pool(&self.login_database).begin().await?;
         let databases = browse::databases(&lease).await;
         lease.finish(databases).await
+    }
+
+    async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError> {
+        let lease = self.pool(&self.login_database).begin_unwrapped().await?;
+        let sizes = browse::database_sizes(&lease).await?;
+        lease.finish_unwrapped().await?;
+        Ok(sizes)
     }
 
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError> {

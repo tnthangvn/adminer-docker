@@ -1,13 +1,18 @@
 import { Check } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Input } from "@/ui/primitives/input";
+import { cn } from "@/ui/utils";
+
+const CURRENT = '[aria-selected="true"]';
 
 type Item = { value: string; label: ReactNode; detail?: string; text?: string; isDisabled?: boolean };
 type PickListProps = {
   label: string;
   items: Item[];
   first?: ReactNode;
-  selected?: string;
+  pinned?: ReactNode;
+  current?: string;
+  isTall?: boolean;
   noMatch: string;
   onPick: (value: string) => void;
 };
@@ -15,31 +20,37 @@ type PickListProps = {
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   event.preventDefault();
-  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled)")];
-  const focused = stops.findIndex((stop) => stop === document.activeElement);
-  const isSearching = stops[0] instanceof HTMLInputElement && stops[0].value.trim() !== "";
-  const selected = stops.findIndex((stop) => stop.matches('[aria-selected="true"]'));
-  const from = focused === 0 && !isSearching && selected > 0 ? selected : focused;
-  stops[from + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+  const list = event.currentTarget;
+  const active = document.activeElement;
+  if (event.key === "ArrowDown" && active instanceof HTMLInputElement && !active.value.trim()) {
+    const current = list.querySelector<HTMLElement>(`${CURRENT}:not(:disabled)`);
+    if (current) return current.focus();
+  }
+  const stops = [...list.querySelectorAll<HTMLElement>("input, button:not(:disabled)")];
+  const next = stops.findIndex((stop) => stop === active) + (event.key === "ArrowDown" ? 1 : -1);
+  stops[next]?.focus();
 }
 
-function showSelected(list: HTMLElement | null) {
-  const frame = requestAnimationFrame(() => {
-    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (list && selected) list.scrollTop = selected.offsetTop - selected.offsetHeight;
-  });
-  return () => cancelAnimationFrame(frame);
-}
-
-export function PickList({ label, items, first, selected, noMatch, onPick }: PickListProps) {
+export function PickList({ label, items, first, pinned, current, isTall, noMatch, onPick }: PickListProps) {
   const [filter, setFilter] = useState("");
+  const listRef = useRef<HTMLUListElement>(null);
   const wanted = filter.trim().toLowerCase();
   const shown = items.filter(({ value, text = value }) => text.toLowerCase().includes(wanted));
-  const isChoice = selected !== undefined;
-  const onEnter = isChoice && !wanted ? selected : shown.find(({ isDisabled }) => !isDisabled)?.value;
+  const hasCurrent = current !== undefined;
+  const onEnter = hasCurrent && !wanted ? current : shown.find(({ isDisabled }) => !isDisabled)?.value;
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const list = listRef.current;
+      const marked = list?.querySelector<HTMLElement>(CURRENT);
+      if (list && marked) list.scrollTop = marked.offsetTop - (list.clientHeight - marked.offsetHeight) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   return (
     <div onKeyDown={moveFocus} className="flex min-h-0 flex-col">
+      {pinned}
       <div className="p-2">
         <Input
           type="search"
@@ -47,7 +58,10 @@ export function PickList({ label, items, first, selected, noMatch, onPick }: Pic
           aria-label={label}
           placeholder={label}
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onChange={(event) => {
+            setFilter(event.target.value);
+            if (listRef.current) listRef.current.scrollTop = 0;
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
@@ -56,19 +70,19 @@ export function PickList({ label, items, first, selected, noMatch, onPick }: Pic
         />
       </div>
       <ul
-        ref={showSelected}
-        role={isChoice ? "listbox" : undefined}
-        aria-label={isChoice ? label : undefined}
-        className="relative max-h-[300px] min-h-0 overflow-auto px-1 pb-1"
+        ref={listRef}
+        role={hasCurrent ? "listbox" : undefined}
+        aria-label={hasCurrent ? label : undefined}
+        className={cn("relative min-h-0 overflow-auto px-1 pb-1", !isTall && "max-h-[300px]")}
       >
         {!wanted && first && <li>{first}</li>}
         {shown.map(({ value, label: content, detail, text, isDisabled }) => (
-          <li key={value} role={isChoice ? "none" : undefined}>
+          <li key={value} role={hasCurrent ? "none" : undefined}>
             <PickButton
               detail={detail}
               title={text}
               disabled={isDisabled}
-              isSelected={isChoice ? value === selected : undefined}
+              isCurrent={hasCurrent ? value === current : undefined}
               onClick={() => onPick(value)}
             >
               {content}
@@ -85,23 +99,23 @@ type PickButtonProps = {
   detail?: string;
   title?: string;
   disabled?: boolean;
-  isSelected?: boolean;
+  isCurrent?: boolean;
   onClick: () => void;
   children: ReactNode;
 };
 
-export function PickButton({ detail, isSelected, children, ...props }: PickButtonProps) {
+export function PickButton({ detail, isCurrent, children, ...props }: PickButtonProps) {
   return (
     <button
       type="button"
-      role={isSelected === undefined ? undefined : "option"}
-      aria-selected={isSelected}
+      role={isCurrent === undefined ? undefined : "option"}
+      aria-selected={isCurrent}
       {...props}
       className="flex min-h-11 w-full items-center gap-3 rounded-[4px] px-2.5 text-left font-mono text-sm -outline-offset-2! not-disabled:hover:bg-raise disabled:opacity-60 tablet:min-h-10 tablet:text-[13px] desktop:min-h-7 desktop:text-xs"
     >
-      {isSelected !== undefined && (
-        <span className="flex size-3.5 shrink-0">
-          {isSelected && <Check aria-hidden className="size-3.5 text-here" />}
+      {isCurrent !== undefined && (
+        <span className="-mr-1 flex size-3.5 shrink-0">
+          {isCurrent && <Check aria-hidden className="size-3.5 text-here" />}
         </span>
       )}
       <span className="min-w-0 flex-1 truncate">{children}</span>

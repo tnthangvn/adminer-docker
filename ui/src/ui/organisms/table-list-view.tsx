@@ -1,12 +1,12 @@
 import { Fragment, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { Table as TableInfo } from "@/client/api/generated/model";
 import { formatBytes, formatNumber } from "@/client/format";
 import { useHasSchemas } from "@/client/hooks/use-has-schemas";
 import { useLocale } from "@/client/hooks/use-locale";
 import { usePlaceName } from "@/client/hooks/use-place-name";
-import { tablePath } from "@/client/paths";
+import { schemaPath, tablePath } from "@/client/paths";
 import type { SchemaGraph } from "@/client/schema-layout/model";
 import { groupTableList, readGroupsShown, writeGroupsShown } from "@/client/table-groups";
 import {
@@ -20,8 +20,8 @@ import {
 import { EmptyState } from "@/ui/molecules/empty-state";
 import { SortHeader } from "@/ui/molecules/sort-header";
 import { SchemaTools } from "@/ui/organisms/alter/schema-tools";
+import { GroupList } from "@/ui/organisms/group-list";
 import { TableActions } from "@/ui/organisms/table-actions";
-import { TableGroups } from "@/ui/organisms/table-groups";
 import { CELL, ROW } from "@/ui/organisms/table-list-row";
 import { TableListRows } from "@/ui/organisms/table-list-rows";
 import { MIN_SEARCH_LENGTH, TextMatchList, TextSearchForm } from "@/ui/organisms/text-search";
@@ -121,8 +121,22 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
   return (
     <div className="flex min-h-0 flex-1 max-desktop:flex-col">
       {isGrouped && (
-        <TableGroups
-          address={address}
+        <GroupList
+          allLabel={t("browse.groups.all")}
+          otherLabel={t("schema.unlinked")}
+          hint={
+            address && (
+              <>
+                {t("browse.groups.hint")}{" "}
+                <Link
+                  to={schemaPath(address.connectionId, address.database, address.schema)}
+                  className="text-link hover:underline"
+                >
+                  {t("browse.groups.openDiagram")}
+                </Link>
+              </>
+            )
+          }
           groups={grouping?.groups}
           total={tables?.length ?? 0}
           current={group}

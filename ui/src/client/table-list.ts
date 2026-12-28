@@ -15,7 +15,10 @@ export function nextTableSort(current: TableSort, key: TableSortKey): TableSort 
   return { key, descending: current.key === key ? !current.descending : key !== "name" };
 }
 
-export function sortTables(tables: readonly Table[], { key, descending }: TableSort): Table[] {
+export function sortTables<T extends Pick<Table, "name"> & Partial<Table>>(
+  tables: readonly T[],
+  { key, descending }: TableSort,
+): T[] {
   const direction = descending ? -1 : 1;
   return tables.toSorted((a, b) => {
     const byName = names.compare(a.name, b.name);

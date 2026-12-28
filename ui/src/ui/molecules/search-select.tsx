@@ -119,7 +119,7 @@ export function SearchSelect<Value extends string>(props: SearchSelectProps<Valu
             <PickList
               label={t("app.select.find")}
               noMatch={t("app.select.noMatch")}
-              selected={value}
+              current={value}
               items={options.map(({ value: option, label: text, lang, isDisabled }) => ({
                 value: option,
                 text,

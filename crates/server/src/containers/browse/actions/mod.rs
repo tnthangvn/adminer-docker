@@ -5,6 +5,7 @@ pub mod find_text;
 pub mod get_file_version;
 pub mod get_row;
 pub mod insert_row;
+pub mod list_database_sizes;
 pub mod list_databases;
 pub mod list_schemas;
 pub mod list_tables;

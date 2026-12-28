@@ -5,7 +5,15 @@
   "changeDatabase": "Change database, now {{name}}",
   "changeSchema": "Change schema, now {{name}}",
   "databases": {
-    "title": "Choose a database",
+    "title": "Databases",
+    "all": "All databases",
+    "count_one": "{{value}} database",
+    "count_other": "{{value}} databases",
+    "name": "Database",
+    "size": "Size",
+    "recent": "Recent",
+    "other": "Other",
+    "groupsHint": "Grouped by the start of the name.",
     "filter": "Filter by database name",
     "empty": "There are no databases to open",
     "emptyHint": "This user cannot open any database on this server.",
@@ -13,6 +21,8 @@
     "loadFailed": "Could not load the databases"
   },
   "schemas": {
+    "filter": "Filter by schema name",
+    "noMatch": "No schema matches this filter",
     "empty": "This database has no schemas",
     "emptyHint": "Choose another database to continue.",
     "chooseDatabase": "Choose another database",

@@ -27,6 +27,7 @@ import type {
   ActionResults,
   Affected,
   Database,
+  DatabaseSize,
   ErrorBody,
   FileVersion,
   GetFileVersionParams,
@@ -92,6 +93,100 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListDatabaseSizesUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/database-sizes`
+}
+
+export const listDatabaseSizes = async (connectionId: string, options?: Parameters<typeof request>[1]): Promise<DatabaseSize[]> => {
+
+  return request<DatabaseSize[]>(getListDatabaseSizesUrl(connectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDatabaseSizesQueryKey = (connectionId: string,) => {
+    const queryKey = [
+    `/api/connections/${connectionId}/database-sizes`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getListDatabaseSizesQueryOptions = <TData = Awaited<ReturnType<typeof listDatabaseSizes>>, TError = ErrorType<ErrorBody>>(connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDatabaseSizes>>, TError, TData>>, request?: SecondParameter<typeof request>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDatabaseSizesQueryKey(connectionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDatabaseSizes>>> = ({ signal }) => listDatabaseSizes(connectionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: connectionId !== null && connectionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDatabaseSizes>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, TError> }
+}
+
+export type ListDatabaseSizesQueryResult = NonNullable<Awaited<ReturnType<typeof listDatabaseSizes>>>
+export type ListDatabaseSizesQueryError = ErrorType<ErrorBody>
+
+
+export function useListDatabaseSizes<TData = Awaited<ReturnType<typeof listDatabaseSizes>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDatabaseSizes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDatabaseSizes>>,
+          TError,
+          Awaited<ReturnType<typeof listDatabaseSizes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, TError> }
+export function useListDatabaseSizes<TData = Awaited<ReturnType<typeof listDatabaseSizes>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDatabaseSizes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDatabaseSizes>>,
+          TError,
+          Awaited<ReturnType<typeof listDatabaseSizes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, TError> }
+export function useListDatabaseSizes<TData = Awaited<ReturnType<typeof listDatabaseSizes>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDatabaseSizes>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, TError> }
+export function useListDatabaseSizes<TData = Awaited<ReturnType<typeof listDatabaseSizes>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDatabaseSizes>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, TError> } {
+
+  const queryOptions = getListDatabaseSizesQueryOptions(connectionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listDatabaseSizes>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export const getListDatabasesUrl = (connectionId: string,) => {
 

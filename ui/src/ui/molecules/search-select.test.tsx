@@ -134,11 +134,13 @@ test("arrows open the list, walk from the current value and skip what cannot be 
   await user.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(search());
   await user.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(screen.getByRole("option", { name: "CASCADE" }));
+  await user.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(screen.getByRole("option", { name: "SET NULL" }));
   await user.keyboard("{ArrowDown}{Enter}");
   expect(trigger().textContent).toBe("Tiếng Việt");
   await waitFor(() => expect(document.activeElement).toBe(trigger()));
-  await user.keyboard("{ArrowUp}{ArrowUp}{Enter}");
+  await user.keyboard("{ArrowUp}{ArrowDown}{ArrowUp}{Enter}");
   expect(trigger().textContent).toBe("SET NULL");
 });
 
@@ -173,7 +175,7 @@ test("Tab goes on to the next field, with the option the person walked to", asyn
   expect(document.activeElement).toBe(next);
   expect(trigger().textContent).toBe("CASCADE");
   await user.click(trigger());
-  await user.keyboard("{ArrowDown}");
+  await user.keyboard("{ArrowDown}{ArrowDown}");
   await user.tab();
   await closed();
   expect(trigger().textContent).toBe("SET NULL");
