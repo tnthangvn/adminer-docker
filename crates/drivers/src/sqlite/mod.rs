@@ -24,11 +24,11 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseError, DatabaseSize,
-    ErrorCode, FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage,
-    RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure,
-    Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath,
-    TextMatches,
+    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseDriver, DatabaseError,
+    DatabaseSize, ErrorCode, FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver,
+    RowKey, RowPage, RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver,
+    Structure, Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove,
+    TablePath, TextMatches,
 };
 use rusqlite::Connection;
 use tokio::{sync::mpsc::channel, try_join};
@@ -105,6 +105,17 @@ impl Sqlite {
         check_schema(schema)
     }
 
+    fn check_query_place(
+        &self,
+        database: Option<&str>,
+        schema: Option<&str>,
+    ) -> Result<(), AppError> {
+        self.check_place(
+            database.ok_or(ErrorCode::Unsupported)?,
+            schema.unwrap_or(SCHEMA),
+        )
+    }
+
     async fn run<T: Send + 'static>(
         &self,
         database: &str,
@@ -176,6 +187,8 @@ impl SqlDriver for Sqlite {
         self.run(database, Access::Read, browse::tables).await
     }
 }
+
+impl DatabaseDriver for Sqlite {}
 
 #[async_trait]
 impl RowDriver for Sqlite {

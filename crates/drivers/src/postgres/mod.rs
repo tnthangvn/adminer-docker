@@ -12,6 +12,7 @@ mod file;
 mod graph;
 mod import;
 mod link;
+mod new_database;
 mod pool;
 mod query;
 mod relation;
@@ -35,7 +36,8 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseError, DatabaseSize,
+    ApprovedDatabase, ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database,
+    DatabaseDraft, DatabaseDriver, DatabaseError, DatabaseOptions, DatabasePreview, DatabaseSize,
     ErrorCode, FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage,
     RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure,
     Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath,
@@ -153,6 +155,19 @@ impl Postgres {
         }
         Err(refused.unwrap_or_else(|| ErrorCode::DatabaseNotFound.into()))
     }
+
+    async fn home_database(&self) -> Result<String, AppError> {
+        let lease = self.home(None).await?;
+        let database = lease.database().to_owned();
+        lease.finish_unwrapped().await?;
+        Ok(database)
+    }
+
+    fn release_idle(&self) {
+        for pool in pool::lock(&self.pools).values() {
+            pool.release_idle();
+        }
+    }
 }
 
 fn refuses_database(error: &AppError) -> bool {
@@ -210,6 +225,52 @@ impl SqlDriver for Postgres {
         let lease = self.pool(database).begin().await?;
         let tables = browse::tables(&lease, schema).await;
         lease.finish(tables).await
+    }
+}
+
+#[async_trait]
+impl DatabaseDriver for Postgres {
+    async fn database_options(&self) -> Result<DatabaseOptions, AppError> {
+        let lease = self.home(None).await?;
+        let options = new_database::options(&lease).await?;
+        lease.finish_unwrapped().await?;
+        Ok(options)
+    }
+
+    async fn preview_database(&self, draft: &DatabaseDraft) -> Result<DatabasePreview, AppError> {
+        new_database::check_name(&draft.name)?;
+        if !new_database::changes_locale(draft) {
+            let statement = new_database::write(draft, false);
+            return Ok(DatabasePreview { statement });
+        }
+        let lease = self.home(None).await?;
+        let statement = new_database::statement(&lease, draft).await?;
+        lease.finish_unwrapped().await?;
+        Ok(DatabasePreview { statement })
+    }
+
+    async fn create_database(&self, approved: &ApprovedDatabase) -> Result<Database, AppError> {
+        let draft = &approved.draft;
+        new_database::check_name(&draft.name)?;
+        let template = new_database::template_of(draft);
+        let lease = match self.home(Some(template)).await {
+            Err(error) if refuses_database(&error) => self.home(None).await?,
+            lease => lease?,
+        };
+        let work = async {
+            let statement = new_database::statement(&lease, draft).await?;
+            if statement != approved.expected_statement {
+                return Err(ErrorCode::DatabaseChanged.into());
+            }
+            let _closed = self.pool(template).close().await;
+            new_database::run(&lease, &statement).await
+        };
+        let created = work.await;
+        let _ = lease.finish_unwrapped().await;
+        created.map(|()| Database {
+            name: draft.name.clone(),
+            is_protected: false,
+        })
     }
 }
 

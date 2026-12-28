@@ -7,6 +7,7 @@
 
 export interface ExplainRequest {
   analyze: boolean;
-  schema: string;
+  /** @nullable */
+  schema?: string | null;
   sql: string;
 }

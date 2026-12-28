@@ -1,8 +1,10 @@
 pub mod count_rows;
+pub mod create_database;
 pub mod delete_databases;
 pub mod delete_rows;
 pub mod describe_columns;
 pub mod find_text;
+pub mod get_database_options;
 pub mod get_file_version;
 pub mod get_row;
 pub mod insert_row;
@@ -10,6 +12,7 @@ pub mod list_database_sizes;
 pub mod list_databases;
 pub mod list_schemas;
 pub mod list_tables;
+pub mod preview_database;
 pub mod read_file;
 pub mod run_table_action;
 pub mod search_rows;

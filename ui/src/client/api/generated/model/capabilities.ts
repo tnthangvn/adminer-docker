@@ -7,10 +7,12 @@
 
 export interface Capabilities {
   alter: boolean;
+  createDatabases: boolean;
   dropDatabases: boolean;
   keys: boolean;
   regex: boolean;
   schemas: boolean;
+  serverSql: boolean;
   sql: boolean;
   structure: boolean;
 }

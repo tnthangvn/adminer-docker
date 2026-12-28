@@ -1,4 +1,5 @@
 mod alter;
+mod databases;
 mod files;
 mod login;
 mod query;

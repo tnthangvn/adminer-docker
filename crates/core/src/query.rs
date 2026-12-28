@@ -8,7 +8,7 @@ use crate::{AppError, Cell, ColumnKind};
 #[serde(rename_all = "camelCase")]
 pub struct QueryRequest {
     pub query_id: String,
-    pub schema: String,
+    pub schema: Option<String>,
     pub sql: String,
     #[schema(minimum = 1, maximum = 10000)]
     pub row_limit: u32,
@@ -53,7 +53,7 @@ pub struct ResultColumn {
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
 pub struct ExplainRequest {
-    pub schema: String,
+    pub schema: Option<String>,
     pub sql: String,
     pub analyze: bool,
 }
@@ -63,11 +63,18 @@ pub struct QueryPlan {
     pub plan: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct QueryPlace {
+    pub database: Option<String>,
+}
+
 #[async_trait]
 pub trait QueryDriver: Send + Sync {
+    async fn query_place(&self) -> Result<QueryPlace, AppError>;
+
     async fn run_query(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &QueryRequest,
     ) -> Result<QueryResults, AppError>;
 
@@ -75,7 +82,7 @@ pub trait QueryDriver: Send + Sync {
 
     async fn explain(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &ExplainRequest,
     ) -> Result<QueryPlan, AppError>;
 }

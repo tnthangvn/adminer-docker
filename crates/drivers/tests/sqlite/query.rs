@@ -11,7 +11,7 @@ const ENDLESS: &str = "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 F
 fn request(sql: &str) -> QueryRequest {
     QueryRequest {
         query_id: "one".to_owned(),
-        schema: "-".to_owned(),
+        schema: Some("-".to_owned()),
         sql: sql.to_owned(),
         row_limit: 100,
         stop_on_error: true,
@@ -21,14 +21,14 @@ fn request(sql: &str) -> QueryRequest {
 
 fn explain(sql: &str, analyze: bool) -> ExplainRequest {
     ExplainRequest {
-        schema: "-".to_owned(),
+        schema: Some("-".to_owned()),
         sql: sql.to_owned(),
         analyze,
     }
 }
 
 async fn run(fixture: &Fixture, request: QueryRequest) -> Result<QueryResults, AppError> {
-    fixture.driver.run_query("main", &request).await
+    fixture.driver.run_query(Some("main"), &request).await
 }
 
 async fn results(fixture: &Fixture, sql: &str) -> Vec<StatementResult> {
@@ -341,7 +341,10 @@ async fn explains_one_statement() {
     )
     .await;
     let plan = async |sql: &str, analyze| {
-        let plan = fixture.driver.explain("main", &explain(sql, analyze)).await;
+        let plan = fixture
+            .driver
+            .explain(Some("main"), &explain(sql, analyze))
+            .await;
         plan.map(|plan| plan.plan)
     };
     let sql = "SELECT * FROM t WHERE id IN (SELECT a FROM t);";
@@ -367,7 +370,7 @@ async fn explains_one_statement() {
 async fn knows_only_its_own_schema() {
     let fixture = Fixture::new("CREATE TABLE t (a)").await;
     let elsewhere = QueryRequest {
-        schema: "public".to_owned(),
+        schema: Some("public".to_owned()),
         ..request("SELECT 1")
     };
     assert_eq!(
@@ -376,7 +379,7 @@ async fn knows_only_its_own_schema() {
     );
     let answer = fixture
         .driver
-        .run_query("other", &request("SELECT 1"))
+        .run_query(Some("other"), &request("SELECT 1"))
         .await;
     assert_eq!(answer.unwrap_err().code, ErrorCode::DatabaseNotFound);
 }

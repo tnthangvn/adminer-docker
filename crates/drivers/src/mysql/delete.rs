@@ -7,7 +7,7 @@ use tokio::time::sleep;
 use super::{errors::while_querying, pool::Connection, value::quote};
 
 const PROTECTED: [&str; 4] = ["information_schema", "mysql", "performance_schema", "sys"];
-const EXISTS: &str = "\
+pub const EXISTS: &str = "\
 SELECT SCHEMA_NAME FROM information_schema.SCHEMATA
 WHERE SCHEMA_NAME = ?
     AND (@@lower_case_table_names <> 0 OR CAST(SCHEMA_NAME AS BINARY) = CAST(? AS BINARY))";

@@ -75,6 +75,18 @@ pub enum ErrorCode {
     DatabaseInUse,
     #[serde(rename = "DATABASE.PROTECTED")]
     DatabaseProtected,
+    #[serde(rename = "DATABASE.EXISTS")]
+    DatabaseExists,
+    #[serde(rename = "DATABASE.NAME_INVALID")]
+    DatabaseNameInvalid,
+    #[serde(rename = "DATABASE.NOT_PERMITTED")]
+    DatabaseNotPermitted,
+    #[serde(rename = "DATABASE.TEMPLATE_IN_USE")]
+    DatabaseTemplateInUse,
+    #[serde(rename = "DATABASE.LOCALE_INVALID")]
+    DatabaseLocaleInvalid,
+    #[serde(rename = "DATABASE.CHANGED")]
+    DatabaseChanged,
     #[serde(rename = "TABLE.NOT_FOUND")]
     TableNotFound,
     #[serde(rename = "TABLE.EXISTS")]

@@ -84,6 +84,9 @@ impl IntoResponse for ApiError {
             | ErrorCode::TableExists
             | ErrorCode::TableChanged
             | ErrorCode::DatabaseInUse
+            | ErrorCode::DatabaseExists
+            | ErrorCode::DatabaseTemplateInUse
+            | ErrorCode::DatabaseChanged
             | ErrorCode::KeyExists
             | ErrorCode::KeyFieldExists
             | ErrorCode::PasswordNeeded
@@ -96,6 +99,9 @@ impl IntoResponse for ApiError {
             | ErrorCode::SignInNotSupported
             | ErrorCode::DatabaseNotFound
             | ErrorCode::DatabaseProtected
+            | ErrorCode::DatabaseNameInvalid
+            | ErrorCode::DatabaseNotPermitted
+            | ErrorCode::DatabaseLocaleInvalid
             | ErrorCode::FileNotADatabase
             | ErrorCode::PasswordRequired
             | ErrorCode::SshLoginFailed

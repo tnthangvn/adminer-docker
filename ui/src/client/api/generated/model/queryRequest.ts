@@ -12,7 +12,8 @@ export interface QueryRequest {
      * @maximum 10000
      */
   rowLimit: number;
-  schema: string;
+  /** @nullable */
+  schema?: string | null;
   sql: string;
   stopOnError: boolean;
   transaction: boolean;

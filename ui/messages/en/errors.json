@@ -54,7 +54,13 @@
   },
   "DATABASE": {
     "IN_USE": "Other connections are using this database.",
-    "PROTECTED": "The server needs this database, so the app does not delete it."
+    "PROTECTED": "The server needs this database, so the app does not delete it.",
+    "EXISTS": "A database with this name already exists.",
+    "NAME_INVALID": "The server does not accept this name.",
+    "NOT_PERMITTED": "This user may not create a database like this.",
+    "TEMPLATE_IN_USE": "Other connections are using the template, so it cannot be copied now. Close them or choose another template.",
+    "LOCALE_INVALID": "The server does not accept this encoding and collation together.",
+    "CHANGED": "The statement has changed since you saw it. Check the new one, then try again."
   },
   "TABLE": {
     "NOT_FOUND": "This table no longer exists.",

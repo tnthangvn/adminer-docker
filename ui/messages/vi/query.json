@@ -23,6 +23,15 @@
   "plan": "Kế hoạch chạy câu lệnh",
   "failed": "Chưa chạy xong",
   "cancelledHint": "Các câu lệnh đã chạy xong trước đó vẫn giữ thay đổi.",
+  "place": {
+    "database": "Database",
+    "default": "Mặc định: {{name}}",
+    "defaultUnknown": "Database mặc định",
+    "none": "Không chọn database",
+    "runsOn": "Đang chạy trên: {{name}}",
+    "useHint": "Hãy ghi database.bảng, hoặc bắt đầu bằng USE. USE chỉ có tác dụng trong một lần chạy.",
+    "failed": "Không biết được câu lệnh sẽ chạy trên database nào."
+  },
   "result": {
     "title": "Kết quả {{number}}",
     "summary_one": "Đã chạy {{value}} câu lệnh",
@@ -56,6 +65,7 @@
     "private": "Chỉ lưu trong trình duyệt này. Câu có mật khẩu thì không lưu.",
     "clear": "Xoá lịch sử",
     "clearTitle": "Xoá lịch sử của database này?",
+    "clearServerTitle": "Xoá lịch sử của trang này?",
     "clearHint": "Các câu lệnh đã lưu sẽ bị xoá khỏi trình duyệt này.",
     "keep": "Giữ lại",
     "use": "Đưa vào ô soạn"

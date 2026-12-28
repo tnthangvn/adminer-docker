@@ -23,6 +23,15 @@
   "plan": "Query plan",
   "failed": "The run did not finish",
   "cancelledHint": "Statements that had already finished keep their changes.",
+  "place": {
+    "database": "Database",
+    "default": "Default: {{name}}",
+    "defaultUnknown": "Default database",
+    "none": "No database",
+    "runsOn": "Running on: {{name}}",
+    "useHint": "Write database.table, or start the script with USE. USE only lasts for one run.",
+    "failed": "Could not find out which database this runs on."
+  },
   "result": {
     "title": "Result {{number}}",
     "summary_one": "Ran {{value}} statement",
@@ -56,6 +65,7 @@
     "private": "Kept in this browser only. Statements that contain a password are not saved.",
     "clear": "Clear history",
     "clearTitle": "Clear the history of this database?",
+    "clearServerTitle": "Clear the history of this page?",
     "clearHint": "The saved statements will be removed from this browser.",
     "keep": "Keep it",
     "use": "Put in the editor"

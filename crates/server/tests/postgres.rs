@@ -50,7 +50,7 @@ async fn opens_browses_and_closes_a_connection() {
                 "alter": true,
                 "keys": false,
                 "regex": true,
-                "dropDatabases": true,
+                "dropDatabases": true, "createDatabases": true, "serverSql": true,
             },
         })
     );
@@ -317,4 +317,60 @@ async fn a_connection_the_database_dropped_comes_back_by_itself() {
     drop(router);
     let drop = format!("DROP DATABASE {name} WITH (FORCE)");
     admin.batch_execute(&drop).await.unwrap();
+}
+
+#[tokio::test]
+async fn creates_a_database_and_runs_sql_without_choosing_one() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let (admin, connection) = tokio_postgres::connect(&url, NoTls).await.unwrap();
+    tokio::spawn(connection);
+    let clean = r#"DROP DATABASE IF EXISTS "Ig test/mới""#;
+    admin.batch_execute(clean).await.unwrap();
+    let router = router();
+    let (_, opened) = send(&router, "POST", "/api/connections", &login(&url, None)).await;
+    let path = format!("/api/connections/{}", opened["id"].as_str().unwrap());
+
+    let (status, options) = send(
+        &router,
+        "GET",
+        &format!("{path}/database-options"),
+        &Value::Null,
+    )
+    .await;
+    assert_eq!(status, 200, "{options}");
+    assert_eq!(options["defaultTemplate"], "template1");
+
+    let databases = format!("{path}/databases");
+    let mut draft = json!({ "name": "Ig test/mới", "encoding": "SQL_ASCII", "collation": "C" });
+    let (status, preview) = send(&router, "POST", &format!("{databases}/preview"), &draft).await;
+    assert_eq!(status, 200, "{preview}");
+    draft["expectedStatement"] = "CREATE DATABASE other".into();
+    let answer = send(&router, "POST", &databases, &draft).await;
+    assert_eq!(answer, (409, error_body("DATABASE.CHANGED")));
+    draft["expectedStatement"] = preview["statement"].clone();
+    let answer = send(&router, "POST", &databases, &draft).await;
+    let made = json!({ "name": "Ig test/mới", "isProtected": false });
+    assert_eq!(answer, (201, made.clone()));
+    let (status, answer) = send(&router, "POST", &databases, &draft).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("DATABASE.EXISTS"))
+    );
+    let (_, listed) = send(&router, "GET", &databases, &Value::Null).await;
+    assert!(listed.as_array().unwrap().contains(&made));
+
+    let place = send(&router, "GET", &format!("{path}/query/place"), &Value::Null).await;
+    assert_eq!(place, (200, json!({ "database": "postgres" })));
+    let query = json!({
+        "queryId": "one", "sql": "SELECT current_database(); DROP DATABASE \"Ig test/mới\"",
+        "rowLimit": 10, "stopOnError": true, "transaction": false,
+    });
+    let (status, answer) = send(&router, "POST", &format!("{path}/query"), &query).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["results"][0]["rows"][0][0]["text"], "postgres");
+    assert_eq!(answer["results"][1]["error"], Value::Null);
+    let (_, listed) = send(&router, "GET", &databases, &Value::Null).await;
+    assert!(!listed.as_array().unwrap().contains(&made));
 }

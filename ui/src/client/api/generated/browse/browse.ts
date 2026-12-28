@@ -26,8 +26,12 @@ import type {
 import type {
   ActionResults,
   Affected,
+  ApprovedDatabase,
   Database,
   DatabaseDeletion,
+  DatabaseDraft,
+  DatabaseOptions,
+  DatabasePreview,
   DatabaseResults,
   DatabaseSize,
   ErrorBody,
@@ -95,6 +99,100 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetDatabaseOptionsUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/database-options`
+}
+
+export const getDatabaseOptions = async (connectionId: string, options?: Parameters<typeof request>[1]): Promise<DatabaseOptions> => {
+
+  return request<DatabaseOptions>(getGetDatabaseOptionsUrl(connectionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDatabaseOptionsQueryKey = (connectionId: string,) => {
+    const queryKey = [
+    `/api/connections/${connectionId}/database-options`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getGetDatabaseOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getDatabaseOptions>>, TError = ErrorType<ErrorBody>>(connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDatabaseOptions>>, TError, TData>>, request?: SecondParameter<typeof request>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDatabaseOptionsQueryKey(connectionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDatabaseOptions>>> = ({ signal }) => getDatabaseOptions(connectionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: connectionId !== null && connectionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDatabaseOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, TError> }
+}
+
+export type GetDatabaseOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getDatabaseOptions>>>
+export type GetDatabaseOptionsQueryError = ErrorType<ErrorBody>
+
+
+export function useGetDatabaseOptions<TData = Awaited<ReturnType<typeof getDatabaseOptions>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDatabaseOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDatabaseOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getDatabaseOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, TError> }
+export function useGetDatabaseOptions<TData = Awaited<ReturnType<typeof getDatabaseOptions>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDatabaseOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDatabaseOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getDatabaseOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, TError> }
+export function useGetDatabaseOptions<TData = Awaited<ReturnType<typeof getDatabaseOptions>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDatabaseOptions>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, TError> }
+export function useGetDatabaseOptions<TData = Awaited<ReturnType<typeof getDatabaseOptions>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDatabaseOptions>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, TError> } {
+
+  const queryOptions = getGetDatabaseOptionsQueryOptions(connectionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getDatabaseOptions>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export const getListDatabaseSizesUrl = (connectionId: string,) => {
 
@@ -284,7 +382,75 @@ export function useListDatabases<TData = Awaited<ReturnType<typeof listDatabases
 
 
 
-export const getDeleteDatabasesUrl = (connectionId: string,) => {
+export const getCreateDatabaseUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/databases`
+}
+
+export const createDatabase = async (connectionId: string,
+    approvedDatabase: ApprovedDatabase, options?: Parameters<typeof request>[1]): Promise<Database> => {
+
+  return request<Database>(getCreateDatabaseUrl(connectionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(approvedDatabase)
+  }
+);}
+
+
+
+
+
+export const getCreateDatabaseMutationKey = () => ['createDatabase'] as const;
+
+export const getCreateDatabaseMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDatabase>>, TError,CreateDatabaseMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDatabase>>, TError,CreateDatabaseMutationVariables, TContext> => {
+
+const mutationKey = getCreateDatabaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDatabase>>, CreateDatabaseMutationVariables> = (props) => {
+          const {connectionId,data} = props ?? {};
+
+          return  createDatabase(connectionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDatabaseMutationResult = NonNullable<Awaited<ReturnType<typeof createDatabase>>>
+    export type CreateDatabaseMutationBody = ApprovedDatabase
+    export type CreateDatabaseMutationError = ErrorType<ErrorBody>
+    export type CreateDatabaseMutationVariables = {connectionId: string;data: ApprovedDatabase}
+
+    export const useCreateDatabase = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDatabase>>, TError,CreateDatabaseMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDatabase>>,
+        TError,
+        CreateDatabaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDatabaseMutationOptions(options), queryClient);
+    }
+    export const getDeleteDatabasesUrl = (connectionId: string,) => {
 
 
 
@@ -352,7 +518,108 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDeleteDatabasesMutationOptions(options), queryClient);
     }
-    export const getListSchemasUrl = (connectionId: string,
+    export const getPreviewDatabaseUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/databases/preview`
+}
+
+export const previewDatabase = async (connectionId: string,
+    databaseDraft: DatabaseDraft, options?: Parameters<typeof request>[1]): Promise<DatabasePreview> => {
+
+  return request<DatabasePreview>(getPreviewDatabaseUrl(connectionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(databaseDraft)
+  }
+);}
+
+
+
+
+
+export const getPreviewDatabaseQueryKey = (connectionId: string,
+    databaseDraft?: DatabaseDraft,) => {
+    const queryKey = [
+    'POST', `/api/connections/${connectionId}/databases/preview`, databaseDraft
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof previewDatabase>>, ErrorType<ErrorBody>>;
+    }
+
+
+export const getPreviewDatabaseQueryOptions = <TData = Awaited<ReturnType<typeof previewDatabase>>, TError = ErrorType<ErrorBody>>(connectionId: string,
+    databaseDraft: DatabaseDraft, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewDatabase>>, TError, TData>>, request?: SecondParameter<typeof request>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewDatabaseQueryKey(connectionId,databaseDraft);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewDatabase>>> = ({ signal }) => previewDatabase(connectionId,databaseDraft, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: connectionId !== null && connectionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewDatabase>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewDatabase>>, TError> }
+}
+
+export type PreviewDatabaseQueryResult = NonNullable<Awaited<ReturnType<typeof previewDatabase>>>
+export type PreviewDatabaseQueryError = ErrorType<ErrorBody>
+
+
+export function usePreviewDatabase<TData = Awaited<ReturnType<typeof previewDatabase>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string,
+    databaseDraft: DatabaseDraft, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewDatabase>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewDatabase>>,
+          TError,
+          Awaited<ReturnType<typeof previewDatabase>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewDatabase>>, TError> }
+export function usePreviewDatabase<TData = Awaited<ReturnType<typeof previewDatabase>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string,
+    databaseDraft: DatabaseDraft, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewDatabase>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewDatabase>>,
+          TError,
+          Awaited<ReturnType<typeof previewDatabase>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewDatabase>>, TError> }
+export function usePreviewDatabase<TData = Awaited<ReturnType<typeof previewDatabase>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string,
+    databaseDraft: DatabaseDraft, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewDatabase>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewDatabase>>, TError> }
+export function usePreviewDatabase<TData = Awaited<ReturnType<typeof previewDatabase>>, TError = ErrorType<ErrorBody>>(
+ connectionId: string,
+    databaseDraft: DatabaseDraft, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewDatabase>>, TError, TData>>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewDatabase>>, TError> } {
+
+  const queryOptions = getPreviewDatabaseQueryOptions(connectionId,databaseDraft,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof previewDatabase>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListSchemasUrl = (connectionId: string,
     database: string,) => {
 
 

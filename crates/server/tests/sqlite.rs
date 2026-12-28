@@ -221,3 +221,27 @@ async fn cancels_and_explains_queries() {
     assert_eq!(status, 200, "{answer}");
     assert!(answer["plan"].as_str().unwrap().contains("Rows: 1"));
 }
+
+#[tokio::test]
+async fn has_no_other_databases_to_create_or_leave_unchosen() {
+    let machine = Machine::new();
+    let router = machine.start();
+    let database = open(&machine, &router, "shop.db").await;
+    let path = database.strip_suffix("/databases/main").unwrap();
+    let (_, connection) = send(&router, "GET", path, Value::Null).await;
+    assert_eq!(connection["capabilities"]["createDatabases"], false);
+    assert_eq!(connection["capabilities"]["serverSql"], false);
+
+    let unsupported = (422, error_body("CONNECTION.UNSUPPORTED"));
+    let draft = json!({ "name": "other" });
+    let preview = format!("{path}/databases/preview");
+    assert_eq!(
+        send(&router, "POST", &preview, draft).await,
+        unsupported.clone()
+    );
+    let run = format!("{path}/query");
+    assert_eq!(
+        send(&router, "POST", &run, query("SELECT 1")).await,
+        unsupported
+    );
+}
