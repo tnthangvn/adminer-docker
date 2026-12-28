@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
 import type { Connection } from "@/client/api/generated/model";
-import { recallDatabases, rememberDatabase } from "@/client/recent-databases";
+import { forgetDatabases, recallDatabases, rememberDatabase } from "@/client/recent-databases";
 
 const connection = (fields: Partial<Connection>) =>
   ({ id: "k1", system: "postgresql", server: "db:5432", username: "ann", ...fields }) as Connection;
@@ -20,6 +20,14 @@ test("keeps servers, users and profiles apart", () => {
   for (const other of [{ username: "bob" }, { server: "db:5433" }, { system: "mysql" as const }]) {
     expect(recallDatabases(connection(other))).toEqual([]);
   }
+});
+
+test("forgets only the named databases of that place", () => {
+  for (const name of ["shop", "crm", "Shop"]) rememberDatabase(connection({}), name);
+  rememberDatabase(connection({ profileId: "p1" }), "shop");
+  forgetDatabases(connection({}), ["shop", "other"]);
+  expect(recallDatabases(connection({}))).toEqual(["Shop", "crm"]);
+  expect(recallDatabases(connection({ profileId: "p1" }))).toEqual(["shop"]);
 });
 
 test.each(["{", "null", "[]", '{"p1":"shop"}', '{"p1":[1,null]}'])("ignores broken stored text %s", (text) => {

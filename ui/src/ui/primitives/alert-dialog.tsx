@@ -22,7 +22,7 @@ export function AlertDialog({ title, description, fullScreen, onCancel, children
         >
           <Dialog.Content className="flex w-full max-w-[440px] flex-col gap-4 self-start rounded-lg border border-edge bg-panel p-5 text-fg outline-none tablet:self-center tablet:p-6">
             <div className="flex flex-col gap-1.5">
-              <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>
+              <Dialog.Title className="text-xl font-semibold wrap-anywhere">{title}</Dialog.Title>
               <Dialog.Description className="text-muted">{description}</Dialog.Description>
             </div>
             {children}

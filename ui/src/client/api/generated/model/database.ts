@@ -6,5 +6,6 @@
  */
 
 export interface Database {
+  isProtected: boolean;
   name: string;
 }

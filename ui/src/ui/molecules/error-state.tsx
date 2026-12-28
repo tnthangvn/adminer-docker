@@ -10,9 +10,10 @@ type ErrorStateProps = {
   detail?: string | null;
   retrying?: boolean;
   onRetry?: () => void;
+  link?: ReactNode;
 };
 
-export function ErrorState({ title, children, detail, retrying, onRetry }: ErrorStateProps) {
+export function ErrorState({ title, children, detail, retrying, onRetry, link }: ErrorStateProps) {
   const { t } = useTranslation();
 
   return (
@@ -20,10 +21,15 @@ export function ErrorState({ title, children, detail, retrying, onRetry }: Error
       <EmptyState
         title={title}
         action={
-          onRetry && (
-            <Button disabled={retrying} onClick={onRetry}>
-              {t("app.retry")}
-            </Button>
+          (onRetry || link) && (
+            <div className="flex flex-wrap items-center gap-4">
+              {onRetry && (
+                <Button disabled={retrying} onClick={onRetry}>
+                  {t("app.retry")}
+                </Button>
+              )}
+              {link}
+            </div>
           )
         }
       >

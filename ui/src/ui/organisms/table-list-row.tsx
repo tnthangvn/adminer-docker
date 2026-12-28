@@ -14,7 +14,7 @@ import { cn } from "@/ui/utils";
 export const ROW =
   "group max-tablet:grid max-tablet:min-h-15 max-tablet:relative max-tablet:grid-cols-[32px_minmax(0,1fr)_auto] max-tablet:content-center max-tablet:items-center max-tablet:gap-x-3 max-tablet:border-b max-tablet:border-rule max-tablet:px-4 max-tablet:py-2";
 export const CELL = "max-tablet:block max-tablet:h-auto max-tablet:border-0 max-tablet:bg-transparent! max-tablet:p-0";
-const SELECTED = "tablet:group-data-selected:bg-[linear-gradient(var(--sel),var(--sel))]";
+export const SELECTED = "tablet:group-data-selected:bg-[linear-gradient(var(--sel),var(--sel))]";
 
 type TableListRowProps = {
   ref: Ref<HTMLTableRowElement>;

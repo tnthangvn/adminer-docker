@@ -1,4 +1,5 @@
 pub mod count_rows;
+pub mod delete_databases;
 pub mod delete_rows;
 pub mod describe_columns;
 pub mod find_text;

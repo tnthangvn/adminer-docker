@@ -4,14 +4,15 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { getListTablesQueryKey, useRunTableAction } from "@/client/api/generated/browse/browse";
 import { useGetConnection } from "@/client/api/generated/connection/connection";
-import { ActionKind, type ActionResult, System, type Table } from "@/client/api/generated/model";
+import { ActionKind, System, type Table } from "@/client/api/generated/model";
 import { queriesUnder } from "@/client/api/query-url";
 import { formatNumber } from "@/client/format";
 import { useLocale } from "@/client/hooks/use-locale";
 import { schemaPagePath } from "@/client/paths";
 import { CheckboxField } from "@/ui/molecules/checkbox-field";
 import { ConfirmDialog } from "@/ui/molecules/confirm-dialog";
-import { ErrorDetail } from "@/ui/molecules/error-detail";
+import { Failures } from "@/ui/molecules/failures";
+import { SelectionBar } from "@/ui/molecules/selection-bar";
 import { MoveTables } from "@/ui/organisms/alter/move-tables";
 import type { ExportPageState } from "@/ui/organisms/export-form/schema-export";
 import { MutationError } from "@/ui/organisms/table-data/mutation-error";
@@ -70,22 +71,29 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
     setIsCascading(false);
     setAsked(action);
   };
-  const problem = error ? <MutationError error={error} /> : failed.length > 0 && <Failures results={failed} />;
+  const problem = error ? (
+    <MutationError error={error} />
+  ) : (
+    failed.length > 0 && (
+      <Failures
+        failures={failed.map((result) => ({ name: result.table, detail: result.error }))}
+        label={(tables) => t("browse.actions.failed", { tables })}
+      />
+    )
+  );
   const isMaintaining = variables !== undefined && !isDangerous(variables.data.action);
 
   if (names.length === 0 && !done) return null;
 
   return (
     <div className="shrink-0 border-t border-edge bg-panel text-xs">
-      {isMaintaining && problem && (
-        <div role="alert" className="max-h-40 overflow-auto px-4 pt-2.5 text-bin tablet:px-5">
-          {problem}
-        </div>
-      )}
-      <div className="flex min-h-[50px] items-center gap-2 px-4 py-2 max-tablet:overflow-x-auto max-tablet:[scrollbar-width:none] tablet:px-5">
-        {names.length > 0 && (
+      <SelectionBar
+        label={names.length > 0 ? t("browse.actions.selected", amount) : undefined}
+        problem={isMaintaining && problem}
+        status={isPending && isMaintaining ? <span className="text-muted">{t("browse.actions.running")}</span> : done}
+        onClear={onClear}
+        actions={
           <>
-            <span className="mr-2 shrink-0 font-medium text-here">{t("browse.actions.selected", amount)}</span>
             <Button className="shrink-0" disabled={isPending} onClick={() => run(ActionKind.analyze)}>
               Analyze
             </Button>
@@ -107,25 +115,19 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
                 {t("alter.move.action")}
               </Button>
             )}
-            <Button variant="link" className="shrink-0" onClick={onClear}>
-              {t("browse.actions.clear")}
-            </Button>
           </>
-        )}
-        <span role="status" className="shrink-0 text-ok">
-          {isPending && isMaintaining ? <span className="text-muted">{t("browse.actions.running")}</span> : done}
-        </span>
-        {names.length > 0 && (
+        }
+        dangerousActions={
           <>
-            <Button className="ml-auto shrink-0 text-bin" disabled={isPending} onClick={() => ask("truncate")}>
+            <Button className="shrink-0 text-bin" disabled={isPending} onClick={() => ask("truncate")}>
               Truncate…
             </Button>
             <Button className="shrink-0 text-bin" disabled={isPending} onClick={() => ask("drop")}>
               Drop…
             </Button>
           </>
-        )}
-      </div>
+        }
+      />
       {isMoving && names.length > 0 && (
         <MoveTables
           address={address}
@@ -172,19 +174,4 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
       )}
     </div>
   );
-}
-
-function Failures({ results }: { results: ActionResult[] }) {
-  const { t } = useTranslation();
-  const messages = [...new Set(results.map(({ error }) => error))];
-
-  return messages.map((message) => {
-    const tables = results.filter(({ error }) => error === message).map(({ table }) => table);
-    return (
-      <div key={message}>
-        {t("browse.actions.failed", { tables: tables.join(", ") })}
-        <ErrorDetail>{message}</ErrorDetail>
-      </div>
-    );
-  });
 }

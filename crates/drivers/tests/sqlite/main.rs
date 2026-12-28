@@ -375,6 +375,8 @@ async fn lists_the_only_database_and_its_tables() {
         ["main"]
     );
     assert_eq!(driver.database_sizes().await.unwrap(), []);
+    let refused = driver.delete_database("main", true).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Unsupported);
     let schemas = driver.schemas("main").await.unwrap();
     assert_eq!((schemas[0].name.as_str(), schemas[0].table_count), ("-", 4));
     assert!(schemas[0].is_default);

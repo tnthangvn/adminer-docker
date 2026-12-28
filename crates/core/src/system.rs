@@ -11,6 +11,7 @@ pub enum System {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct Capabilities {
     pub sql: bool,
     pub schemas: bool,
@@ -18,6 +19,7 @@ pub struct Capabilities {
     pub alter: bool,
     pub keys: bool,
     pub regex: bool,
+    pub drop_databases: bool,
 }
 
 impl System {
@@ -30,6 +32,7 @@ impl System {
                 alter: true,
                 keys: false,
                 regex: true,
+                drop_databases: true,
             },
             Self::Postgresql => Capabilities {
                 sql: true,
@@ -38,6 +41,7 @@ impl System {
                 alter: true,
                 keys: false,
                 regex: true,
+                drop_databases: true,
             },
             Self::Redis => Capabilities {
                 sql: false,
@@ -46,6 +50,7 @@ impl System {
                 alter: false,
                 keys: true,
                 regex: false,
+                drop_databases: false,
             },
             Self::Sqlite => Capabilities {
                 sql: true,
@@ -54,6 +59,7 @@ impl System {
                 alter: true,
                 keys: false,
                 regex: false,
+                drop_databases: false,
             },
         }
     }

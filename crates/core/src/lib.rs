@@ -30,7 +30,10 @@ pub use rows::{
     Filter, FilterOp, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch,
     RowUpdate, RowValues, Sort, TableAction, TableColumns, TablePath, TextMatch, TextMatches,
 };
-pub use sql::{Database, DatabaseSize, Schema, SqlDriver, Table, TableKind};
+pub use sql::{
+    Database, DatabaseDeletion, DatabaseError, DatabaseResult, DatabaseResults, DatabaseSize,
+    Schema, SqlDriver, Table, TableKind,
+};
 pub use structure::{
     ForeignKey, GraphColumn, GraphForeignKey, GraphTable, GraphTableKind, Identity, SchemaDriver,
     SchemaGraph, Structure, StructureColumn, TableCheck, TableIndex, TableReference, TableTrigger,

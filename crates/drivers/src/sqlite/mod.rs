@@ -24,10 +24,11 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseSize, ErrorCode,
-    FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch,
-    RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table,
-    TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
+    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseError, DatabaseSize,
+    ErrorCode, FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage,
+    RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure,
+    Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath,
+    TextMatches,
 };
 use rusqlite::Connection;
 use tokio::{sync::mpsc::channel, try_join};
@@ -146,11 +147,16 @@ impl SqlDriver for Sqlite {
     async fn databases(&self) -> Result<Vec<Database>, AppError> {
         Ok(vec![Database {
             name: DATABASE.to_owned(),
+            is_protected: true,
         }])
     }
 
     async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError> {
         Ok(Vec::new())
+    }
+
+    async fn delete_database(&self, _: &str, _: bool) -> Result<(), DatabaseError> {
+        Err(ErrorCode::Unsupported.into())
     }
 
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError> {

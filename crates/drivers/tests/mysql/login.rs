@@ -8,7 +8,7 @@ use std::{
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
-use ig_core::{AppError, ErrorCode, System, Table, TableKind};
+use ig_core::{AppError, ErrorCode, SqlDriver, System, Table, TableKind};
 use ig_drivers::{Dialer, Stream};
 use mysql_async::prelude::Queryable;
 use tokio::{
@@ -306,6 +306,125 @@ async fn measures_every_database() {
     for fixture in [full, empty, view] {
         fixture.drop().await;
     }
+}
+
+async fn names(driver: &Arc<dyn SqlDriver>) -> Vec<String> {
+    let databases = driver.databases().await.unwrap();
+    databases.into_iter().map(|d| d.name).collect()
+}
+
+#[tokio::test]
+async fn deletes_exactly_the_named_database() {
+    let Some(home) = Fixture::new("ig_test_drop_home", "").await else {
+        return;
+    };
+    let mut admin = admin().await.unwrap();
+    let wanted = [
+        r"\",
+        "ig_test_drop `b`",
+        "ig_test_drop",
+        "ig_test_drop'; --",
+    ];
+    let kept = ["ig_test_DROP", "ig_test_drop_1", "ig_test_dro"];
+    for name in wanted.into_iter().chain(kept) {
+        let create = format!(
+            "CREATE DATABASE {0}; CREATE TABLE {0}.t (id int)",
+            quote(name)
+        );
+        admin.query_drop(create).await.unwrap();
+    }
+    let driver = &home.driver;
+
+    let prefix = driver.delete_database("ig_test_d", true).await;
+    assert_eq!(prefix.unwrap_err().code, ErrorCode::DatabaseNotFound);
+    for name in wanted {
+        driver.tables(name, "-").await.unwrap();
+        driver.delete_database(name, false).await.unwrap();
+    }
+
+    let left = names(driver).await;
+    assert!(wanted.iter().all(|name| left.iter().all(|l| l != name)));
+    assert!(kept.iter().all(|name| left.iter().any(|l| l == name)));
+    for name in [
+        "mysql",
+        "sys",
+        "information_schema",
+        "performance_schema",
+        "MySQL",
+    ] {
+        let refused = driver.delete_database(name, true).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::DatabaseProtected, "{name}");
+    }
+    for name in kept {
+        let statement = format!("DROP DATABASE {}", quote(name));
+        admin.query_drop(statement).await.unwrap();
+    }
+    home.drop().await;
+}
+
+#[tokio::test]
+async fn deletes_a_database_in_use_only_when_told_to() {
+    let Some(mut home) = Fixture::new("ig_test_drop_home2", "").await else {
+        return;
+    };
+    let name = "ig_test_drop_used";
+    let used = Fixture::new(name, "CREATE TABLE t (id int)").await.unwrap();
+    let Fixture {
+        admin: mut other,
+        driver: other_driver,
+        ..
+    } = used;
+    drop(other_driver);
+
+    let mut refused = home.driver.delete_database(name, false).await.unwrap_err();
+    for _ in 0..20 {
+        if refused.connections == Some(1) {
+            break;
+        }
+        refused = home.driver.delete_database(name, false).await.unwrap_err();
+    }
+
+    assert_eq!(refused.code, ErrorCode::DatabaseInUse);
+    assert_eq!(refused.connections, Some(1));
+    other.query_drop("SELECT * FROM t").await.unwrap();
+    home.driver.delete_database(name, true).await.unwrap();
+    assert!(other.query_drop("DO 1").await.is_err());
+    assert!(!names(&home.driver).await.iter().any(|n| n == name));
+
+    let limited = ["SELECT ON ig_test_drop_home2.*"];
+    let limited = home.open_as("ig_test_drop_user", &limited).await;
+    let refused = limited.driver.delete_database("ig_test_drop_home2", true);
+    assert_eq!(refused.await.unwrap_err().code, ErrorCode::QueryFailed);
+    assert!(
+        names(&home.driver)
+            .await
+            .iter()
+            .any(|n| n == "ig_test_drop_home2")
+    );
+    drop(limited);
+    home.run("DROP USER ig_test_drop_user").await;
+    home.drop().await;
+}
+
+#[tokio::test]
+async fn keeps_working_after_its_login_database_is_deleted() {
+    let name = "ig_test_drop_login";
+    let Some(Fixture {
+        mut admin, driver, ..
+    }) = Fixture::new(name, "CREATE TABLE t (id int)").await
+    else {
+        return;
+    };
+    admin.query_drop("USE mysql").await.unwrap();
+
+    driver.delete_database(name, false).await.unwrap();
+
+    assert!(!names(&driver).await.iter().any(|n| n == name));
+    driver.database_sizes().await.unwrap();
+    let gone = driver.tables(name, "-").await.unwrap_err();
+    assert_eq!(gone.code, ErrorCode::DatabaseNotFound);
+    let again = driver.delete_database(name, false).await.unwrap_err();
+    assert_eq!(again.code, ErrorCode::DatabaseNotFound);
 }
 
 #[tokio::test]

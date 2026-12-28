@@ -12,7 +12,8 @@ With PostgreSQL, MySQL, MariaDB and SQLite you can:
 - create and change tables,
 - see how tables are related on a diagram,
 - run SQL,
-- import and export data.
+- import and export data,
+- delete databases (not with SQLite).
 
 With Redis you can browse and edit keys, set when they expire, and run commands.
 
@@ -326,7 +327,7 @@ Other versions may work, but have not been tried.
 
 | Topic | What to know |
 | --- | --- |
-| No screen for it, use the SQL page | Create, rename or drop a database. List or stop processes. Create or change views, triggers, checks, functions, procedures, sequences, types and events. Users and privileges. Server variables and status. Copy, check or repair a table. Group rows. Change or delete every row that matches a filter |
+| No screen for it, use the SQL page | Create or rename a database. List or stop processes. Create or change views, triggers, checks, functions, procedures, sequences, types and events. Users and privileges. Server variables and status. Copy, check or repair a table. Group rows. Change or delete every row that matches a filter |
 | Changing a table | No fields for engine, collation, partitions, the next auto increment value, the order of columns, or FULLTEXT, SPATIAL and partial indexes. Use the SQL page |
 | Missing | Clone several rows at once. Pick a foreign key value from a list. Compare rows. Edit several cells and save them together. Import a file that is on the server. Export several databases at once, as XML or as bz2. Login links with the details filled in |
 | Not supported | Other databases, plugins, a Docker image, languages other than English and Vietnamese |
@@ -366,7 +367,7 @@ Other versions may work, but have not been tried.
 | The window or the browser does not open | Open the printed link yourself |
 | "The key of this SSH host has changed" | Ask the owner of the host why. If the change is expected, remove the old key with `ssh-keygen -R your-host`, or `ssh-keygen -R '[your-host]:2222'` when the port is not 22 |
 | "Could not load the saved connections" | Put the right `master.key` back, or choose **Start over** |
-| PostgreSQL says a database "is being accessed by other users" when you rename or drop it | The app still has it open. Log out, log in again, and run the statement from another database |
+| PostgreSQL says a database "is being accessed by other users" when you rename it, or drop it on the SQL page | The app still has it open. To delete it, use the list of databases, which closes the app's own connections first. To rename it, log out, log in again, and run the statement from another database |
 | The install script says the checksum is wrong | Nothing was installed. Run it again. If it happens again, [open an issue](https://github.com/tnthangvn/adminer-docker/issues) |
 
 ## Moving from the Docker image

@@ -7,6 +7,7 @@
 
 export interface Capabilities {
   alter: boolean;
+  dropDatabases: boolean;
   keys: boolean;
   regex: boolean;
   schemas: boolean;

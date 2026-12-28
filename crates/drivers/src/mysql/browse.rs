@@ -38,7 +38,12 @@ GROUP BY s.SCHEMA_NAME";
 pub async fn databases(client: &mut Connection) -> Result<Vec<Database>, AppError> {
     let rows = client.query::<1>(DATABASES, Vec::new()).await?;
     let names = rows.into_iter().flatten().flatten();
-    Ok(names.map(|name| Database { name }).collect())
+    Ok(names
+        .map(|name| Database {
+            name,
+            is_protected: false,
+        })
+        .collect())
 }
 
 pub async fn database_sizes(client: &mut Connection) -> Result<Vec<DatabaseSize>, AppError> {
@@ -48,7 +53,7 @@ pub async fn database_sizes(client: &mut Connection) -> Result<Vec<DatabaseSize>
         .filter_map(|[name, size]| Some((name?, number(size))))
         .collect();
     let databases = databases(client).await?.into_iter();
-    let sizes = databases.map(|Database { name }| DatabaseSize {
+    let sizes = databases.map(|Database { name, .. }| DatabaseSize {
         size_bytes: sizes.get(&name).copied().unwrap_or(Some(0)),
         name,
     });

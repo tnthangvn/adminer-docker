@@ -18,7 +18,37 @@
     "empty": "There are no databases to open",
     "emptyHint": "This user cannot open any database on this server.",
     "noMatch": "No database matches this filter",
-    "loadFailed": "Could not load the databases"
+    "loadFailed": "Could not load the databases",
+    "select": "Select {{name}}",
+    "selectAll": "Select all databases shown",
+    "protected": "The server needs this database",
+    "delete": {
+      "selected_one": "{{value}} selected",
+      "selected_other": "{{value}} selected",
+      "ask_one": "Delete database…",
+      "ask_other": "Delete databases…",
+      "done_one": "Deleted {{value}} database",
+      "done_other": "Deleted {{value}} databases",
+      "deleted": "Deleted: {{names}}.",
+      "failed": "Not deleted: {{names}}.",
+      "inUse_one": "{{value}} connection uses {{name}}.",
+      "inUse_other": "{{value}} connections use {{name}}.",
+      "closeHint": "Programs that use these connections lose any work they have not saved.",
+      "one": {
+        "title": "Delete {{name}}?",
+        "text": "This database and everything in it will be deleted. This cannot be undone.",
+        "action": "Delete database",
+        "type": "Type the database name {{name}} to confirm",
+        "close": "Close the connections that use it"
+      },
+      "several": {
+        "title": "Delete {{value}} databases?",
+        "text": "These databases and everything in them will be deleted. This cannot be undone.",
+        "action": "Delete {{value}} databases",
+        "type": "Type the number of databases, {{count}}, to confirm",
+        "close": "Close the connections that use them"
+      }
+    }
   },
   "schemas": {
     "filter": "Filter by schema name",

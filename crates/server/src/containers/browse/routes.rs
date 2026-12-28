@@ -1,16 +1,17 @@
 use axum::{Json, extract::State};
-use ig_core::{Database, DatabaseSize, Schema, Table};
+use ig_core::{Database, DatabaseDeletion, DatabaseResults, DatabaseSize, Schema, Table};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
-    actions::{list_database_sizes, list_databases, list_schemas, list_tables},
-    file_routes, row_routes,
+    actions::{delete_databases, list_database_sizes, list_databases, list_schemas, list_tables},
+    file_routes,
+    row_routes::{self, Refused},
 };
 use crate::{
     containers::connection::registry::Registry,
     engine::{
         error::{ApiError, ErrorBody},
-        extract::ApiPath,
+        extract::{ApiJson, ApiPath},
     },
 };
 
@@ -18,6 +19,7 @@ pub fn router() -> OpenApiRouter<Registry> {
     OpenApiRouter::new()
         .routes(routes!(databases))
         .routes(routes!(database_sizes))
+        .routes(routes!(delete))
         .routes(routes!(schemas))
         .routes(routes!(tables))
         .merge(row_routes::router())
@@ -74,6 +76,25 @@ async fn database_sizes(
     ApiPath(id): ApiPath<String>,
 ) -> Result<Json<Vec<DatabaseSize>>, ApiError> {
     Ok(Json(list_database_sizes::run(&registry, &id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/databases/delete",
+    operation_id = "deleteDatabases",
+    tag = "Browse",
+    params(
+        ("connectionId" = String, Path),
+    ),
+    request_body = DatabaseDeletion,
+    responses((status = 200, description = "OK", body = DatabaseResults), Refused)
+)]
+async fn delete(
+    State(registry): State<Registry>,
+    ApiPath(id): ApiPath<String>,
+    ApiJson(request): ApiJson<DatabaseDeletion>,
+) -> Result<Json<DatabaseResults>, ApiError> {
+    Ok(Json(delete_databases::run(&registry, &id, request).await?))
 }
 
 #[utoipa::path(

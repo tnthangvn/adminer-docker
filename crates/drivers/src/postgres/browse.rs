@@ -5,7 +5,7 @@ use tokio_postgres::{Client, Error, Row, types::Type};
 use super::errors::while_querying;
 
 const DATABASES: &str = "\
-SELECT datname, oid
+SELECT datname, oid, datistemplate OR datname = 'postgres'
 FROM pg_database
 WHERE datallowconn AND NOT datistemplate AND has_database_privilege(oid, 'CONNECT')
 ORDER BY datname";
@@ -67,6 +67,7 @@ pub async fn databases(client: &Client) -> Result<Vec<Database>, AppError> {
     collect(&rows, |row| {
         Ok(Database {
             name: row.try_get(0)?,
+            is_protected: row.try_get(2)?,
         })
     })
 }

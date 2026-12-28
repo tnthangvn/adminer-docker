@@ -18,7 +18,37 @@
     "empty": "Không có database nào để mở",
     "emptyHint": "User này không mở được database nào trên server.",
     "noMatch": "Không có database nào khớp",
-    "loadFailed": "Không tải được danh sách database"
+    "loadFailed": "Không tải được danh sách database",
+    "select": "Chọn {{name}}",
+    "selectAll": "Chọn tất cả database đang hiện",
+    "protected": "Server cần database này",
+    "delete": {
+      "selected_one": "Đã chọn {{value}}",
+      "selected_other": "Đã chọn {{value}}",
+      "ask_one": "Xoá database…",
+      "ask_other": "Xoá database…",
+      "done_one": "Đã xoá {{value}} database",
+      "done_other": "Đã xoá {{value}} database",
+      "deleted": "Đã xoá: {{names}}.",
+      "failed": "Chưa xoá được: {{names}}.",
+      "inUse_one": "{{value}} kết nối đang dùng {{name}}.",
+      "inUse_other": "{{value}} kết nối đang dùng {{name}}.",
+      "closeHint": "Chương trình đang dùng các kết nối này sẽ mất những gì chưa lưu.",
+      "one": {
+        "title": "Xoá {{name}}?",
+        "text": "Database này và mọi thứ bên trong sẽ bị xoá. Không hoàn tác được.",
+        "action": "Xoá database",
+        "type": "Gõ tên database {{name}} để xác nhận",
+        "close": "Đóng các kết nối đang dùng"
+      },
+      "several": {
+        "title": "Xoá {{value}} database?",
+        "text": "Các database này và mọi thứ bên trong sẽ bị xoá. Không hoàn tác được.",
+        "action": "Xoá {{value}} database",
+        "type": "Gõ số database, {{count}}, để xác nhận",
+        "close": "Đóng các kết nối đang dùng"
+      }
+    }
   },
   "schemas": {
     "filter": "Lọc theo tên schema",

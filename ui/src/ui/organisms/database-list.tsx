@@ -8,10 +8,12 @@ import { groupDatabases } from "@/client/database-groups";
 import { formatBytes, formatNumber } from "@/client/format";
 import { useDevice } from "@/client/hooks/use-device";
 import { useLocale } from "@/client/hooks/use-locale";
+import { useSelection } from "@/client/hooks/use-selection";
 import { databasePath } from "@/client/paths";
 import { recallDatabases } from "@/client/recent-databases";
 import { matchesName, nextTableSort, sortTables, type TableSort } from "@/client/table-list";
 import { EmptyState } from "@/ui/molecules/empty-state";
+import { DatabaseActions } from "@/ui/organisms/database-actions";
 import { DatabaseTable } from "@/ui/organisms/database-table";
 import { GroupList } from "@/ui/organisms/group-list";
 import { RequestError } from "@/ui/organisms/request-error";
@@ -37,7 +39,7 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
 
   const sorted = useMemo(() => {
     const bytesOf = new Map(sizes.data?.map(({ name, sizeBytes }) => [name, sizeBytes]));
-    const rows = databases?.map(({ name }) => ({ name, totalBytes: bytesOf.get(name) }));
+    const rows = databases?.map(({ name, isProtected }) => ({ name, isProtected, totalBytes: bytesOf.get(name) }));
     return rows && sortTables(rows, hasSizes ? sort : { ...sort, key: "name" });
   }, [databases, sizes.data, hasSizes, sort]);
   const grouping = useMemo(() => databases && groupDatabases(databases.map(({ name }) => name)), [databases]);
@@ -45,6 +47,17 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
     const names = new Set(databases?.map(({ name }) => name));
     return connection ? recallDatabases(connection).filter((name) => names.has(name)) : [];
   }, [connection, databases]);
+
+  const isSearching = filter.trim() !== "";
+  const isGrouped = grouping !== undefined && grouping.groups.length > 1;
+  const pickedGroup = searchParams.get("group");
+  const group = isGrouped ? (grouping.groups.find(({ key }) => key === pickedGroup)?.key ?? null) : null;
+  const shown = sorted?.filter(
+    ({ name }) => matchesName(name, filter) && (group === null || grouping?.groupOf.get(name)?.key === group),
+  );
+  const isDeletable = (row: { isProtected: boolean }) => !row.isProtected;
+  const selection = useSelection(sorted?.filter(isDeletable) ?? [], shown?.filter(isDeletable) ?? []);
+  const canDelete = connection?.capabilities?.dropDatabases === true;
 
   if (error) {
     return (
@@ -59,14 +72,7 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
     );
   }
 
-  const isSearching = filter.trim() !== "";
-  const isGrouped = grouping !== undefined && grouping.groups.length > 1;
-  const pickedGroup = searchParams.get("group");
-  const group = isGrouped ? (grouping.groups.find(({ key }) => key === pickedGroup)?.key ?? null) : null;
   const pickGroup = (key: string | null) => setSearchParams(key === null ? {} : { group: key });
-  const shown = sorted?.filter(
-    ({ name }) => matchesName(name, filter) && (group === null || grouping?.groupOf.get(name)?.key === group),
-  );
   const pathOf = (name: string) => databasePath(connectionId, name);
   const totalBytes = sorted?.reduce((total, row) => total + (row.totalBytes ?? 0), 0) ?? 0;
   const summary = [
@@ -135,6 +141,7 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
           ) : (
             <DatabaseTable
               rows={shown}
+              selection={canDelete ? selection : undefined}
               sort={sort}
               hasSizes={hasSizes}
               isMeasuring={sizes.isPending}
@@ -144,6 +151,14 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
             />
           )}
         </div>
+        {connection && canDelete && (
+          <DatabaseActions
+            connection={connection}
+            databases={selection.chosen}
+            onDeleted={selection.drop}
+            onClear={selection.clear}
+          />
+        )}
       </div>
     </div>
   );

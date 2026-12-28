@@ -20,8 +20,17 @@ export function recallDatabases(connection: Connection): string[] {
   return Array.isArray(names) ? names.filter((name) => typeof name === "string").slice(0, LIMIT) : [];
 }
 
+function writeDatabases(connection: Connection, names: string[]) {
+  writeStored("localStorage", STORAGE_KEY, JSON.stringify({ ...readPlaces(), [placeOf(connection)]: names }));
+}
+
 export function rememberDatabase(connection: Connection, database: string) {
   const others = recallDatabases(connection).filter((name) => name !== database);
-  const names = [database, ...others].slice(0, LIMIT);
-  writeStored("localStorage", STORAGE_KEY, JSON.stringify({ ...readPlaces(), [placeOf(connection)]: names }));
+  writeDatabases(connection, [database, ...others].slice(0, LIMIT));
+}
+
+export function forgetDatabases(connection: Connection, databases: string[]) {
+  const names = recallDatabases(connection);
+  const kept = names.filter((name) => !databases.includes(name));
+  if (kept.length < names.length) writeDatabases(connection, kept);
 }

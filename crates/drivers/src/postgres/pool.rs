@@ -15,6 +15,7 @@ use tokio_postgres::{Client, error::Severity};
 use super::{errors, link::Link};
 
 const MAX_CLIENTS: usize = 5;
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const BEGIN: &str = "BEGIN; SET LOCAL lock_timeout = '5s'";
 const BEGIN_UNWRAPPED: &str = "SET lock_timeout = '5s'";
@@ -67,6 +68,13 @@ impl Pool {
 
     pub async fn begin_unwrapped(self: &Arc<Self>) -> Result<Lease, AppError> {
         self.lease(BEGIN_UNWRAPPED).await
+    }
+
+    pub async fn close(&self) -> Option<OwnedSemaphorePermit> {
+        let all = self.permits.clone().acquire_many_owned(MAX_CLIENTS as u32);
+        let permits = timeout(CLOSE_TIMEOUT, all).await;
+        lock(&self.idle).clear();
+        permits.ok()?.ok()
     }
 
     async fn lease(self: &Arc<Self>, start: &str) -> Result<Lease, AppError> {

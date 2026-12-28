@@ -50,6 +50,7 @@ async fn opens_browses_and_closes_a_connection() {
                 "alter": true,
                 "keys": false,
                 "regex": true,
+                "dropDatabases": true,
             },
         })
     );
@@ -65,7 +66,7 @@ async fn opens_browses_and_closes_a_connection() {
         databases
             .as_array()
             .unwrap()
-            .contains(&json!({ "name": "postgres" }))
+            .contains(&json!({ "name": "postgres", "isProtected": true }))
     );
 
     let (status, answer) = call(&router, "GET", &format!("{path}/database-sizes"), "").await;
@@ -103,6 +104,49 @@ async fn opens_browses_and_closes_a_connection() {
     let (status, answer) = call(&router, "GET", &path, "").await;
     assert_eq!(status, 404);
     assert_eq!(json_body(&answer), error_body("CONNECTION.NOT_FOUND"));
+}
+
+#[tokio::test]
+async fn deletes_databases_one_by_one_and_goes_on_after_a_failure() {
+    let Some(url) = test_postgres_url() else {
+        return;
+    };
+    let (admin, connection) = tokio_postgres::connect(&url, NoTls).await.unwrap();
+    tokio::spawn(connection);
+    for name in ["ig_test_api_1", "ig_test_api_2"] {
+        let drop = format!("DROP DATABASE IF EXISTS {name}");
+        admin.batch_execute(&drop).await.unwrap();
+        let create = format!("CREATE DATABASE {name}");
+        admin.batch_execute(&create).await.unwrap();
+    }
+    let router = router();
+    let (_, opened) = send(&router, "POST", "/api/connections", &login(&url, None)).await;
+    let id = opened["id"].as_str().unwrap();
+    let path = format!("/api/connections/{id}/databases/delete");
+
+    let nothing = json!({ "databases": [], "closeConnections": false });
+    let answer = send(&router, "POST", &path, &nothing).await;
+    assert_eq!(answer, (400, error_body("REQUEST.INVALID")));
+    let chosen = [
+        "ig_test_api_1",
+        "postgres",
+        "ig_test_api_no",
+        "ig_test_api_2",
+    ];
+    let request = json!({ "databases": chosen, "closeConnections": false });
+    let (status, answer) = send(&router, "POST", &path, &request).await;
+
+    assert_eq!(status, 200, "{answer}");
+    let refused = |code: &str| json!({ "code": code, "message": null, "connections": null });
+    assert_eq!(
+        answer["results"],
+        json!([
+            { "database": "ig_test_api_1", "error": null },
+            { "database": "postgres", "error": refused("DATABASE.PROTECTED") },
+            { "database": "ig_test_api_no", "error": refused("CONNECTION.DATABASE_NOT_FOUND") },
+            { "database": "ig_test_api_2", "error": null },
+        ])
+    );
 }
 
 #[tokio::test]

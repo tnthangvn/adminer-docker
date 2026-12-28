@@ -27,6 +27,8 @@ import type {
   ActionResults,
   Affected,
   Database,
+  DatabaseDeletion,
+  DatabaseResults,
   DatabaseSize,
   ErrorBody,
   FileVersion,
@@ -282,7 +284,75 @@ export function useListDatabases<TData = Awaited<ReturnType<typeof listDatabases
 
 
 
-export const getListSchemasUrl = (connectionId: string,
+export const getDeleteDatabasesUrl = (connectionId: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/databases/delete`
+}
+
+export const deleteDatabases = async (connectionId: string,
+    databaseDeletion: DatabaseDeletion, options?: Parameters<typeof request>[1]): Promise<DatabaseResults> => {
+
+  return request<DatabaseResults>(getDeleteDatabasesUrl(connectionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(databaseDeletion)
+  }
+);}
+
+
+
+
+
+export const getDeleteDatabasesMutationKey = () => ['deleteDatabases'] as const;
+
+export const getDeleteDatabasesMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDatabases>>, TError,DeleteDatabasesMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDatabases>>, TError,DeleteDatabasesMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDatabasesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDatabases>>, DeleteDatabasesMutationVariables> = (props) => {
+          const {connectionId,data} = props ?? {};
+
+          return  deleteDatabases(connectionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDatabasesMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDatabases>>>
+    export type DeleteDatabasesMutationBody = DatabaseDeletion
+    export type DeleteDatabasesMutationError = ErrorType<ErrorBody>
+    export type DeleteDatabasesMutationVariables = {connectionId: string;data: DatabaseDeletion}
+
+    export const useDeleteDatabases = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDatabases>>, TError,DeleteDatabasesMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDatabases>>,
+        TError,
+        DeleteDatabasesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDatabasesMutationOptions(options), queryClient);
+    }
+    export const getListSchemasUrl = (connectionId: string,
     database: string,) => {
 
 

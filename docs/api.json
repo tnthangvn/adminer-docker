@@ -462,6 +462,116 @@
         }
       }
     },
+    "/api/connections/{connectionId}/databases/delete": {
+      "post": {
+        "tags": [
+          "Browse"
+        ],
+        "operationId": "deleteDatabases",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host or origin not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Connection, table or row not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refused by the database, or the table has no key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server unreachable or connection lost",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Server did not answer in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connections/{connectionId}/databases/{database}/export": {
       "post": {
         "tags": [
@@ -6311,10 +6421,14 @@
           "structure",
           "alter",
           "keys",
-          "regex"
+          "regex",
+          "dropDatabases"
         ],
         "properties": {
           "alter": {
+            "type": "boolean"
+          },
+          "dropDatabases": {
             "type": "boolean"
           },
           "keys": {
@@ -6725,11 +6839,94 @@
       "Database": {
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "isProtected"
         ],
         "properties": {
+          "isProtected": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "DatabaseDeletion": {
+        "type": "object",
+        "required": [
+          "databases",
+          "closeConnections"
+        ],
+        "properties": {
+          "closeConnections": {
+            "type": "boolean"
+          },
+          "databases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "DatabaseError": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "connections": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DatabaseResult": {
+        "type": "object",
+        "required": [
+          "database"
+        ],
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DatabaseResults": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseResult"
+            }
           }
         }
       },
@@ -6851,6 +7048,8 @@
           "SSH.HOST_NOT_OFFERED",
           "SSH.HOST_UNKNOWN",
           "SSH.HOST_CHANGED",
+          "DATABASE.IN_USE",
+          "DATABASE.PROTECTED",
           "TABLE.NOT_FOUND",
           "TABLE.EXISTS",
           "TABLE.CHANGED",
