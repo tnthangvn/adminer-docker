@@ -98,7 +98,9 @@ LEFT JOIN pg_class c ON d.classid = 'pg_class'::regclass AND c.oid = d.objid
 LEFT JOIN pg_type t ON d.refclassid = 'pg_type'::regclass AND t.oid = d.refobjid
 LEFT JOIN pg_type y ON y.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
 LEFT JOIN pg_class yc ON yc.oid = y.typrelid
-LEFT JOIN pg_range m ON m.rngmultitypid = y.oid
+LEFT JOIN (
+    SELECT rngtypid, (to_jsonb(r) ->> 'rngmultitypid')::oid AS multirange FROM pg_range r
+) m ON m.multirange = y.oid
 LEFT JOIN pg_class rc ON d.refclassid = 'pg_class'::regclass AND rc.oid = d.refobjid
     AND rc.relkind = 'c'
 WHERE d.objid >= 16384 AND d.refobjid >= 16384 AND d.deptype <> 'e'
