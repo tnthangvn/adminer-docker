@@ -12,7 +12,8 @@ Với PostgreSQL, MySQL, MariaDB và SQLite, bạn có thể:
 - tạo bảng và sửa cấu trúc bảng,
 - xem quan hệ giữa các bảng trên sơ đồ,
 - chạy SQL,
-- import và export.
+- import và export,
+- xoá database (trừ SQLite).
 
 Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy lệnh.
 
@@ -184,14 +185,14 @@ Các profile đã lưu chỉ nằm trên máy đang chạy ứng dụng.
 | `profiles.enc` | Các kết nối và mật khẩu đã lưu, mã hoá bằng AES-256-GCM |
 | `master.key` | Khoá để giải mã, tự tạo khi cần tới lần đầu |
 | `running`, `running.lock` | Cho biết ứng dụng đang chạy ở đâu, để lần mở sau dùng lại. Không cần sao lưu |
-| `window/` | Hồ sơ trình duyệt của [cửa sổ ứng dụng](#cửa-sổ-của-ứng-dụng): theme, ngôn ngữ, lịch sử trang SQL, cách xếp cột và các file riêng của trình duyệt. Ứng dụng không đưa mật khẩu database đã lưu vào đây. Nếu trình duyệt hỏi có nhớ mật khẩu bạn vừa gõ không và bạn đồng ý, trình duyệt sẽ giữ mật khẩu đó ở đây |
+| `window/` | Hồ sơ trình duyệt của [cửa sổ ứng dụng](#cửa-sổ-của-ứng-dụng): theme, ngôn ngữ, lịch sử trang SQL, tên các database mở gần đây, cách xếp cột và các file riêng của trình duyệt. Ứng dụng không đưa mật khẩu database đã lưu vào đây. Nếu trình duyệt hỏi có nhớ mật khẩu bạn vừa gõ không và bạn đồng ý, trình duyệt sẽ giữ mật khẩu đó ở đây |
 
 - **Sao lưu hoặc chuyển sang máy khác:** tắt ứng dụng rồi chép `profiles.enc` và `master.key`. Thiếu một trong hai thì không dùng được.
 - **Mất `master.key`** thì không đọc lại được các profile. Khi đó ứng dụng có nút **Bắt đầu lại**: bạn có danh sách trống, còn file cũ được giữ dưới tên khác.
 - **Không muốn lưu mật khẩu?** Bỏ chọn **Lưu mật khẩu** trong profile. Ứng dụng sẽ hỏi mật khẩu khi kết nối.
 - **Muốn dùng thư mục khác:** đặt biến `ADMINER_INSTRUMENT_HOME` trước khi chạy ứng dụng.
 
-Theme, ngôn ngữ, các tuỳ chọn hiển thị và lịch sử của trang SQL do trình duyệt đang hiển thị ứng dụng lưu: trong `window/` với cửa sổ riêng, còn lại thì trong trình duyệt của bạn. Hai nơi này không dùng chung, nên lần đầu mở cửa sổ riêng sẽ thấy cài đặt mặc định và lịch sử trống.
+Theme, ngôn ngữ, các tuỳ chọn hiển thị, lịch sử của trang SQL và tên các database mở gần đây do trình duyệt đang hiển thị ứng dụng lưu: trong `window/` với cửa sổ riêng, còn lại thì trong trình duyệt của bạn. Hai nơi này không dùng chung, nên lần đầu mở cửa sổ riêng sẽ thấy cài đặt mặc định và lịch sử trống.
 
 ## SSH
 
@@ -326,7 +327,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 
 | Mục | Cần biết |
 | --- | --- |
-| Chưa có màn riêng, hãy dùng trang SQL | Tạo, đổi tên, xoá database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
+| Chưa có màn riêng, hãy dùng trang SQL | Tạo, đổi tên database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
 | Sửa cấu trúc bảng | Chưa có ô cho engine, collation, phân vùng, giá trị auto increment kế tiếp, thứ tự cột, và index FULLTEXT, SPATIAL, partial. Hãy dùng trang SQL |
 | Chưa có | Nhân bản nhiều dòng một lần. Chọn giá trị khoá ngoại từ danh sách. So sánh các dòng. Sửa nhiều ô rồi lưu một lần. Import file nằm trên server. Export nhiều database một lần, export XML hoặc bz2. Link đăng nhập điền sẵn thông tin |
 | Không hỗ trợ | Database khác, plugin, image Docker, ngôn ngữ khác ngoài tiếng Anh và tiếng Việt |
@@ -366,7 +367,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | Cửa sổ hoặc trình duyệt không tự mở | Tự mở đường link được in ra |
 | "Key của SSH host này đã thay đổi" | Hỏi người quản lý host vì sao. Nếu đúng là có thay đổi, xoá key cũ bằng `ssh-keygen -R your-host`, hoặc `ssh-keygen -R '[your-host]:2222'` khi port khác 22 |
 | "Không tải được các kết nối đã lưu" | Chép lại đúng file `master.key`, hoặc chọn **Bắt đầu lại** |
-| PostgreSQL báo database "is being accessed by other users" khi đổi tên hoặc xoá | Ứng dụng vẫn đang mở database đó. Hãy đăng xuất, đăng nhập lại rồi chạy câu lệnh từ database khác |
+| PostgreSQL báo database "is being accessed by other users" khi đổi tên, hoặc khi xoá ở trang SQL | Ứng dụng vẫn đang mở database đó. Để xoá, hãy dùng danh sách database: ứng dụng sẽ đóng các kết nối của chính nó trước. Để đổi tên, hãy đăng xuất, đăng nhập lại rồi chạy câu lệnh từ database khác |
 | Script cài báo checksum sai | Chưa có gì được cài. Hãy chạy lại. Nếu vẫn bị, hãy [tạo issue](https://github.com/tnthangvn/adminer-docker/issues) |
 
 ## Chuyển từ image Docker
