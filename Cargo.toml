@@ -27,6 +27,7 @@ getrandom = "0.4.4"
 glob = "0.3.4"
 http-body-util = "0.1.5"
 if-addrs = "0.15.0"
+lz4_flex = { version = "0.13.2", default-features = false, features = ["checked-decode", "frame", "safe-decode", "safe-encode"] }
 mime_guess = "2.0.5"
 mysql_async = { version = "0.37.1", default-features = false, features = ["client_ed25519","minimal-rust", "ring", "rustls-tls", "tls12"] }
 open = "5.4.5"
@@ -37,6 +38,7 @@ rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"
 rust-embed = "8.14.0"
 rustix = { version = "1.1.7", features = ["process"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+ruzstd = "0.9.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 subtle = "2.6.1"

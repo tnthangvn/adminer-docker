@@ -1,5 +1,6 @@
 mod actions;
 mod alter;
+mod archive;
 mod browse;
 mod column;
 mod condition;

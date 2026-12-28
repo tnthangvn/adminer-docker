@@ -152,6 +152,7 @@ async fn import(
         schema: "-".to_owned(),
         stop_on_error,
         transaction,
+        replace: false,
     };
     let mut source = Chunks::new(content.as_bytes(), 777);
     let report = fixture
@@ -481,6 +482,7 @@ async fn tells_how_far_an_unreadable_file_came() {
         schema: "-".to_owned(),
         stop_on_error: false,
         transaction,
+        replace: false,
     };
     for (script, transaction, statements, saved) in [
         ("INSERT INTO t VALUES (1); INSERT INTO t ", false, 1, 1),
@@ -506,6 +508,32 @@ async fn tells_how_far_an_unreadable_file_came() {
         let expected = ImportProgress { statements, saved };
         assert_eq!(error.progress.as_deref(), Some(&expected), "{script}");
     }
+}
+
+#[tokio::test]
+async fn a_postgresql_dump_needs_postgresql() {
+    let fixture = Fixture::new("CREATE TABLE t (a)").await;
+    let start = b"PGDMP\x01\x0e\x00\x04\x08\x01";
+    let options = SqlImport {
+        schema: "-".to_owned(),
+        stop_on_error: true,
+        transaction: false,
+        replace: false,
+    };
+    let mut source = Chunks::new(start, 3);
+    let work = fixture.driver.import_sql("main", &options, &mut source);
+    assert_eq!(
+        work.await.unwrap_err().code,
+        ErrorCode::ArchiveNeedsPostgres
+    );
+    let contents = fixture
+        .driver
+        .read_archive(&mut Chunks::new(start, 3))
+        .await;
+    assert_eq!(contents.unwrap_err().code, ErrorCode::ArchiveNeedsPostgres);
+    let mut script = Chunks::new(b"SELECT", 3);
+    let contents = fixture.driver.read_archive(&mut script).await;
+    assert_eq!(contents.unwrap(), None);
 }
 
 #[tokio::test]
@@ -541,6 +569,7 @@ async fn a_damaged_or_abandoned_file_changes_nothing() {
         schema: "-".to_owned(),
         stop_on_error: true,
         transaction: true,
+        replace: false,
     };
     let imported = fixture
         .driver

@@ -9,6 +9,8 @@ export interface SqlImportError {
   /** @minimum 0 */
   line: number;
   message: string;
+  /** @nullable */
+  object?: string | null;
   /** @minimum 0 */
   statement: number;
 }

@@ -14,6 +14,7 @@ const tables = [
 ];
 
 let exported: { body: unknown; signal?: AbortSignal | null }[];
+let archive: () => Response;
 let download: () => Response | Promise<Response>;
 let connection: { system: string; server: string };
 const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -27,6 +28,7 @@ vi.stubGlobal("fetch", async (url: string, { body, signal }: RequestInit) => {
     exported.push({ body: JSON.parse(String(body)), signal });
     return download();
   }
+  if (url === `${DATABASE}/archive`) return archive();
   const answers: Record<string, unknown> = {
     [ROOT]: { id: "k1", ...connection, username: "ann", capabilities: { sql: true, keys: false } },
     [`${ROOT}/databases/main/schemas/main/tables`]: tables,
@@ -177,7 +179,7 @@ async function startImport(chosen: File) {
 test("sends an SQL file with its progress and lists what failed", async () => {
   await open("import");
   const upload = await startImport(file);
-  expect(upload.url).toBe(`${DATABASE}/import?schema=public&stopOnError=true&transaction=true`);
+  expect(upload.url).toBe(`${DATABASE}/import?schema=public&stopOnError=true&transaction=true&replace=false`);
   expect(upload.headers).toEqual({ "Content-Type": "application/octet-stream", Authorization: "Bearer secret" });
   act(() => upload.upload.onprogress?.({ loaded: 9 }));
   expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("9 B of 27 B");
@@ -220,4 +222,29 @@ test("says what a cancelled import leaves behind", async () => {
   await user.click(await screen.findByRole("button", { name: "Cancel" }));
   expect(FakeUpload.last.isAborted).toBe(true);
   expect(await screen.findByText(/Statements that had already run keep their changes/)).toBeTruthy();
+});
+
+test("reads what is in a dump, replaces objects and keeps what was committed", async () => {
+  const contents = { tables: 2, schemas: ["parts"], largeObjects: false, complete: true, database: "yard" };
+  archive = () => Response.json({ archive: contents });
+  await open("import");
+  await user.upload(await screen.findByLabelText("File to import"), new File(["PGDMP"], "yard.dump"));
+  expect(await screen.findByText("yard")).toBeTruthy();
+  expect(screen.getByText(/into the database shop/)).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", { name: /Replace objects/ }));
+  await user.click(screen.getByRole("button", { name: "Import" }));
+  await waitFor(() => expect(FakeUpload.last.url).toMatch(/&transaction=true&replace=true$/));
+  const errors = [{ statement: 9, line: 0, object: "SUBSCRIPTION news", message: "no publisher" }];
+  const report = { contents, notes: [], committed: true };
+  act(() => FakeUpload.last.answer(200, { statements: 9, failed: 1, elapsedMs: 10, errors, archive: report }));
+  expect(await screen.findByText("SUBSCRIPTION news")).toBeTruthy();
+  expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+});
+
+test("turns down a file that is neither SQL nor a dump", async () => {
+  archive = () => Response.json({ error: { code: "IMPORT.TAR_ARCHIVE" } }, { status: 422 });
+  await open("import");
+  await user.upload(await screen.findByLabelText("File to import"), new File(["toc.dat"], "yard.dump"));
+  expect((await screen.findByRole("alert")).textContent).toContain("This is a .tar file");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Import" }).disabled).toBe(true);
 });

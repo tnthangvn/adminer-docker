@@ -1,6 +1,6 @@
 mod support;
 
-use std::{env, process::Stdio, sync::Arc};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -9,8 +9,10 @@ use ig_core::{
     ExportedTable, Filter, FilterOp, ImportProgress, RowFormat, RowImport, RowImportMode,
     SqlDriver, SqlImport, SqlImportReport, TablePath,
 };
-use support::Server;
-use tokio::{io::AsyncWriteExt, process::Command};
+use support::{
+    Server,
+    dump::{Chunks, Files, assert_same_dump, declare_inherited_columns, dump, in_container},
+};
 use tokio_postgres::Client;
 
 const SHOP: &str = include_str!("support/shop.sql");
@@ -33,46 +35,6 @@ const WAREHOUSE_TABLES: [&str; 14] = [
     "z_first",
     "stock_old",
 ];
-
-struct Chunks(Vec<Bytes>);
-
-impl Chunks {
-    fn new(content: &[u8], size: usize) -> Self {
-        Self(
-            content
-                .chunks(size)
-                .rev()
-                .map(Bytes::copy_from_slice)
-                .collect(),
-        )
-    }
-}
-
-#[async_trait]
-impl ByteSource for Chunks {
-    async fn next(&mut self) -> Result<Option<Bytes>, AppError> {
-        Ok(self.0.pop())
-    }
-}
-
-#[derive(Default)]
-struct Files(Vec<(String, Vec<u8>)>);
-
-#[async_trait]
-impl ByteSink for Files {
-    async fn start_file(&mut self, table: &str) -> Result<(), AppError> {
-        self.0.push((table.to_owned(), Vec::new()));
-        Ok(())
-    }
-
-    async fn write(&mut self, bytes: Bytes) -> Result<(), AppError> {
-        if self.0.is_empty() {
-            self.0.push((String::new(), Vec::new()));
-        }
-        self.0.last_mut().unwrap().1.extend_from_slice(&bytes);
-        Ok(())
-    }
-}
 
 fn request(schema: &str, tables: &[&str], format: ExportFormat) -> ExportRequest {
     let tables = tables.iter().map(|name| ExportedTable {
@@ -121,6 +83,7 @@ async fn import(
         schema: "public".to_owned(),
         stop_on_error,
         transaction,
+        replace: false,
     };
     let mut source = Chunks::new(content, 1000);
     driver
@@ -135,73 +98,6 @@ async fn import_cleanly(driver: &Arc<dyn SqlDriver>, database: &str, script: &st
         let lines: Vec<_> = script.lines().skip(error.line as usize - 1).collect();
         panic!("{error:?}\n{}", lines[..lines.len().min(12)].join("\n"));
     }
-}
-
-async fn in_container(program: &[&str], input: &str) -> String {
-    let container = env::var("TEST_POSTGRES_CONTAINER").unwrap();
-    let mut child = Command::new("docker")
-        .args(["exec", "--interactive", "--user", "postgres", &container])
-        .args(program)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    let input = input.to_owned();
-    let writing = tokio::spawn(async move { stdin.write_all(input.as_bytes()).await });
-    let output = child.wait_with_output().await.unwrap();
-    let _ = writing.await.unwrap();
-    let errors = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{program:?}: {errors}");
-    String::from_utf8(output.stdout).unwrap()
-}
-
-async fn declare_inherited_columns(client: &Client) {
-    let script = "UPDATE pg_attribute SET attislocal = true
-        WHERE attislocal = false AND attrelid IN (SELECT inhrelid FROM pg_inherits);
-        UPDATE pg_constraint SET conislocal = true
-        WHERE conislocal = false AND conrelid IN (SELECT inhrelid FROM pg_inherits)";
-    client.batch_execute(script).await.unwrap();
-}
-
-async fn dump(database: &str) -> String {
-    let dump = in_container(&["pg_dump", "--dbname", database], "").await;
-    let lines = dump.lines().filter(|line| !line.contains("restrict "));
-    let lines = lines.map(|line| match line.split_once(" CONSTRAINT ") {
-        Some((column, rest)) if rest.contains("_not_null NOT NULL") => {
-            let end = rest.rfind("NOT NULL").unwrap();
-            format!("{column} {}", &rest[end..])
-        }
-        _ => line.to_owned(),
-    });
-    lines.collect::<Vec<_>>().join("\n")
-}
-
-#[track_caller]
-fn assert_same_dump(actual: &str, expected: &str) {
-    let mut missing: Vec<_> = expected.lines().collect();
-    let mut extra = Vec::new();
-    for line in actual.lines() {
-        match missing.iter().position(|other| *other == line) {
-            Some(index) => drop(missing.remove(index)),
-            None => extra.push(line),
-        }
-    }
-    let show = |lines: &[&str]| {
-        lines
-            .iter()
-            .take(60)
-            .copied()
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    assert!(
-        missing.is_empty() && extra.is_empty(),
-        "missing:\n{}\n\nextra:\n{}",
-        show(&missing),
-        show(&extra)
-    );
 }
 
 async fn count(client: &Client, sql: &str) -> i64 {
@@ -633,6 +529,7 @@ async fn reports_failed_statements_of_a_script() {
         schema: "public".to_owned(),
         stop_on_error: true,
         transaction: true,
+        replace: false,
     };
     let mut source = Chunks::new(b"CREATE TABLE t (id int);\nSELECT '\xff\xfe';", 7);
     let error = driver
@@ -820,6 +717,7 @@ async fn tells_how_far_an_unreadable_file_came() {
             schema: "public".to_owned(),
             stop_on_error: false,
             transaction,
+            replace: false,
         };
         let content = script.replace('\u{fffd}', "\0");
         let mut source = CutOff(Chunks::new(content.as_bytes(), 7));

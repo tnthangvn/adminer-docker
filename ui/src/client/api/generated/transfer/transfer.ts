@@ -15,6 +15,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  ArchiveAnswer,
   ErrorBody,
   ExportRequest,
   ImportRowsParams,
@@ -51,7 +52,77 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
 };
 
 
-export const getExportTablesUrl = (connectionId: string,
+export const getReadArchiveUrl = (connectionId: string,
+    database: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/databases/${encodeURIComponent(String(database))}/archive`
+}
+
+export const readArchive = async (connectionId: string,
+    database: string,
+    readArchiveBody: Blob, options?: Parameters<typeof request>[1]): Promise<ArchiveAnswer> => {
+
+  return request<ArchiveAnswer>(getReadArchiveUrl(connectionId,database),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: readArchiveBody
+  }
+);}
+
+
+
+
+
+export const getReadArchiveMutationKey = () => ['readArchive'] as const;
+
+export const getReadArchiveMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readArchive>>, TError,ReadArchiveMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+): UseMutationOptions<Awaited<ReturnType<typeof readArchive>>, TError,ReadArchiveMutationVariables, TContext> => {
+
+const mutationKey = getReadArchiveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readArchive>>, ReadArchiveMutationVariables> = (props) => {
+          const {connectionId,database,data} = props ?? {};
+
+          return  readArchive(connectionId,database,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadArchiveMutationResult = NonNullable<Awaited<ReturnType<typeof readArchive>>>
+    export type ReadArchiveMutationBody = Blob
+    export type ReadArchiveMutationError = ErrorType<ErrorBody>
+    export type ReadArchiveMutationVariables = {connectionId: string;database: string;data: Blob}
+
+    export const useReadArchive = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readArchive>>, TError,ReadArchiveMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readArchive>>,
+        TError,
+        ReadArchiveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadArchiveMutationOptions(options), queryClient);
+    }
+    export const getExportTablesUrl = (connectionId: string,
     database: string,) => {
 
 

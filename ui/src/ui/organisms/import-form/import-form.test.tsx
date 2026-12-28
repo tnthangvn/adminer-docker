@@ -1,35 +1,60 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { ArchiveContents, ImportNote } from "@/client/api/generated/model";
 import "@/client/i18n";
 import { ImportForm, type ImportFormProps } from "@/ui/organisms/import-form/import-form";
 
 function setup(props: Partial<ImportFormProps> = {}) {
-  const handlers = { onImport: vi.fn(), onCancel: vi.fn(), onReset: vi.fn() };
+  const handlers = { onImport: vi.fn(), onCancel: vi.fn(), onChoose: vi.fn() };
   render(
-    <ImportForm place="public" tables={["vessel", "cargo"]} status={{ state: "idle" }} {...handlers} {...props} />,
+    <ImportForm
+      place="public"
+      database="shop"
+      archive={{ state: "none" }}
+      tables={["vessel", "cargo"]}
+      status={{ state: "idle" }}
+      {...handlers}
+      {...props}
+    />,
   );
   return { user: userEvent.setup({ applyAccept: false }), ...handlers };
 }
+
+const contents: ArchiveContents = {
+  database: "Cửa hàng",
+  serverVersion: "17.2",
+  created: "2026-12-28T09:05:00",
+  tables: 1234,
+  schemas: ["parts", "public"],
+  largeObjects: true,
+  complete: true,
+};
 
 const picker = () => screen.getByLabelText<HTMLInputElement>("File to import");
 const start = () => screen.getByRole<HTMLButtonElement>("button", { name: "Import" });
 
 describe("ImportForm", () => {
   it("imports an SQL file in one transaction unless told otherwise", async () => {
-    const { user, onImport, onReset } = setup();
+    const { user, onImport, onChoose } = setup();
     expect(start().disabled).toBe(true);
     expect(screen.getByText("Choose a file first.")).toBeTruthy();
     const file = new File(["select 1"], "Backup.SQL.gz");
     await user.upload(picker(), file);
-    expect(onReset).toHaveBeenCalled();
+    expect(onChoose).toHaveBeenLastCalledWith(file);
     await user.click(start());
-    expect(onImport).toHaveBeenLastCalledWith({ kind: "sql", file, stopOnError: true, transaction: true });
+    expect(onImport).toHaveBeenLastCalledWith({
+      kind: "sql",
+      file,
+      stopOnError: true,
+      transaction: true,
+      replace: false,
+    });
 
     await user.click(screen.getByRole("checkbox", { name: /In one transaction/ }));
     await user.click(screen.getByRole("checkbox", { name: "Stop on error" }));
     await user.click(start());
-    expect(onImport).toHaveBeenLastCalledWith({ kind: "sql", file, stopOnError: false, transaction: false });
+    expect(onImport).toHaveBeenLastCalledWith(expect.objectContaining({ stopOnError: false, transaction: false }));
   });
 
   it("needs a table for a CSV file and suggests the one with the same name", async () => {
@@ -104,5 +129,77 @@ describe("ImportForm", () => {
     setup({ commitsItself: true, status: { state: "done", result: report, isUndone: true } });
     expect(screen.getByText(/MySQL keeps some changes/)).toBeTruthy();
     expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+  });
+
+  it.each(["shop.dump", "shop.BACKUP", "shop.pgdump", "shop.dump.gz"])("takes the dump %s", async (name) => {
+    const { user, onImport } = setup();
+    const file = new File(["PGDMP"], name);
+    await user.upload(picker(), file);
+    await user.click(start());
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({ kind: "sql", file }));
+  });
+
+  it("shows what is in a dump and where it goes before it starts", async () => {
+    const { user } = setup({ archive: { state: "read", contents } });
+    await user.upload(picker(), new File(["PGDMP"], "a.dump"));
+    const facts = within(screen.getByRole("region", { name: "In this file" }))
+      .getAllByRole("definition")
+      .map(({ textContent }) => textContent);
+    expect(facts).toEqual(["Cửa hàng", "17.2", "Dec 28, 2026, 9:05 AM", "1,234", "parts, public", "Included"]);
+    expect(screen.getByText(/restores into the database shop\. The schemas come from the file/)).toBeTruthy();
+    expect(screen.getByText(/Owners, privileges and tablespaces .* are not restored/)).toBeTruthy();
+    expect(screen.queryByText(/Only the start/)).toBeNull();
+  });
+
+  it("replaces objects only when told to, and says what is lost", async () => {
+    const { user, onImport } = setup({ archive: { state: "read", contents: { ...contents, complete: false } } });
+    await user.upload(picker(), new File(["PGDMP"], "a.dump"));
+    expect(screen.getByText(/Only the start of this file was read/)).toBeTruthy();
+    const replace = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /Replace objects/ });
+    expect(replace().checked).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(replace());
+    expect(screen.getByRole("alert").textContent).toMatch(/in shop .* deleted with all its rows/);
+    expect(screen.getByRole("alert").textContent).not.toContain("cannot be undone");
+    await user.click(screen.getByRole("checkbox", { name: /In one transaction/ }));
+    expect(screen.getByRole("alert").textContent).toContain("cannot be undone");
+    await user.click(start());
+    expect(onImport).toHaveBeenLastCalledWith(expect.objectContaining({ replace: true, transaction: false }));
+
+    await user.upload(picker(), new File(["PGDMP"], "other.dump"));
+    expect(replace().checked).toBe(false);
+  });
+
+  it("does not start with a file that cannot be restored or is still being read", async () => {
+    const file = new File(["PGDMP"], "a.dump");
+    const { user } = setup({ archive: { state: "refused", message: "This is a .tar file.", detail: "tar" } });
+    await user.upload(picker(), file);
+    expect(screen.getByRole("alert").textContent).toContain("This is a .tar file.");
+    expect(start().disabled).toBe(true);
+    cleanup();
+    setup({ archive: { state: "reading" } });
+    await user.upload(picker(), file);
+    expect(screen.getByText("Reading what is in this file…")).toBeTruthy();
+    expect(start().disabled).toBe(true);
+  });
+
+  it("names the objects that failed and what was left out", () => {
+    const notes: ImportNote[] = [
+      { kind: "privileges", count: 3 },
+      { kind: "extensionKept", count: 1, object: "citext" },
+      { kind: "notRestored", count: 1, object: "EXTENSION postgis", message: "not available" },
+    ];
+    const errors = [{ statement: 9, line: 0, object: "TABLE parts.item", message: "already exists" }];
+    const result = { statements: 9, failed: 1, elapsedMs: 5, errors, archive: { contents, notes, committed: false } };
+    setup({ status: { state: "done", isUndone: true, result } });
+    const row = within(screen.getByRole("table", { name: "Statements that failed" })).getAllByRole("row")[1]!;
+    expect(row.textContent).toBe("TABLE parts.item9already exists");
+    const items = within(screen.getByRole("region", { name: "Good to know" })).getAllByRole("listitem");
+    expect(items.map(({ textContent }) => textContent)).toEqual([
+      "3 sets of privileges were not restored.",
+      "The extension citext was already there and was kept as it is.",
+      expect.stringMatching(/^EXTENSION postgis could not be restored.*not available$/),
+    ]);
+    expect(screen.getByRole("region", { name: "In this file" })).toBeTruthy();
   });
 });

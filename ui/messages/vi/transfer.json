@@ -51,8 +51,8 @@
     "drop": "Thả file vào đây, hoặc",
     "choose": "chọn file",
     "change": "Chọn file khác",
-    "accepted": ".sql cho cả schema hoặc database, .csv hoặc .tsv cho một bảng. File có đuôi .gz cũng được.",
-    "unsupported": "Không import được {{name}}. Hãy chọn file .sql, .csv, .tsv, hoặc các file này có thêm đuôi .gz.",
+    "accepted": ".sql hoặc .dump cho cả schema hoặc database, .csv hoặc .tsv cho một bảng. File có đuôi .gz cũng được.",
+    "unsupported": "Không import được {{name}}. Hãy chọn file .sql, .dump, .csv, .tsv, hoặc các file này có thêm đuôi .gz.",
     "single": "Mỗi lần chỉ chọn một file.",
     "stopOnError": "Dừng khi có lỗi",
     "transaction": "Trong một transaction",
@@ -89,5 +89,35 @@
     "undoneMostly": "Transaction đã được hoàn tác, nhưng MySQL vẫn giữ một số thay đổi, như CREATE TABLE. Hãy xem lại các bảng trước khi thử lại.",
     "cancelled": "Bạn đã huỷ import.",
     "cancelledPartly": "Bạn đã huỷ import. Các câu lệnh đã chạy trước đó vẫn giữ thay đổi."
+  },
+  "archive": {
+    "title": "Trong file này",
+    "reading": "Đang đọc nội dung file…",
+    "refused": "Hãy chọn file khác.",
+    "database": "Database gốc",
+    "server": "PostgreSQL",
+    "created": "Ngày tạo",
+    "tables": "Bảng",
+    "schemas": "Schema",
+    "largeObjects": "Large object",
+    "included": "Có",
+    "partial": "Mới đọc phần đầu của file nên có thể còn nữa.",
+    "target": "File này được khôi phục vào database {{name}}. Schema lấy theo file, không theo trang bạn đang mở.",
+    "ignored": "Không khôi phục chủ sở hữu, quyền và tablespace có trong file.",
+    "replace": "Xoá đối tượng trùng tên trước khi tạo",
+    "replaceHint": "Xoá trước, rồi tạo lại từ file.",
+    "replaceWarning": "Mọi bảng, view, hàm và đối tượng khác trong {{name}} mà file này cũng có sẽ bị xoá cùng toàn bộ dữ liệu, kể cả những dòng không có trong file. Đối tượng không có trong file được giữ nguyên.",
+    "replaceNoUndo": "Khi không chạy trong một transaction, nếu import dừng giữa chừng thì không hoàn tác được.",
+    "object": "Đối tượng",
+    "notes": "Cần biết",
+    "note": {
+      "extensionKept": "Extension {{object}} đã có sẵn nên được giữ nguyên.",
+      "notRestored": "Không khôi phục được {{object}}. Phần còn lại vẫn chạy tiếp.",
+      "afterTransaction": "{{object}} không chạy được trong transaction nên đã chạy sau khi lưu xong mọi thứ khác.",
+      "privileges_one": "Không khôi phục {{value}} nhóm quyền.",
+      "privileges_other": "Không khôi phục {{value}} nhóm quyền.",
+      "databaseSettings": "Không khôi phục thiết lập của chính database gốc.",
+      "statistics": "Không khôi phục thống kê cho bộ lập kế hoạch truy vấn. Hãy chạy ANALYZE để thu thập lại."
+    }
   }
 }

@@ -20,6 +20,7 @@ pub struct Capabilities {
     pub keys: bool,
     pub regex: bool,
     pub drop_databases: bool,
+    pub dump: bool,
 }
 
 impl System {
@@ -33,6 +34,7 @@ impl System {
                 keys: false,
                 regex: true,
                 drop_databases: true,
+                dump: false,
             },
             Self::Postgresql => Capabilities {
                 sql: true,
@@ -42,6 +44,7 @@ impl System {
                 keys: false,
                 regex: true,
                 drop_databases: true,
+                dump: true,
             },
             Self::Redis => Capabilities {
                 sql: false,
@@ -51,6 +54,7 @@ impl System {
                 keys: true,
                 regex: false,
                 drop_databases: false,
+                dump: false,
             },
             Self::Sqlite => Capabilities {
                 sql: true,
@@ -60,6 +64,7 @@ impl System {
                 keys: false,
                 regex: false,
                 drop_databases: false,
+                dump: false,
             },
         }
     }

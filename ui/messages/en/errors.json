@@ -31,7 +31,12 @@
     "CANCELLED": "The statement was cancelled."
   },
   "IMPORT": {
-    "UNREADABLE": "This file could not be read. Check that it is not damaged and has the right format."
+    "UNREADABLE": "This file could not be read. Check that it is not damaged and has the right format.",
+    "ARCHIVE_NEEDS_POSTGRES": "This is a PostgreSQL dump. Open a PostgreSQL connection to restore it.",
+    "ARCHIVE_VERSION": "This dump has a version that cannot be read. Dumps made by pg_dump 9.0 to 18 work. For another version, make the dump again as plain SQL.",
+    "ARCHIVE_ORDER": "The data in this dump is not in an order that can be restored. Make the dump again with pg_dump -Fc.",
+    "TAR_ARCHIVE": "This is a .tar file, which cannot be restored. Make the dump again with pg_dump -Fc, or as plain SQL.",
+    "UNKNOWN_FORMAT": "This is neither an SQL file nor a PostgreSQL dump. Unpack it first if it is an archive such as .zip, then choose the .sql or .dump file."
   },
   "PROFILE": {
     "NOT_FOUND": "This profile no longer exists.",

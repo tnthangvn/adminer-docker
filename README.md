@@ -334,6 +334,7 @@ Other versions may work, but have not been tried.
 | TLS to the database | The connection is encrypted, but the certificate is not checked. See [Security](#security) |
 | Access password | A session ends after 12 hours without use. What you were typing is then lost |
 | Export | The `.sql` file has no owners, privileges or definers. The top of the file lists what was left out. PostgreSQL data is written as `COPY`, not `INSERT` |
+| Import a `.dump` file | Files of `pg_dump -Fc` from PostgreSQL 9.0 to 18, into PostgreSQL. It restores into the open database, without owners, privileges, tablespaces and planner statistics. Not supported: `.tar` files and folders of `pg_dump` |
 | Results of the SQL page | At most 10,000 rows for each statement |
 | Files in a cell | At most 64 MB |
 | MySQL and MariaDB: undo | The server saves changes to the structure at once, such as `CREATE TABLE`. They stay, even when you run everything in one transaction and it fails. Tables without transactions, such as MyISAM and MEMORY, keep every change |

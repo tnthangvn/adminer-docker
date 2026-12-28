@@ -57,12 +57,7 @@ pub fn import_sql(
     feed: Feed,
 ) -> Result<SqlImportReport, AppError> {
     let started = Instant::now();
-    let mut report = SqlImportReport {
-        statements: 0,
-        failed: 0,
-        errors: Vec::new(),
-        elapsed_ms: 0,
-    };
+    let mut report = SqlImportReport::default();
     let mut saved = Saved::default();
     run_script(connection, steps, options, feed, &mut report, &mut saved)
         .map_err(|error| saved.explain(error, &report))?;

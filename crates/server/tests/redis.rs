@@ -87,6 +87,7 @@ async fn edits_keys_over_http() {
             "keys": true,
             "regex": false,
             "dropDatabases": false,
+            "dump": false,
         })
     );
     assert_eq!(

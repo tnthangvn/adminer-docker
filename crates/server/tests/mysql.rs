@@ -33,7 +33,7 @@ async fn serves_a_mysql_database() {
     assert_eq!(status, 201, "{connection}");
     let capabilities = json!({
         "sql": true, "schemas": false, "structure": true, "alter": true, "keys": false, "regex": true,
-        "dropDatabases": true,
+        "dropDatabases": true, "dump": false,
     });
     assert_eq!(connection["system"], "mysql");
     assert_eq!(connection["capabilities"], capabilities);

@@ -101,6 +101,16 @@ pub enum ErrorCode {
     QueryCancelled,
     #[serde(rename = "IMPORT.UNREADABLE")]
     ImportUnreadable,
+    #[serde(rename = "IMPORT.ARCHIVE_NEEDS_POSTGRES")]
+    ArchiveNeedsPostgres,
+    #[serde(rename = "IMPORT.ARCHIVE_VERSION")]
+    ArchiveVersion,
+    #[serde(rename = "IMPORT.ARCHIVE_ORDER")]
+    ArchiveOrder,
+    #[serde(rename = "IMPORT.TAR_ARCHIVE")]
+    TarArchive,
+    #[serde(rename = "IMPORT.UNKNOWN_FORMAT")]
+    UnknownFormat,
     #[serde(rename = "INTERNAL.UNEXPECTED")]
     Unexpected,
 }

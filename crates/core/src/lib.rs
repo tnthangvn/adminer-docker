@@ -40,7 +40,8 @@ pub use structure::{
 };
 pub use system::{Capabilities, System};
 pub use transfer::{
-    ByteSink, ByteSource, ExportFormat, ExportRequest, ExportScope, ExportedTable, ImportProgress,
+    ArchiveAnswer, ArchiveContents, ArchiveReport, ByteSink, ByteSource, ExportFormat,
+    ExportRequest, ExportScope, ExportedTable, ImportNote, ImportNoteKind, ImportProgress,
     ImportedRows, RowFormat, RowImport, RowImportMode, SqlImport, SqlImportError, SqlImportReport,
     TransferDriver,
 };

@@ -572,6 +572,140 @@
         }
       }
     },
+    "/api/connections/{connectionId}/databases/{database}/archive": {
+      "post": {
+        "tags": [
+          "Transfer"
+        ],
+        "operationId": "readArchive",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "database",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The start of a file",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host or origin not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Connection or table not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A sign-in step is needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refused by the database, or the file cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server unreachable or connection lost",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Server did not answer in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connections/{connectionId}/databases/{database}/export": {
       "post": {
         "tags": [
@@ -751,10 +885,18 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
-          "description": "A .sql or .sql.gz file",
+          "description": "A .sql file, or a .dump file of pg_dump, plain or gzipped",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -6413,6 +6555,96 @@
           }
         ]
       },
+      "ArchiveAnswer": {
+        "type": "object",
+        "properties": {
+          "archive": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArchiveContents"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ArchiveContents": {
+        "type": "object",
+        "required": [
+          "tables",
+          "schemas",
+          "largeObjects",
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "created": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dumpVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "largeObjects": {
+            "type": "boolean"
+          },
+          "schemas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serverVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tables": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ArchiveReport": {
+        "type": "object",
+        "required": [
+          "contents",
+          "committed",
+          "notes"
+        ],
+        "properties": {
+          "committed": {
+            "type": "boolean"
+          },
+          "contents": {
+            "$ref": "#/components/schemas/ArchiveContents"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportNote"
+            },
+            "maxItems": 100
+          }
+        }
+      },
       "Capabilities": {
         "type": "object",
         "required": [
@@ -6422,13 +6654,17 @@
           "alter",
           "keys",
           "regex",
-          "dropDatabases"
+          "dropDatabases",
+          "dump"
         ],
         "properties": {
           "alter": {
             "type": "boolean"
           },
           "dropDatabases": {
+            "type": "boolean"
+          },
+          "dump": {
             "type": "boolean"
           },
           "keys": {
@@ -7063,6 +7299,11 @@
           "QUERY.FAILED",
           "QUERY.CANCELLED",
           "IMPORT.UNREADABLE",
+          "IMPORT.ARCHIVE_NEEDS_POSTGRES",
+          "IMPORT.ARCHIVE_VERSION",
+          "IMPORT.ARCHIVE_ORDER",
+          "IMPORT.TAR_ARCHIVE",
+          "IMPORT.UNKNOWN_FORMAT",
           "INTERNAL.UNEXPECTED"
         ]
       },
@@ -7487,6 +7728,46 @@
         "enum": [
           "always",
           "byDefault"
+        ]
+      },
+      "ImportNote": {
+        "type": "object",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ImportNoteKind"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "object": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ImportNoteKind": {
+        "type": "string",
+        "enum": [
+          "extensionKept",
+          "notRestored",
+          "afterTransaction",
+          "privileges",
+          "databaseSettings",
+          "statistics"
         ]
       },
       "ImportProgress": {
@@ -8563,6 +8844,12 @@
           "message": {
             "type": "string"
           },
+          "object": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "statement": {
             "type": "integer",
             "format": "int64",
@@ -8579,6 +8866,16 @@
           "elapsedMs"
         ],
         "properties": {
+          "archive": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArchiveReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "elapsedMs": {
             "type": "integer",
             "format": "int64",

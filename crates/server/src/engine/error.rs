@@ -106,6 +106,11 @@ impl IntoResponse for ApiError {
             | ErrorCode::KeyWrongType
             | ErrorCode::Unsupported
             | ErrorCode::ImportUnreadable
+            | ErrorCode::ArchiveNeedsPostgres
+            | ErrorCode::ArchiveVersion
+            | ErrorCode::ArchiveOrder
+            | ErrorCode::TarArchive
+            | ErrorCode::UnknownFormat
             | ErrorCode::QueryFailed => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::Unreachable | ErrorCode::ConnectionLost | ErrorCode::SshUnreachable => {
                 StatusCode::BAD_GATEWAY
