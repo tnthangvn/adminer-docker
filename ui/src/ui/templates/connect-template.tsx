@@ -10,7 +10,7 @@ export function ConnectTemplate({ title, note, preferences, children }: ConnectT
         {children}
         <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-xs text-muted">{note}</p>
-          <div className="flex items-center gap-4 tablet:ml-auto">{preferences}</div>
+          <div className="flex flex-wrap items-center gap-4 tablet:ml-auto">{preferences}</div>
         </div>
       </div>
     </main>

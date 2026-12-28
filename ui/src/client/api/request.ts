@@ -13,9 +13,11 @@ export function parseJson(text: string) {
   }
 }
 
-export function failureOf(status: number, text: string, token: string | null): ApiError {
+const BACKGROUND_CHECK_URL = "/api/health";
+
+export function failureOf(status: number, text: string, token: string | null, canSignOut = true): ApiError {
   const info = parseJson(text);
-  if (status === 401 && info?.error?.code === "AUTH.PASSWORD_REQUIRED") noteRejectedToken(token);
+  if (canSignOut && status === 401 && info?.error?.code === "AUTH.PASSWORD_REQUIRED") noteRejectedToken(token);
   return Object.assign(new Error(), { status, info });
 }
 
@@ -26,7 +28,7 @@ export async function send(url: string, options: RequestInit): Promise<Response>
 
   const response = await fetch(url, { ...options, headers });
   if (!response.ok) {
-    const failure = failureOf(response.status, await response.text(), token);
+    const failure = failureOf(response.status, await response.text(), token, url !== BACKGROUND_CHECK_URL);
     throw Object.assign(failure, { retryAfter: Number(response.headers.get("Retry-After")) });
   }
   return response;

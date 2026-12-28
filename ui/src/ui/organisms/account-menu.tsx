@@ -1,8 +1,10 @@
 import { useTheme } from "next-themes";
 import { Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useAppVersion } from "@/client/hooks/use-app-version";
 import { useLocale } from "@/client/hooks/use-locale";
 import { LOCALES } from "@/client/i18n";
+import { AppVersion } from "@/ui/organisms/app-version";
 import { LANGUAGES } from "@/ui/organisms/preferences";
 import { Menu, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/ui/primitives/menu";
 
@@ -12,6 +14,7 @@ export function AccountMenu({ username, server, loggingOut, onLogOut }: AccountM
   const { t } = useTranslation();
   const { theme, setTheme } = useTheme();
   const { locale, changeLocale } = useLocale();
+  const { version } = useAppVersion();
 
   return (
     <Menu
@@ -61,6 +64,14 @@ export function AccountMenu({ username, server, loggingOut, onLogOut }: AccountM
       <MenuItem disabled={loggingOut} onSelect={onLogOut}>
         {t("app.logOut")}
       </MenuItem>
+      {version && (
+        <>
+          <MenuSeparator />
+          <MenuLabel>
+            <AppVersion />
+          </MenuLabel>
+        </>
+      )}
     </Menu>
   );
 }

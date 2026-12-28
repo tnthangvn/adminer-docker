@@ -22,6 +22,11 @@
   "notFound": "Không tìm thấy trang",
   "detail": "Thông báo từ database",
   "mixedLineBreaks": "Chữ này lẫn nhiều kiểu xuống dòng (Windows và Unix). Khi lưu, tất cả sẽ thành một kiểu.",
+  "version": "Phiên bản {{version}}",
+  "update": {
+    "ready": "Phiên bản mới {{version}} đang chạy. Tải lại trang để dùng giao diện mới.",
+    "reload": "Tải lại trang"
+  },
   "account": "Cài đặt và đăng xuất",
   "logOut": "Đăng xuất",
   "logOutFailed": "Chưa đăng xuất được. Vui lòng thử lại.",

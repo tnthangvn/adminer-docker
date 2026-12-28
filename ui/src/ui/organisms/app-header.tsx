@@ -6,10 +6,12 @@ import { useCloseConnection, useGetConnection } from "@/client/api/generated/con
 import { System } from "@/client/api/generated/model";
 import { useUnsavedChanges } from "@/client/hooks/use-unsaved-changes";
 import { endPasswordSession } from "@/client/password-log-in";
+import { AppVersion } from "@/ui/organisms/app-version";
 import { AccountMenu } from "@/ui/organisms/account-menu";
 import { AppNav } from "@/ui/organisms/app-nav";
 import { LocationBar } from "@/ui/organisms/location-bar";
 import { Preferences } from "@/ui/organisms/preferences";
+import { UpdateNotice } from "@/ui/organisms/update-notice";
 import { Button } from "@/ui/primitives/button";
 
 type AppHeaderProps = { connectionId: string; database?: string; schema?: string; isRedis: boolean };
@@ -68,6 +70,7 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
           />
         )}
         <div className="ml-auto hidden shrink-0 items-center gap-3.5 min-[900px]:flex">
+          <AppVersion isShort />
           <Preferences />
           <span className="max-w-40 truncate font-mono text-xs text-muted max-desktop:hidden">
             {connection?.username}
@@ -85,6 +88,7 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
           />
         </div>
       </div>
+      <UpdateNotice className="border-t border-edge" />
       {error && (
         <p role="alert" className="border-t border-edge px-4 py-2 text-bin">
           {t("app.logOutFailed")}

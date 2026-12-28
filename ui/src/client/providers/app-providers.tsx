@@ -5,6 +5,7 @@ import { matchPath, useNavigate } from "react-router";
 import { errorCodeOf } from "@/client/api/error-code";
 import type { ApiError } from "@/client/api/request";
 import { PasswordNeededContext } from "@/client/hooks/use-password-needed";
+import { AppVersionProvider } from "@/client/providers/app-version-provider";
 
 export type ConnectState = { connectionEnded?: boolean } | null;
 
@@ -37,7 +38,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="system" scriptProps={{ type: "application/json" }}>
       <QueryClientProvider client={queryClient}>
-        <PasswordNeededContext value={passwordNeeded}>{children}</PasswordNeededContext>
+        <AppVersionProvider>
+          <PasswordNeededContext value={passwordNeeded}>{children}</PasswordNeededContext>
+        </AppVersionProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );
