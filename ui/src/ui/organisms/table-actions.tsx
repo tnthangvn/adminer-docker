@@ -60,6 +60,7 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
 
   const names = tables.map(({ name }) => name);
   const amount = { count: names.length, value: formatNumber(names.length, locale), name: names[0] ?? "" };
+  const form = names.length === 1 ? "one" : "several";
   const failed = data?.results.filter((result) => result.error) ?? [];
   const run = (action: ActionKind) => {
     setDone(undefined);
@@ -143,15 +144,15 @@ export function TableActions({ address, tables, onClear }: TableActionsProps) {
       {asked && names.length > 0 && (
         <ConfirmDialog
           key={asked}
-          title={t(`browse.actions.${asked}Title`, amount)}
-          description={t(`browse.actions.${asked}Text`, amount)}
+          title={t(`browse.actions.${form}.${asked}Title`, amount)}
+          description={t(`browse.actions.${form}.${asked}Text`, amount)}
           action={t(`browse.actions.${asked}Action`, amount)}
           cancel={t("browse.actions.cancel")}
           isDangerous
           isPending={isPending}
           error={problem}
           typed={{
-            label: t("browse.actions.type", { ...amount, text: names.length === 1 ? names[0] : String(names.length) }),
+            label: t(`browse.actions.${form}.type`, amount),
             expected: names.length === 1 ? (names[0] ?? "") : String(names.length),
           }}
           onConfirm={() => run(asked)}
