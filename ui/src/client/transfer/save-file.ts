@@ -1,5 +1,6 @@
 type PickedFile = FileSystemFileHandle & { remove?: () => Promise<void> };
-type FilePicker = (options: { suggestedName: string }) => Promise<PickedFile>;
+type PickerOptions = { suggestedName: string; startIn?: "downloads" };
+type FilePicker = (options: PickerOptions) => Promise<PickedFile>;
 
 export type SaveTarget = {
   name: string;
@@ -43,11 +44,20 @@ async function openDisk(file: PickedFile): Promise<SaveTarget> {
   };
 }
 
+async function pickFile(picker: FilePicker, suggestedName: string): Promise<PickedFile> {
+  try {
+    return await picker.call(window, { suggestedName, startIn: "downloads" });
+  } catch (error) {
+    if ((error as Error).name !== "TypeError") throw error;
+    return picker.call(window, { suggestedName });
+  }
+}
+
 export async function openTarget(name: string): Promise<SaveTarget | null> {
   const { showSaveFilePicker } = window as { showSaveFilePicker?: FilePicker };
   if (!showSaveFilePicker) return openMemory(name);
   try {
-    return await openDisk(await showSaveFilePicker.call(window, { suggestedName: name }));
+    return await openDisk(await pickFile(showSaveFilePicker, name));
   } catch (error) {
     const reason = (error as DOMException).name;
     if (reason === "AbortError") return null;

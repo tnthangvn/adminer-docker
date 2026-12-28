@@ -1,22 +1,25 @@
 use axum::{Json, extract::State};
-use ig_core::{Database, Schema, Table};
+use ig_core::{Database, DatabaseDeletion, DatabaseResults, DatabaseSize, Schema, Table};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
-    actions::{list_databases, list_schemas, list_tables},
-    file_routes, row_routes,
+    actions::{delete_databases, list_database_sizes, list_databases, list_schemas, list_tables},
+    file_routes,
+    row_routes::{self, Refused},
 };
 use crate::{
     containers::connection::registry::Registry,
     engine::{
         error::{ApiError, ErrorBody},
-        extract::ApiPath,
+        extract::{ApiJson, ApiPath},
     },
 };
 
 pub fn router() -> OpenApiRouter<Registry> {
     OpenApiRouter::new()
         .routes(routes!(databases))
+        .routes(routes!(database_sizes))
+        .routes(routes!(delete))
         .routes(routes!(schemas))
         .routes(routes!(tables))
         .merge(row_routes::router())
@@ -47,6 +50,51 @@ async fn databases(
     ApiPath(id): ApiPath<String>,
 ) -> Result<Json<Vec<Database>>, ApiError> {
     Ok(Json(list_databases::run(&registry, &id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/connections/{connectionId}/database-sizes",
+    operation_id = "listDatabaseSizes",
+    tag = "Browse",
+    params(
+        ("connectionId" = String, Path),
+    ),
+    responses(
+        (status = 200, description = "OK", body = Vec<DatabaseSize>),
+        (status = 400, description = "Request is invalid", body = ErrorBody),
+        (status = 401, description = "Access token missing or wrong", body = ErrorBody),
+        (status = 403, description = "Host or origin not allowed", body = ErrorBody),
+        (status = 404, description = "Connection not found", body = ErrorBody),
+        (status = 422, description = "Refused by the database", body = ErrorBody),
+        (status = 502, description = "Server unreachable or connection lost", body = ErrorBody),
+        (status = 504, description = "Server did not answer in time", body = ErrorBody),
+    )
+)]
+async fn database_sizes(
+    State(registry): State<Registry>,
+    ApiPath(id): ApiPath<String>,
+) -> Result<Json<Vec<DatabaseSize>>, ApiError> {
+    Ok(Json(list_database_sizes::run(&registry, &id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/databases/delete",
+    operation_id = "deleteDatabases",
+    tag = "Browse",
+    params(
+        ("connectionId" = String, Path),
+    ),
+    request_body = DatabaseDeletion,
+    responses((status = 200, description = "OK", body = DatabaseResults), Refused)
+)]
+async fn delete(
+    State(registry): State<Registry>,
+    ApiPath(id): ApiPath<String>,
+    ApiJson(request): ApiJson<DatabaseDeletion>,
+) -> Result<Json<DatabaseResults>, ApiError> {
+    Ok(Json(delete_databases::run(&registry, &id, request).await?))
 }
 
 #[utoipa::path(

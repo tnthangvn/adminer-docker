@@ -3,11 +3,11 @@ import { useTranslation } from "react-i18next";
 import type { FormProblem } from "@/client/alter/form-problems";
 import type { ColumnForm, FormAction } from "@/client/alter/table-form";
 import { Field } from "@/ui/molecules/field";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { SuggestInput } from "@/ui/molecules/suggest-input";
 import { PartRow } from "@/ui/organisms/alter/part-row";
 import { Checkbox } from "@/ui/primitives/checkbox";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 import { cn } from "@/ui/utils";
 
 const GRID = "tablet:grid-cols-2 desktop:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_44px_84px_minmax(0,6fr)_minmax(0,4fr)]";
@@ -87,21 +87,15 @@ export const ColumnRow = memo(function ColumnRow(props: ColumnRowProps) {
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
           <Field label={t("alter.default")} labelClassName={HIDDEN_LABEL}>
             {(control) => (
-              <Select
+              <SearchSelect
                 {...control}
                 value={defaultKind}
                 disabled={identity}
-                onChange={({ target }) => {
-                  const kind = KINDS.find((known) => known === target.value);
-                  if (kind) change(kind === "none" ? { defaultKind: kind, defaultText: "" } : { defaultKind: kind });
-                }}
-              >
-                {KINDS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {t(`alter.defaultKind.${kind}`)}
-                  </option>
-                ))}
-              </Select>
+                options={KINDS.map((kind) => ({ value: kind, label: t(`alter.defaultKind.${kind}`) }))}
+                onChange={(kind) =>
+                  change(kind === "none" ? { defaultKind: kind, defaultText: "" } : { defaultKind: kind })
+                }
+              />
             )}
           </Field>
           {defaultKind !== "none" && (

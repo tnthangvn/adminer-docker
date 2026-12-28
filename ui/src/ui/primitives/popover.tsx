@@ -5,7 +5,7 @@ import { cn } from "@/ui/utils";
 type PopoverProps = Omit<ComponentProps<typeof Radix.Content>, "children"> & {
   label: string;
   trigger?: ReactNode;
-  anchor?: { getBoundingClientRect: () => DOMRect };
+  anchor?: { contextElement?: Element; getBoundingClientRect: () => DOMRect };
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;

@@ -5,11 +5,11 @@ import type { ColumnForm, FormAction, IndexForm, IndexKind } from "@/client/alte
 import { Chip } from "@/ui/molecules/chip";
 import { Field } from "@/ui/molecules/field";
 import { PickList } from "@/ui/molecules/pick-list";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { PartRow } from "@/ui/organisms/alter/part-row";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Popover } from "@/ui/primitives/popover";
-import { Select } from "@/ui/primitives/select";
 
 const KINDS: IndexKind[] = ["primary", "unique", "plain"];
 
@@ -43,20 +43,16 @@ export function IndexRow({ index, columns, canBePrimary, nameProblem, columnsPro
     >
       <Field label={t("alter.kind")}>
         {(control) => (
-          <Select
+          <SearchSelect
             {...control}
             value={kind}
-            onChange={({ target }) => {
-              const next = KINDS.find((known) => known === target.value);
-              if (next) change({ kind: next });
-            }}
-          >
-            {KINDS.map((known) => (
-              <option key={known} value={known} disabled={known === "primary" && !canBePrimary && kind !== "primary"}>
-                {t(`alter.indexKind.${known}`)}
-              </option>
-            ))}
-          </Select>
+            options={KINDS.map((known) => ({
+              value: known,
+              label: t(`alter.indexKind.${known}`),
+              isDisabled: known === "primary" && !canBePrimary && kind !== "primary",
+            }))}
+            onChange={(next) => change({ kind: next })}
+          />
         )}
       </Field>
       <Field label={t("alter.optionalName")} error={nameProblem && t(`alter.problem.${nameProblem}`)}>

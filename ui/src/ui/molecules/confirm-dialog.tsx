@@ -21,7 +21,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const { title, description, action, cancel, isDangerous, isPending, error, typed, children, onConfirm, onCancel } =
     props;
   const id = useId();
-  const [text, setText] = useState("");
+  const [answer, setAnswer] = useState({ text: "", expected: typed?.expected });
+  const text = answer.expected === typed?.expected ? answer.text : "";
   const isReady = !isPending && (!typed || text === typed.expected);
 
   const submit = (event: SubmitEvent) => {
@@ -35,10 +36,15 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         {children}
         {typed && (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={id} className="text-xs text-muted">
+            <label htmlFor={id} className="text-xs wrap-anywhere text-muted">
               {typed.label}
             </label>
-            <Input id={id} value={text} onChange={(event) => setText(event.target.value)} />
+            <Input
+              id={id}
+              autoFocus
+              value={text}
+              onChange={(event) => setAnswer({ text: event.target.value, expected: typed.expected })}
+            />
           </div>
         )}
         {error && (

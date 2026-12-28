@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import type { RedisEntry, RedisKey } from "@/client/api/redis";
 import { changeLocale } from "@/client/i18n";
+import { openList, pickOption } from "@/test-select";
 
 const BASE = "/connections/r1/redis";
 type Reply = (body: Record<string, unknown>) => Response;
@@ -121,7 +122,7 @@ test("a Redis connection only has the screens it can use", async () => {
     within(menu)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Keys", "Command"]);
+  ).toEqual(["Databases", "Keys", "Command"]);
 });
 
 test("groups keys by prefix, and remembers when that is turned off", async () => {
@@ -146,7 +147,7 @@ test("searches only when asked, and sends a glob as it was typed", async () => {
   await userEvent.clear(screen.getByRole("searchbox", { name: "Search keys" }));
   await userEvent.type(screen.getByRole("searchbox", { name: "Search keys" }), "user:?");
   await click("Search");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Type of key" }), "sorted set");
+  await pickOption(screen.getByRole("combobox", { name: "Type of key" }), "sorted set");
   await waitFor(() =>
     expect(bodiesOf(`POST ${BASE}/0/keys/search`)).toEqual(
       [
@@ -163,10 +164,11 @@ test("clearing the search and choosing a type right away keeps both changes", as
   replies[`POST ${BASE}/0/keys/search`] = ({ type }) => json(200, { keys: type ? [key("top")] : [], cursor: null });
   await open("/r/r1/0?search=nothing");
   const clear = await screen.findByRole("button", { name: "Clear the search" });
-  const type = screen.getByRole("combobox", { name: "Type of key" });
+  const list = await openList(screen.getByRole("combobox", { name: "Type of key" }));
+  const sortedSet = within(list).getByRole("option", { name: "sorted set" });
   act(() => {
     clear.click();
-    fireEvent.change(type, { target: { value: "zset" } });
+    sortedSet.click();
   });
   await screen.findByRole("link", { name: "top" });
   expect(bodiesOf(`POST ${BASE}/0/keys/search`).at(-1)).toMatchObject({ match: "", type: "zset" });
@@ -492,7 +494,7 @@ test("sets and removes the expiry", async () => {
   expect(panel.getByRole("alert").textContent).toBe("Enter a time of 1 or more.");
   await userEvent.type(amount, "a2.");
   expect(amount.value).toBe("02");
-  await userEvent.selectOptions(panel.getByRole("combobox", { name: "Unit of time" }), "hours");
+  await pickOption(panel.getByRole("combobox", { name: "Unit of time" }), "hours");
   await userEvent.click(panel.getByRole("button", { name: "Save" }));
   await panel.findByText("Saved");
   await userEvent.click(panel.getByRole("button", { name: "Change expiry" }));
@@ -529,7 +531,7 @@ test("creates a key, and points at the name when it is taken", async () => {
   expect(panel.getByRole("alert").textContent).toBe("Enter a name for the key.");
   replies[`POST ${BASE}/0/keys/set`] = () => fail(409, "KEY.EXISTS");
   await userEvent.type(panel.getByLabelText("Key"), "cart:1");
-  await userEvent.selectOptions(panel.getByLabelText("Type"), "hash");
+  await pickOption(panel.getByLabelText("Type"), "hash");
   await userEvent.type(panel.getByLabelText("Field"), "owner");
   await userEvent.type(panel.getByLabelText("Value"), "Ann");
   await userEvent.type(panel.getByLabelText("Expires in (optional)"), "5");
@@ -616,6 +618,7 @@ test("asks before what was typed is lost", async () => {
     () => click("New key"),
     () => userEvent.click(screen.getByRole("link", { name: "Command" })),
     () => userEvent.click(screen.getByRole("link", { name: "All databases" })),
+    () => userEvent.click(screen.getByRole("link", { name: /^Choose another connection/ })),
   ];
   for (const leave of leaving) {
     await leave();
@@ -653,7 +656,7 @@ test("searching and choosing a type keep what is being typed, without asking", a
   await userEvent.click(panel.getByRole("button", { name: "Edit hello" }));
   await userEvent.type(panel.getByLabelText("Value"), "!");
   await userEvent.type(screen.getByRole("searchbox", { name: "Search keys" }), "mo{Enter}");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Type of key" }), "string");
+  await pickOption(screen.getByRole("combobox", { name: "Type of key" }), "string");
   await waitFor(() =>
     expect(bodiesOf(`POST ${BASE}/0/keys/search`).at(-1)).toMatchObject({ match: "*mo*", type: "string" }),
   );

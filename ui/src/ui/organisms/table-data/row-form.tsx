@@ -81,7 +81,7 @@ export function RowForm(props: RowFormProps) {
     const firstProblem = editable.find(({ name }) => checked.problems[name]);
     if (firstProblem) {
       const field = document.getElementById(fieldId(firstProblem.name));
-      return field?.querySelector<HTMLElement>("input[id], select[id], textarea[id]")?.focus();
+      return field?.querySelector<HTMLElement>("input[id], button[id], textarea[id]")?.focus();
     }
 
     const names = Object.keys(checked.values);

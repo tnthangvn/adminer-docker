@@ -1058,7 +1058,7 @@ fn would_lose_options(kind: &str, name: &str) -> AppError {
     ))
 }
 
-fn quote(name: &str) -> String {
+pub fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 

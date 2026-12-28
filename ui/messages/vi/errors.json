@@ -52,6 +52,10 @@
     "KNOWN_HOSTS_UNAVAILABLE": "Không đọc hoặc ghi được ~/.ssh/known_hosts. Hãy kiểm tra quyền của file đó rồi thử lại.",
     "HOST_NOT_OFFERED": "Cần kiểm tra lại SSH host này. Vui lòng đăng nhập lại."
   },
+  "DATABASE": {
+    "IN_USE": "Có kết nối khác đang dùng database này.",
+    "PROTECTED": "Server cần database này nên app không xoá."
+  },
   "TABLE": {
     "NOT_FOUND": "Bảng này không còn nữa.",
     "EXISTS": "Đã có bảng trùng tên này.",

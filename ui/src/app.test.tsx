@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import { changeLocale } from "@/client/i18n";
+import { pickOption } from "@/test-select";
 
 type Reply = () => Response | Promise<Response>;
 
@@ -82,7 +83,7 @@ test("filters tables and can clear a filter that finds nothing", async () => {
 test("switches schema from the header and shows an empty schema", async () => {
   open(TABLES_URL);
   await userEvent.click(await screen.findByRole("button", { name: "Change schema, now public" }));
-  await userEvent.click(await screen.findByRole("menuitemradio", { name: "archive" }));
+  await userEvent.click(await screen.findByRole("option", { name: "archive" }));
   expect(await screen.findByText("This schema has no tables")).toBeTruthy();
   expect(location.pathname).toBe("/c/k1/shop/archive");
 });
@@ -148,7 +149,7 @@ test("stays and says so when logging out fails", async () => {
 test("switches language and theme inside a connection", async () => {
   open(TABLES_URL);
   await screen.findByText("orders");
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Language" }), "Tiếng Việt");
+  await pickOption(screen.getByRole("combobox", { name: "Language" }), "Tiếng Việt");
   expect(await screen.findByText("2 bảng, 1 view, 2,0 MB")).toBeTruthy();
   const dark = screen.getByRole("button", { name: "Giao diện tối" });
   await userEvent.click(dark);

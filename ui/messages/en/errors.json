@@ -52,6 +52,10 @@
     "KNOWN_HOSTS_UNAVAILABLE": "Could not read or write ~/.ssh/known_hosts. Check the permissions of that file, then try again.",
     "HOST_NOT_OFFERED": "This SSH host has to be checked again. Please log in once more."
   },
+  "DATABASE": {
+    "IN_USE": "Other connections are using this database.",
+    "PROTECTED": "The server needs this database, so the app does not delete it."
+  },
   "TABLE": {
     "NOT_FOUND": "This table no longer exists.",
     "EXISTS": "A table with this name already exists.",

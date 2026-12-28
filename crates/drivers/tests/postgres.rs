@@ -1,6 +1,7 @@
 mod support;
 
 use std::{
+    env,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -9,10 +10,10 @@ use std::{
 };
 
 use async_trait::async_trait;
-use ig_core::{AppError, ErrorCode, System, Table, TableKind, TablePath};
-use ig_drivers::{Dialer, Stream};
+use ig_core::{AppError, ErrorCode, SqlDriver, System, Table, TableKind, TablePath};
+use ig_drivers::{Dialer, Login, Stream};
 use support::{Server, open, open_error, quote};
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{net::TcpStream, process::Command, time::timeout};
 
 fn find<'a>(tables: &'a [Table], name: &str) -> &'a Table {
     tables.iter().find(|table| table.name == name).unwrap()
@@ -108,6 +109,229 @@ async fn handles_special_names() {
     assert_eq!(schemas[0].table_count, 1);
     assert_eq!(tables[0].name, name);
     server.drop_database(name).await;
+}
+
+async fn run_in_container(script: &str) {
+    let container = env::var("TEST_POSTGRES_CONTAINER").unwrap();
+    let status = Command::new("docker")
+        .args(["exec", "--user", "postgres", &container, "sh", "-euc"])
+        .arg(script)
+        .status()
+        .await
+        .unwrap();
+    assert!(status.success(), "{script}");
+}
+
+#[tokio::test]
+async fn measures_databases_even_when_one_cannot_be_read() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let (full, broken, closed) = (r"ig_test_size \", "ig_test_size_bad", "ig_test_size_no");
+    let client = server.create_database(full).await;
+    client
+        .batch_execute("CREATE TABLE t AS SELECT repeat('x', 100) FROM generate_series(1, 9999)")
+        .await
+        .unwrap();
+    server.create_database(broken).await;
+    server.create_database(closed).await;
+    let login = server.login(Some("postgres"));
+    let setup = format!(
+        "REVOKE CONNECT ON DATABASE {closed} FROM PUBLIC;
+        DROP ROLE IF EXISTS ig_test_size_role;
+        CREATE ROLE ig_test_size_role LOGIN PASSWORD '{}'",
+        login.password
+    );
+    server.admin.batch_execute(&setup).await.unwrap();
+    let query = "SELECT oid FROM pg_database WHERE datname = $1";
+    let row = server.admin.query_one(query, &[&broken]).await.unwrap();
+    let loop_link = format!("\"$PGDATA\"/base/{}/loop", row.get::<_, u32>(0));
+    run_in_container(&format!("ln -s loop {loop_link}")).await;
+    let session = open(Login {
+        username: "ig_test_size_role".to_owned(),
+        ..login
+    });
+    let driver = session.await.unwrap().driver.sql().unwrap();
+
+    let sizes = driver.database_sizes().await.unwrap();
+
+    run_in_container(&format!("rm {loop_link}")).await;
+    let size_of = |name: &str| {
+        let size = sizes.iter().find(|size| size.name == name);
+        size.map(|size| size.size_bytes)
+    };
+    assert!(size_of(full).unwrap().unwrap() > 1_000_000);
+    assert_eq!(size_of(broken), Some(None));
+    assert_eq!(size_of(closed), None);
+    assert!(size_of("postgres").unwrap().is_some());
+    assert_eq!(size_of("template1"), None);
+    let again = driver.database_sizes().await.unwrap();
+    assert!(
+        again
+            .iter()
+            .any(|size| size.name == broken && size.size_bytes.is_some())
+    );
+    drop(driver);
+    for name in [full, broken, closed] {
+        server.drop_database(name).await;
+    }
+    let drop_role = "DROP ROLE ig_test_size_role";
+    server.admin.batch_execute(drop_role).await.unwrap();
+}
+
+async fn names(driver: &Arc<dyn SqlDriver>) -> Vec<String> {
+    let databases = driver.databases().await.unwrap();
+    databases.into_iter().map(|d| d.name).collect()
+}
+
+#[tokio::test]
+async fn deletes_exactly_the_named_database() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let longest = "ig_test_drop_".to_owned() + &"x".repeat(50);
+    let (wanted, kept) = (
+        [
+            r"\",
+            "ig_test_drop \"b\"",
+            "ig_test_drop",
+            "ig_test_drop'; --",
+        ],
+        ["ig_test_DROP", "ig_test_drop_1", "ig_test_dro", &longest],
+    );
+    for name in wanted.into_iter().chain(kept) {
+        server.create_database(name).await;
+    }
+    let driver = server.driver("postgres").await;
+
+    let too_long = driver.delete_database(&format!("{longest}y"), true).await;
+    let prefix = driver.delete_database("ig_test_d", true).await;
+    assert_eq!(too_long.unwrap_err().code, ErrorCode::DatabaseNotFound);
+    assert_eq!(prefix.unwrap_err().code, ErrorCode::DatabaseNotFound);
+    for name in wanted {
+        driver.schemas(name).await.unwrap();
+        driver.delete_database(name, false).await.unwrap();
+    }
+
+    let left = names(&driver).await;
+    assert!(wanted.iter().all(|name| left.iter().all(|l| l != name)));
+    assert!(kept.iter().all(|name| left.iter().any(|l| l == name)));
+    let gone = driver.schemas("ig_test_drop").await.unwrap_err();
+    assert_eq!(gone.code, ErrorCode::DatabaseNotFound);
+    for name in kept {
+        server.drop_database(name).await;
+    }
+}
+
+#[tokio::test]
+async fn deletes_a_database_in_use_only_when_told_to() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let name = "ig_test_drop_used";
+    let client = server.create_database(name).await;
+    let driver = server.driver("postgres").await;
+    driver.schemas(name).await.unwrap();
+
+    let refused = driver.delete_database(name, false).await.unwrap_err();
+
+    assert_eq!(refused.code, ErrorCode::DatabaseInUse);
+    assert_eq!(refused.connections, Some(1));
+    client.batch_execute("SELECT 1").await.unwrap();
+    assert_eq!(driver.schemas(name).await.unwrap().len(), 1);
+    driver.delete_database(name, true).await.unwrap();
+    assert!(client.batch_execute("SELECT 1").await.is_err());
+    assert!(!names(&driver).await.iter().any(|n| n == name));
+}
+
+#[tokio::test]
+async fn no_request_reopens_a_database_while_it_is_deleted() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let name = "ig_test_drop_busy";
+    let _client = server.create_database(name).await;
+    let driver = server.driver("postgres").await;
+    let deleting = tokio::spawn({
+        let driver = driver.clone();
+        async move { driver.delete_database(name, false).await }
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let started = Instant::now();
+    let schemas = driver.schemas(name).await.unwrap();
+
+    assert!(started.elapsed() > Duration::from_secs(2));
+    assert_eq!(schemas.len(), 1);
+    let refused = deleting.await.unwrap().unwrap_err();
+    assert_eq!(refused.connections, Some(1));
+    driver.delete_database(name, true).await.unwrap();
+}
+
+#[tokio::test]
+async fn keeps_working_after_its_login_database_is_deleted() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let name = "ig_test_drop_login";
+    drop(server.create_database(name).await);
+    let driver = server.driver(name).await;
+
+    driver.delete_database(name, false).await.unwrap();
+
+    assert!(!names(&driver).await.iter().any(|n| n == name));
+    assert!(!driver.database_sizes().await.unwrap().is_empty());
+    let again = driver.delete_database(name, false).await.unwrap_err();
+    assert_eq!(again.code, ErrorCode::DatabaseNotFound);
+}
+
+#[tokio::test]
+async fn refuses_protected_databases_and_users_without_rights() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let (template, foreign) = ("ig_test_drop_template", "ig_test_drop_foreign");
+    for name in [template, foreign] {
+        drop(server.create_database(name).await);
+    }
+    let login = server.login(Some("postgres"));
+    let setup = format!(
+        "ALTER DATABASE {template} IS_TEMPLATE true;
+        DROP ROLE IF EXISTS ig_test_drop_role;
+        CREATE ROLE ig_test_drop_role LOGIN PASSWORD '{}'",
+        login.password
+    );
+    server.admin.batch_execute(&setup).await.unwrap();
+    let driver = server.driver("postgres").await;
+
+    for name in ["postgres", "template0", "template1", template] {
+        let refused = driver.delete_database(name, true).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::DatabaseProtected, "{name}");
+    }
+    let databases = driver.databases().await.unwrap();
+    for (name, is_protected) in [("postgres", true), (foreign, false)] {
+        let database = databases.iter().find(|d| d.name == name).unwrap();
+        assert_eq!(database.is_protected, is_protected, "{name}");
+    }
+
+    let limited = open(Login {
+        username: "ig_test_drop_role".to_owned(),
+        ..login
+    });
+    let limited = limited.await.unwrap().driver.sql().unwrap();
+    let refused = limited.delete_database(foreign, true).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::QueryFailed);
+    assert!(refused.message.unwrap().contains("must be owner"));
+    assert!(names(&driver).await.iter().any(|n| n == foreign));
+
+    drop(limited);
+    let cleanup = format!("ALTER DATABASE {template} IS_TEMPLATE false");
+    server.admin.batch_execute(&cleanup).await.unwrap();
+    for name in [template, foreign] {
+        server.drop_database(name).await;
+    }
+    let drop_role = "DROP ROLE ig_test_drop_role";
+    server.admin.batch_execute(drop_role).await.unwrap();
 }
 
 #[tokio::test]

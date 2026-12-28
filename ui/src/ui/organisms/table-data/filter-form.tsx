@@ -14,10 +14,10 @@ import {
   type RowFilter,
 } from "@/client/table-data/table-view";
 import { PickButton, PickList } from "@/ui/molecules/pick-list";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { ValueInput } from "@/ui/molecules/value-input";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 import { Textarea } from "@/ui/primitives/textarea";
 
 const ANY_COLUMN_OPS: FilterOp[] = [FilterOp.contains, FilterOp.startsWith, FilterOp.eq];
@@ -113,17 +113,12 @@ export function FilterForm({ columns, filter, hasRegex, onCheck, onApply }: Filt
       <Button className="justify-start font-mono" onClick={() => setName(undefined)}>
         <span className="truncate">{name ?? t("data.anyColumn")}</span>
       </Button>
-      <Select
+      <SearchSelect
         aria-label={t("data.filterOp")}
         value={op}
-        onChange={({ target }) => changeOp(FILTER_OPS.find((option) => option === target.value) ?? op)}
-      >
-        {shownOps.map((option) => (
-          <option key={option} value={option}>
-            {t(`data.op.${option}`)}
-          </option>
-        ))}
-      </Select>
+        options={shownOps.map((option) => ({ value: option, label: t(`data.op.${option}`) }))}
+        onChange={changeOp}
+      />
       {isList ? (
         <>
           <Textarea {...input} key="list" rows={4} value={value} onChange={(event) => change(event.target.value)} />

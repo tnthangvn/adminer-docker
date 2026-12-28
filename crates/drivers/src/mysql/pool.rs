@@ -1,10 +1,12 @@
 use std::{
     collections::HashMap,
+    mem,
     ops::{Deref, DerefMut},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
+use futures_util::future::join_all;
 use ig_core::{AppError, ErrorCode};
 use mysql_async::{Conn, Error, Row, Value, prelude::Queryable};
 use tokio::{
@@ -20,6 +22,7 @@ use super::{
 };
 
 const MAX_CLIENTS: usize = 5;
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(3);
 const SETTINGS: &str = "SELECT @@SESSION.sql_mode, VERSION(), @@max_allowed_packet";
 const KEPT_MODES: [&str; 11] = [
     "ALLOW_INVALID_DATES",
@@ -239,6 +242,14 @@ impl Pool {
         self.lease(BEGIN_UNWRAPPED).await
     }
 
+    pub async fn close(&self) -> Option<OwnedSemaphorePermit> {
+        let all = self.permits.clone().acquire_many_owned(MAX_CLIENTS as u32);
+        let permits = timeout(CLOSE_TIMEOUT, all).await;
+        let idle = mem::take(&mut *lock(&self.idle));
+        join_all(idle.into_iter().map(Connection::close)).await;
+        permits.ok()?.ok()
+    }
+
     async fn lease(self: &Arc<Self>, start: &str) -> Result<Lease, AppError> {
         let permit = timeout(CONNECT_TIMEOUT, self.permits.clone().acquire_owned())
             .await
@@ -323,7 +334,7 @@ pub fn abandon(link: Link, connection: Connection, permit: Option<OwnedSemaphore
     });
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

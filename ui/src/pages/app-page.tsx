@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useMatch, useParams } from "react-router";
 import { useGetConnection } from "@/client/api/generated/connection/connection";
 import { servesKeys } from "@/client/api/redis";
+import { useRememberDatabase } from "@/client/hooks/use-remember-database";
 import { databasesPath, redisDatabasesPath } from "@/client/paths";
 import { AppHeader } from "@/ui/organisms/app-header";
 import { SessionGate } from "@/ui/organisms/session-gate";
@@ -14,6 +15,7 @@ export function AppPage() {
   const isRedis = useMatch("/r/*") !== null;
   const { data: connection } = useGetConnection(connectionId);
   const hasKeys = servesKeys(connection);
+  useRememberDatabase(connection, database);
 
   if (hasKeys !== undefined && hasKeys !== isRedis) {
     return <Navigate replace to={hasKeys ? redisDatabasesPath(connectionId) : databasesPath(connectionId)} />;

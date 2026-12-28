@@ -5,9 +5,9 @@ import { useListSshHosts } from "@/client/api/generated/ssh/ssh";
 import { changeMethod, type ConnectionDraft } from "@/client/connection-draft";
 import { Field } from "@/ui/molecules/field";
 import { PasswordInput } from "@/ui/molecules/password-input";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { Input } from "@/ui/primitives/input";
 import { IntegerInput } from "@/ui/primitives/integer-input";
-import { Select } from "@/ui/primitives/select";
 
 const OTHER = "\n";
 
@@ -33,42 +33,32 @@ export function SshFields({ draft, profile, errorOf, onChange, onReveal }: SshFi
       <div className="grid gap-4 tablet:grid-cols-2">
         <Field label={t("connect.sshHost")} error={isOther ? undefined : errorOf("sshHost")}>
           {(control) => (
-            <Select
+            <SearchSelect
               {...control}
               name={isOther ? undefined : "sshHost"}
-              className="font-mono"
+              isMono
               value={isOther ? OTHER : draft.sshHost}
-              onChange={({ target }) =>
-                set(target.value === OTHER ? { sshOther: true } : { sshOther: false, sshHost: target.value })
-              }
-            >
-              {!isOther && !draft.sshHost && <option value="">{t("connect.sshHostChoose")}</option>}
-              {listed.map((alias) => (
-                <option key={alias} value={alias}>
-                  {alias}
-                </option>
-              ))}
-              <option value={OTHER}>{t("connect.sshHostOther")}</option>
-            </Select>
+              options={[
+                ...(!isOther && !draft.sshHost ? [{ value: "", label: t("connect.sshHostChoose") }] : []),
+                ...listed.map((alias) => ({ value: alias, label: alias })),
+                { value: OTHER, label: t("connect.sshHostOther") },
+              ]}
+              onChange={(host) => set(host === OTHER ? { sshOther: true } : { sshOther: false, sshHost: host })}
+            />
           )}
         </Field>
         <Field label={t("connect.signIn")} error={errorOf("signIn")}>
           {(control) => (
-            <Select
+            <SearchSelect
               {...control}
               name="signIn"
               value={draft.method}
-              onChange={({ target }) => {
-                const method = Object.values(SshMethod).find((option) => option === target.value);
-                if (method) onChange(changeMethod(draft, method, profile));
-              }}
-            >
-              {Object.values(SshMethod).map((method) => (
-                <option key={method} value={method}>
-                  {t(`connect.method.${method}`)}
-                </option>
-              ))}
-            </Select>
+              options={Object.values(SshMethod).map((method) => ({
+                value: method,
+                label: t(`connect.method.${method}`),
+              }))}
+              onChange={(method) => onChange(changeMethod(draft, method, profile))}
+            />
           )}
         </Field>
       </div>

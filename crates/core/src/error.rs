@@ -71,6 +71,10 @@ pub enum ErrorCode {
     HostUnknown,
     #[serde(rename = "SSH.HOST_CHANGED")]
     HostChanged,
+    #[serde(rename = "DATABASE.IN_USE")]
+    DatabaseInUse,
+    #[serde(rename = "DATABASE.PROTECTED")]
+    DatabaseProtected,
     #[serde(rename = "TABLE.NOT_FOUND")]
     TableNotFound,
     #[serde(rename = "TABLE.EXISTS")]

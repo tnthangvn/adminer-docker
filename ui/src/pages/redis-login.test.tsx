@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import type { Profile } from "@/client/api/generated/model";
 import { changeLocale } from "@/client/i18n";
+import { pickOption } from "@/test-select";
 
 type Body = Record<string, unknown>;
 
@@ -75,7 +76,7 @@ async function openForm() {
 test("logs in to Redis without a username, a password or a database", async () => {
   await openForm();
   await userEvent.type(field("Database (optional)"), "shop");
-  await userEvent.selectOptions(screen.getByLabelText("System"), "Redis");
+  await pickOption(screen.getByLabelText("System"), "Redis");
   expect(field("Database (optional)").value).toBe("");
   expect(field("Server").placeholder).toBe("localhost:6379");
   await userEvent.type(field("Server"), "cache.test");
@@ -89,7 +90,7 @@ test("logs in to Redis without a username, a password or a database", async () =
 
 test("the database is a number of any size, and the server decides whether it exists", async () => {
   await openForm();
-  await userEvent.selectOptions(screen.getByLabelText("System"), "Redis");
+  await pickOption(screen.getByLabelText("System"), "Redis");
   await userEvent.type(field("Database (optional)"), "-2x0");
   expect(field("Database (optional)").value).toBe("20");
   replies["POST /connections"] = () => fail(422, "CONNECTION.DATABASE_NOT_FOUND");

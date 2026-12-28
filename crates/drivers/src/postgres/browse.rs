@@ -1,13 +1,17 @@
-use ig_core::{AppError, Database, Schema, Table, TableKind};
+use futures_util::{StreamExt, TryStreamExt, stream};
+use ig_core::{AppError, Database, DatabaseSize, ErrorCode, Schema, Table, TableKind};
 use tokio_postgres::{Client, Error, Row, types::Type};
 
 use super::errors::while_querying;
 
 const DATABASES: &str = "\
-SELECT datname
+SELECT datname, oid, datistemplate OR datname = 'postgres'
 FROM pg_database
 WHERE datallowconn AND NOT datistemplate AND has_database_privilege(oid, 'CONNECT')
 ORDER BY datname";
+
+const DATABASE_SIZE: &str = "SELECT pg_database_size($1::oid)";
+const SIZES_AT_ONCE: usize = 8;
 
 const SCHEMAS: &str = "\
 SELECT n.nspname, count(c.oid)
@@ -63,7 +67,35 @@ pub async fn databases(client: &Client) -> Result<Vec<Database>, AppError> {
     collect(&rows, |row| {
         Ok(Database {
             name: row.try_get(0)?,
+            is_protected: row.try_get(2)?,
         })
+    })
+}
+
+pub async fn database_sizes(client: &Client) -> Result<Vec<DatabaseSize>, AppError> {
+    let rows = client
+        .query_typed(DATABASES, &[])
+        .await
+        .map_err(|error| while_querying(&error))?;
+    let databases = collect(&rows, |row| Ok((row.try_get(0)?, row.try_get(1)?)))?;
+    stream::iter(databases)
+        .map(async |(name, oid): (String, u32)| {
+            let size_bytes = database_size(client, oid).await?;
+            Ok(DatabaseSize { name, size_bytes })
+        })
+        .buffered(SIZES_AT_ONCE)
+        .try_collect()
+        .await
+}
+
+async fn database_size(client: &Client, oid: u32) -> Result<Option<i64>, AppError> {
+    let answer = client
+        .query_typed(DATABASE_SIZE, &[(&oid, Type::OID)])
+        .await
+        .and_then(|rows| rows.first().map_or(Ok(None), |row| row.try_get(0)));
+    answer.or_else(|error| match while_querying(&error) {
+        lost if lost.code == ErrorCode::ConnectionLost => Err(lost),
+        _ => Ok(None),
     })
 }
 

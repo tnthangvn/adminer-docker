@@ -4,6 +4,7 @@ mod browse;
 mod column;
 mod condition;
 mod create;
+mod delete;
 mod errors;
 mod export;
 mod files;
@@ -31,16 +32,17 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, ByteSource, CellPath, ColumnTypes, Database, ErrorCode,
-    ExportRequest, FileVersion, Filter, ImportedRows, InsertedRow, RowCells, RowCount, RowDriver,
-    RowImport, RowKey, RowPage, RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph,
-    SqlDriver, SqlImport, SqlImportReport, Structure, Table, TableAction, TableChange,
-    TableChangePreview, TableColumns, TableMove, TablePath, TextMatches, TransferDriver,
+    ApprovedTableChange, ByteSink, ByteSource, CellPath, ColumnTypes, Database, DatabaseError,
+    DatabaseSize, ErrorCode, ExportRequest, FileVersion, Filter, ImportedRows, InsertedRow,
+    RowCells, RowCount, RowDriver, RowImport, RowKey, RowPage, RowSearch, RowUpdate, RowValues,
+    Schema, SchemaDriver, SchemaGraph, SqlDriver, SqlImport, SqlImportReport, Structure, Table,
+    TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
+    TransferDriver,
 };
 
 use self::{
     link::Link,
-    pool::{Connection, Pool},
+    pool::{Connection, Lease, Pool},
     relation::Relation,
     session::Session,
 };
@@ -88,6 +90,17 @@ impl Mysql {
             .clone()
     }
 
+    async fn home(&self) -> Result<Lease, AppError> {
+        let login_database = self.login_database.as_deref();
+        match self.pool(login_database).begin().await {
+            Err(AppError {
+                code: ErrorCode::DatabaseNotFound | ErrorCode::QueryFailed,
+                ..
+            }) if login_database.is_some() => self.pool(None).begin().await,
+            result => result,
+        }
+    }
+
     fn table_pool(&self, table: TablePath<'_>) -> Result<Arc<Pool>, AppError> {
         self.schema_pool(table.database, table.schema)
     }
@@ -108,10 +121,33 @@ impl SqlDriver for Mysql {
     }
 
     async fn databases(&self) -> Result<Vec<Database>, AppError> {
-        let pool = self.pool(self.login_database.as_deref());
-        let mut lease = pool.begin().await?;
+        let mut lease = self.home().await?;
         let databases = browse::databases(&mut lease).await;
         lease.finish(databases).await
+    }
+
+    async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError> {
+        let mut lease = self.home().await?;
+        let sizes = browse::database_sizes(&mut lease).await;
+        lease.finish(sizes).await
+    }
+
+    async fn delete_database(
+        &self,
+        name: &str,
+        close_connections: bool,
+    ) -> Result<(), DatabaseError> {
+        let mut lease = self.pool(None).begin_unwrapped().await?;
+        let work = async {
+            delete::check(&mut lease, name).await?;
+            let _closed = self.pool(Some(name)).close().await;
+            delete::run(&mut lease, name, close_connections).await?;
+            pool::lock(&self.pools).remove(&Some(name.to_owned()));
+            Ok(())
+        };
+        let deleted = work.await;
+        lease.release();
+        deleted
     }
 
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError> {

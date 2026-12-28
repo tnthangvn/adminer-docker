@@ -4,6 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import type { ConnectProfile, Profile, ProfileInput, RevealSecret } from "@/client/api/generated/model";
 import { changeLocale } from "@/client/i18n";
+import { optionsOf, pickOption } from "@/test-select";
 
 type Body = ProfileInput & ConnectProfile & RevealSecret;
 type Call = { route: string; body: Body };
@@ -207,18 +208,18 @@ test("fills in SSH from the config, and takes a host typed by hand", async () =>
   await open([]);
   await userEvent.type(field("Username"), "ann");
   await click("Through SSH");
-  await screen.findByRole("option", { name: "staging" });
+  await waitFor(async () => expect(await optionsOf(field("SSH host"))).toContain("staging"));
   await formLogIn();
   expect(screen.getByRole("alert").textContent).toBe("Enter an SSH host.");
 
-  await userEvent.selectOptions(field("SSH host"), "Other host…");
+  await pickOption(field("SSH host"), "Other host…");
   await userEvent.type(field("Host name or address"), "bastion");
   await userEvent.type(field("SSH port (optional)"), "7a0b000");
   expect(field("SSH port (optional)").value).toBe("70000");
   expect(screen.getByRole("alert").textContent).toBe("The port must be from 1 to 65535.");
   await userEvent.clear(field("SSH port (optional)"));
   await userEvent.type(field("SSH port (optional)"), "2222");
-  await userEvent.selectOptions(field("Sign in with"), "Another key");
+  await pickOption(field("Sign in with"), "Another key");
   await userEvent.type(field("Path to the key"), "~/.ssh/work");
   await formLogIn();
   await waitFor(() => expect(location.pathname).toBe("/c/new"));

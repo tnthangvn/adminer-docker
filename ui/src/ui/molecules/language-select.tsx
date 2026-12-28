@@ -1,5 +1,6 @@
 import { Languages } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { SearchSelect } from "@/ui/molecules/search-select";
 
 type LanguageSelectProps<Value extends string> = {
   value: Value;
@@ -12,29 +13,18 @@ export function LanguageSelect<Value extends string>({ value, options, onChange 
   const selected = options.find((option) => option.value === value);
 
   return (
-    <div className="relative flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-[5px] text-xs text-muted hover:text-fg has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-amber tablet:h-10 desktop:h-[30px]">
+    <SearchSelect
+      aria-label={t("app.language")}
+      value={value}
+      options={options.map(({ value: language, name }) => ({ value: language, label: name, lang: language }))}
+      onChange={onChange}
+      className="w-auto min-w-11 justify-center gap-1.5 border-transparent bg-transparent px-0 text-xs text-muted hover:text-fg tablet:text-xs desktop:h-[30px] desktop:text-xs"
+    >
       <Languages aria-hidden className="size-4 desktop:size-3.5" />
-      <span aria-hidden className="uppercase tablet:hidden">
-        {value}
-      </span>
-      <span aria-hidden className="hidden tablet:inline">
+      <span className="uppercase tablet:hidden">{value}</span>
+      <span lang={value} className="hidden tablet:inline">
         {selected?.name}
       </span>
-      <select
-        aria-label={t("app.language")}
-        value={value}
-        onChange={(event) => {
-          const next = options.find((option) => option.value === event.target.value);
-          if (next) onChange(next.value);
-        }}
-        className="absolute inset-0 bg-panel text-base text-fg opacity-0 desktop:text-xs"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value} lang={option.value}>
-            {option.name}
-          </option>
-        ))}
-      </select>
-    </div>
+    </SearchSelect>
   );
 }

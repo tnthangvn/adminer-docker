@@ -1,17 +1,58 @@
 {
   "location": "Current location",
   "menu": "Database",
+  "chooseConnection": "Choose another connection",
   "changeDatabase": "Change database, now {{name}}",
   "changeSchema": "Change schema, now {{name}}",
   "databases": {
-    "title": "Choose a database",
+    "title": "Databases",
+    "all": "All databases",
+    "count_one": "{{value}} database",
+    "count_other": "{{value}} databases",
+    "name": "Database",
+    "size": "Size",
+    "recent": "Recent",
+    "other": "Other",
+    "groupsHint": "Grouped by the start of the name.",
     "filter": "Filter by database name",
     "empty": "There are no databases to open",
     "emptyHint": "This user cannot open any database on this server.",
     "noMatch": "No database matches this filter",
-    "loadFailed": "Could not load the databases"
+    "loadFailed": "Could not load the databases",
+    "select": "Select {{name}}",
+    "selectAll": "Select all databases shown",
+    "protected": "The server needs this database",
+    "delete": {
+      "selected_one": "{{value}} selected",
+      "selected_other": "{{value}} selected",
+      "ask_one": "Delete database…",
+      "ask_other": "Delete databases…",
+      "done_one": "Deleted {{value}} database",
+      "done_other": "Deleted {{value}} databases",
+      "deleted": "Deleted: {{names}}.",
+      "failed": "Not deleted: {{names}}.",
+      "inUse_one": "{{value}} connection uses {{name}}.",
+      "inUse_other": "{{value}} connections use {{name}}.",
+      "closeHint": "Programs that use these connections lose any work they have not saved.",
+      "one": {
+        "title": "Delete {{name}}?",
+        "text": "This database and everything in it will be deleted. This cannot be undone.",
+        "action": "Delete database",
+        "type": "Type the database name {{name}} to confirm",
+        "close": "Close the connections that use it"
+      },
+      "several": {
+        "title": "Delete {{value}} databases?",
+        "text": "These databases and everything in them will be deleted. This cannot be undone.",
+        "action": "Delete {{value}} databases",
+        "type": "Type the number of databases, {{count}}, to confirm",
+        "close": "Close the connections that use them"
+      }
+    }
   },
   "schemas": {
+    "filter": "Filter by schema name",
+    "noMatch": "No schema matches this filter",
     "empty": "This database has no schemas",
     "emptyHint": "Choose another database to continue.",
     "chooseDatabase": "Choose another database",
@@ -87,25 +128,29 @@
       "drop_other": "Dropped {{value}} tables"
     },
     "failed": "Not done for {{tables}}.",
-    "truncateTitle_one": "Empty {{name}}?",
-    "truncateTitle_other": "Empty {{value}} tables?",
-    "truncateText_one": "Every row in {{name}} will be deleted. This cannot be undone.",
-    "truncateText_other": "Every row in these {{value}} tables will be deleted. This cannot be undone.",
     "truncateAction_one": "Truncate {{value}} table",
     "truncateAction_other": "Truncate {{value}} tables",
     "truncateCascade": "Also empty tables that refer to these",
     "truncateCascadeHint": "Without this, nothing changes if another table has a foreign key to them.",
-    "dropTitle_one": "Drop {{name}}?",
-    "dropTitle_other": "Drop {{value}} tables?",
-    "dropText_one": "{{name}} and all its data will be deleted. This cannot be undone.",
-    "dropText_other": "These {{value}} tables and all their data will be deleted. This cannot be undone.",
     "dropAction_one": "Drop {{value}} table",
     "dropAction_other": "Drop {{value}} tables",
     "dropCascade": "Also drop what depends on these",
     "dropCascadeHint": "This removes views built on them and foreign keys that point to them.",
     "dropKeys": "Also drop foreign keys that point to these",
     "dropKeysHint": "Without this, nothing changes if another table points to them. Views built on them stay, but stop working.",
-    "type_one": "Type the table name {{text}} to confirm",
-    "type_other": "Type the number of tables, {{text}}, to confirm"
+    "one": {
+      "truncateTitle": "Empty {{name}}?",
+      "truncateText": "Every row in {{name}} will be deleted. This cannot be undone.",
+      "dropTitle": "Drop {{name}}?",
+      "dropText": "{{name}} and all its data will be deleted. This cannot be undone.",
+      "type": "Type the table name {{name}} to confirm"
+    },
+    "several": {
+      "truncateTitle": "Empty {{value}} tables?",
+      "truncateText": "Every row in these {{value}} tables will be deleted. This cannot be undone.",
+      "dropTitle": "Drop {{value}} tables?",
+      "dropText": "These {{value}} tables and all their data will be deleted. This cannot be undone.",
+      "type": "Type the number of tables, {{count}}, to confirm"
+    }
   }
 }

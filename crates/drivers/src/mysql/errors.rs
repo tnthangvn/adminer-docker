@@ -80,7 +80,7 @@ fn classify(code: u16) -> ErrorCode {
         ACCESS_DENIED | 1130 | 1251 | 1275 | 1698 | 1862 | 2059 | 3118 | 4151 => {
             ErrorCode::LoginFailed
         }
-        1049 => ErrorCode::DatabaseNotFound,
+        1008 | 1049 => ErrorCode::DatabaseNotFound,
         1053 | 1077 | 1079 | 1927 | 3169 | 4031 => ErrorCode::ConnectionLost,
         _ => ErrorCode::QueryFailed,
     }
@@ -95,6 +95,7 @@ mod tests {
         let cases = [
             (1045, ErrorCode::LoginFailed),
             (3118, ErrorCode::LoginFailed),
+            (1008, ErrorCode::DatabaseNotFound),
             (1049, ErrorCode::DatabaseNotFound),
             (1053, ErrorCode::ConnectionLost),
             (1927, ErrorCode::ConnectionLost),

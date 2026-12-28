@@ -2,9 +2,9 @@ import type { KeyboardEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 import type { ColumnKind } from "@/client/api/generated/model";
 import { DateInput } from "@/ui/molecules/date-input";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { DecimalInput } from "@/ui/primitives/decimal-input";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 import { Textarea } from "@/ui/primitives/textarea";
 
 type ValueInputProps = {
@@ -43,23 +43,20 @@ export function ValueInput({
     const current = isChosen ? optionOf(value) : isNull ? NULL_OPTION : "";
 
     return (
-      <Select
-        className="font-mono"
+      <SearchSelect
+        isMono
         value={current}
-        onChange={({ target }) => {
-          if (target.value === NULL_OPTION) onNull?.();
-          else if (target.value) onValueChange(target.value.slice(1));
+        options={[
+          ...(current === "" && emptyLabel ? [{ value: "", label: emptyLabel }] : []),
+          ...values.map((option) => ({ value: optionOf(option), label: option || t("data.emptyText") })),
+          ...(onNull ? [{ value: NULL_OPTION, label: "NULL" }] : []),
+        ]}
+        onChange={(option) => {
+          if (option === NULL_OPTION) onNull?.();
+          else onValueChange(option.slice(1));
         }}
         {...props}
-      >
-        {current === "" && <option value="">{emptyLabel}</option>}
-        {values.map((option) => (
-          <option key={option} value={optionOf(option)}>
-            {option || t("data.emptyText")}
-          </option>
-        ))}
-        {onNull && <option value={NULL_OPTION}>NULL</option>}
-      </Select>
+      />
     );
   }
 

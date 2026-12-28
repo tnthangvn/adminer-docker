@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterOp, type Column } from "@/client/api/generated/model";
 import type { CheckFilter } from "@/client/hooks/use-filter-check";
@@ -7,12 +7,12 @@ import type { ColumnLayout } from "@/client/table-data/column-layout";
 import { PAGE_SIZES, splitLines, takesList, type RowFilter, type TableView } from "@/client/table-data/table-view";
 import { Chip } from "@/ui/molecules/chip";
 import { PickList } from "@/ui/molecules/pick-list";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { ColumnChooser } from "@/ui/organisms/table-data/column-chooser";
 import { FilterForm } from "@/ui/organisms/table-data/filter-form";
 import { Button } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Popover } from "@/ui/primitives/popover";
-import { Select } from "@/ui/primitives/select";
 
 type ViewBarProps = {
   columns: Column[];
@@ -31,6 +31,7 @@ type OpenMenu = "filter" | "sort" | "columns" | number | null;
 export function ViewBar(props: ViewBarProps) {
   const { columns, view, layout, isLoading, hasRegex, onCheckFilter, onViewChange, onLayoutChange, onRefresh } = props;
   const { t } = useTranslation();
+  const limitId = useId();
   const [menu, setMenu] = useState<OpenMenu>(null);
   const [text, setText] = useState("");
   const { filters, sorts, limit } = view;
@@ -136,18 +137,17 @@ export function ViewBar(props: ViewBarProps) {
       >
         <ColumnChooser columns={columns} layout={layout} onChange={onLayoutChange} />
       </Popover>
-      <label className="flex shrink-0 items-center gap-2 text-xs text-muted">
-        {t("data.limit")}
-        <Select
-          className="font-mono desktop:h-[30px] desktop:text-xs"
-          value={limit}
-          onChange={(event) => onViewChange({ limit: Number(event.target.value) })}
-        >
-          {PAGE_SIZES.map((size) => (
-            <option key={size}>{size}</option>
-          ))}
-        </Select>
-      </label>
+      <div className="flex shrink-0 items-center gap-2 text-xs text-muted">
+        <label htmlFor={limitId}>{t("data.limit")}</label>
+        <SearchSelect
+          id={limitId}
+          isMono
+          className="desktop:h-[30px] desktop:text-xs"
+          value={String(limit)}
+          options={PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) }))}
+          onChange={(size) => onViewChange({ limit: Number(size) })}
+        />
+      </div>
       <Button
         className="shrink-0"
         aria-label={t("data.refresh")}

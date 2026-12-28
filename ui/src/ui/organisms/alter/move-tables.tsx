@@ -7,8 +7,8 @@ import { queriesUnder } from "@/client/api/query-url";
 import type { SchemaAddress } from "@/client/paths";
 import { ConfirmDialog } from "@/ui/molecules/confirm-dialog";
 import { Field } from "@/ui/molecules/field";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { MutationError } from "@/ui/organisms/table-data/mutation-error";
-import { Select } from "@/ui/primitives/select";
 
 type MoveTablesProps = {
   address: SchemaAddress;
@@ -47,14 +47,18 @@ export function MoveTables({ address, names, onMoved, onCancel }: MoveTablesProp
     >
       <Field label={t("alter.move.schema")}>
         {(control) => (
-          <Select {...control} required value={toSchema} onChange={(event) => setToSchema(event.target.value)}>
-            <option value="">{t("alter.move.choose")}</option>
-            {schemas.data
-              ?.filter(({ name }) => name !== schema)
-              .map(({ name }) => (
-                <option key={name}>{name}</option>
-              ))}
-          </Select>
+          <SearchSelect
+            {...control}
+            required
+            value={toSchema}
+            options={[
+              { value: "", label: t("alter.move.choose") },
+              ...(schemas.data ?? [])
+                .filter(({ name }) => name !== schema)
+                .map(({ name }) => ({ value: name, label: name })),
+            ]}
+            onChange={setToSchema}
+          />
         )}
       </Field>
     </ConfirmDialog>

@@ -162,6 +162,7 @@ def test_menu(machine, output):
         commands = [menu_command(line) for line in lines if line.startswith("Exec=")]
         expect(commands == [[app], [app, "quit"]], f"{machine.label}: the entry starts and quits the app", str(lines))
         expect("Terminal=false" in lines, f"{machine.label}: no terminal opens", str(lines))
+        expect("StartupWMClass=adminer-instrument" in lines, f"{machine.label}: the window gets the icon", str(lines))
         machine.check(f'grep -q "^<svg " "{icon}" && [ "$(ls -A "{data}/applications")" = adminer-instrument.desktop ]',
                       "one entry and its icon")
         return entry
@@ -181,6 +182,19 @@ def test_menu(machine, output):
     machine.run()
     has_entry(default)
     ok("adds the app to the applications menu")
+
+    profiles = f"{home}/.config/adminer-instrument"
+    machine.check(f'mkdir -p "{profiles}" && printf key > "{profiles}/master.key" && printf list > "{profiles}/profiles.enc"',
+                  "profiles of the version before")
+    machine.run("--version 1.0.0")
+    entry, _ = paths(default)
+    machine.check(f"""sed -i '/^StartupWMClass=/d; s/^Name=.*/Name=Old entry/' "{entry}" """, "the entry of the version before")
+    machine.run()
+    has_entry(default)
+    machine.check(f'! grep -q "Old entry" "{entry}"', "the old entry is replaced")
+    machine.check(f'[ "$(cat "{profiles}/master.key" "{profiles}/profiles.enc")" = keylist ] && rm -r "{profiles}"',
+                  "an upgrade keeps the profiles and their key")
+    ok("replaces the entry and keeps the profiles on an upgrade")
 
     data = {"XDG_DATA_HOME": f"{home}/own data"}
     machine.run(env=data)
@@ -273,7 +287,8 @@ def test_unix(machine):
     for place, env in places:
         files = " ".join(PROFILE_FILES)
         machine.check(f'mkdir -p "{place}" && cd "{place}" && touch {files} mine', "profiles")
-        kept = f'cd "{place}" && ls {files}'
+        kept = f'cd "{place}" && ls {files} window/Default/Preferences'
+        machine.check(f'mkdir -p "{place}/window/Default" && touch "{place}/window/Default/Preferences"', "window")
         machine.run(env=env)
         machine.run("--uninstall", env)
         machine.check(f'[ ! -e "{app}" ]', "the app is removed")
@@ -288,6 +303,12 @@ def test_unix(machine):
         machine.check(f'rm "{place}/mine" && touch "{place}/master.key"', "only the key is left")
         machine.answer("--uninstall --purge", "yes", env)
         machine.check(f'[ ! -e "{place}" ]', "purge deletes the empty folder")
+        other = f"{home}/elsewhere"
+        machine.check(f'mkdir -p "{place}" "{other}" && touch "{other}/file" "{place}/master.key" && ln -s "{other}" "{place}/window"',
+                      "a linked window folder")
+        machine.answer("--uninstall --purge", "y", env)
+        machine.check(f'[ -L "{place}/window" ] && [ -f "{other}/file" ] && rm -r "{place}" "{other}"',
+                      "purge does not follow a link")
     ok("uninstalls, and deletes the profiles only after a yes")
 
 
@@ -375,9 +396,12 @@ def test_windows(served, releases, shell, binary):
     names = PROFILE_FILES
     for name in [*names, "mine"]:
         (profiles / name).touch()
+    settings = profiles / "window" / "Default" / "Preferences"
+    settings.parent.mkdir(parents=True)
+    settings.touch()
 
     def has_profiles():
-        expect(all((profiles / name).exists() for name in names), "keeps the profiles")
+        expect(all((profiles / name).exists() for name in names) and settings.exists(), "keeps the profiles")
 
     run("-Uninstall")
     expect(not folder.exists() and not shortcut.exists(), "the app and its shortcut are removed")

@@ -40,7 +40,7 @@ describe("ImportForm", () => {
 
     const file = new File(["a"], "cargo.tsv");
     await user.upload(picker(), file);
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Table" }).value).toBe("cargo");
+    expect(screen.getByRole("combobox", { name: "Table" }).textContent).toBe("cargo");
     await user.click(screen.getByRole("button", { name: "Update them" }));
     await user.click(start());
     expect(onImport).toHaveBeenLastCalledWith({

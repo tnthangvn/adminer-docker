@@ -1,12 +1,13 @@
-import { Fragment, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { Table as TableInfo } from "@/client/api/generated/model";
 import { formatBytes, formatNumber } from "@/client/format";
 import { useHasSchemas } from "@/client/hooks/use-has-schemas";
 import { useLocale } from "@/client/hooks/use-locale";
 import { usePlaceName } from "@/client/hooks/use-place-name";
-import { tablePath } from "@/client/paths";
+import { useSelection } from "@/client/hooks/use-selection";
+import { schemaPath, tablePath } from "@/client/paths";
 import type { SchemaGraph } from "@/client/schema-layout/model";
 import { groupTableList, readGroupsShown, writeGroupsShown } from "@/client/table-groups";
 import {
@@ -20,8 +21,8 @@ import {
 import { EmptyState } from "@/ui/molecules/empty-state";
 import { SortHeader } from "@/ui/molecules/sort-header";
 import { SchemaTools } from "@/ui/organisms/alter/schema-tools";
+import { GroupList } from "@/ui/organisms/group-list";
 import { TableActions } from "@/ui/organisms/table-actions";
-import { TableGroups } from "@/ui/organisms/table-groups";
 import { CELL, ROW } from "@/ui/organisms/table-list-row";
 import { TableListRows } from "@/ui/organisms/table-list-rows";
 import { MIN_SEARCH_LENGTH, TextMatchList, TextSearchForm } from "@/ui/organisms/text-search";
@@ -59,7 +60,6 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState(DEFAULT_TABLE_SORT);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [searchParams, setSearchParams] = useSearchParams();
   const searchedText = searchParams.get("search")?.trim() ?? "";
   const isSearching = searchedText.length >= MIN_SEARCH_LENGTH;
@@ -85,25 +85,7 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
     [sorted, deferredFilter, group, grouping],
   );
 
-  const chosen = useMemo(() => sorted.filter(({ name }) => selected.has(name)), [sorted, selected]);
-  const chosenShown = shown.filter(({ name }) => selected.has(name)).length;
-  const select = useCallback(
-    (name: string) =>
-      setSelected((names) => {
-        const next = new Set(names);
-        if (!next.delete(name)) next.add(name);
-        return next;
-      }),
-    [],
-  );
-  const selectShown = (isChecked: boolean) => {
-    const next = new Set(selected);
-    for (const { name } of shown) {
-      if (isChecked) next.add(name);
-      else next.delete(name);
-    }
-    setSelected(next);
-  };
+  const { selected, chosen, allShown, toggle, clear } = useSelection(sorted, shown);
   const pathOf = (table: string) => (address ? tablePath({ ...address, table }) : "");
 
   const summaryText = [
@@ -121,8 +103,22 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
   return (
     <div className="flex min-h-0 flex-1 max-desktop:flex-col">
       {isGrouped && (
-        <TableGroups
-          address={address}
+        <GroupList
+          allLabel={t("browse.groups.all")}
+          otherLabel={t("schema.unlinked")}
+          hint={
+            address && (
+              <>
+                {t("browse.groups.hint")}{" "}
+                <Link
+                  to={schemaPath(address.connectionId, address.database, address.schema)}
+                  className="text-link hover:underline"
+                >
+                  {t("browse.groups.openDiagram")}
+                </Link>
+              </>
+            )
+          }
           groups={grouping?.groups}
           total={tables?.length ?? 0}
           current={group}
@@ -199,13 +195,7 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
               <thead className="max-tablet:sticky max-tablet:top-0 max-tablet:z-1 max-tablet:block max-tablet:bg-panel">
                 <tr className="max-tablet:flex max-tablet:h-11 max-tablet:items-center max-tablet:border-b max-tablet:border-edge max-tablet:pr-1 max-tablet:pl-4">
                   <HeaderCell className="max-tablet:static max-tablet:h-auto max-tablet:border-0 max-tablet:p-0 tablet:w-[46px] tablet:pr-0 tablet:pl-5">
-                    <Checkbox
-                      aria-label={t("browse.tables.selectAll")}
-                      disabled={!shown.length}
-                      checked={chosenShown > 0 && chosenShown === shown.length}
-                      isMixed={chosenShown > 0 && chosenShown < shown.length}
-                      onChange={(event) => selectShown(event.target.checked)}
-                    />
+                    <Checkbox aria-label={t("browse.tables.selectAll")} {...allShown} />
                   </HeaderCell>
                   {COLUMNS.map(({ key, label, className }) => (
                     <Fragment key={key}>
@@ -236,7 +226,7 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
                     selected={selected}
                     groupOf={isGrouped ? grouping?.groupOf : undefined}
                     pathOf={pathOf}
-                    onSelect={select}
+                    onSelect={toggle}
                     scrollElement={scrollElement}
                   />
                 ) : (
@@ -246,9 +236,7 @@ export function TableListView({ address, tables, graph, hasNoGraph = false }: Ta
             </Table>
           )}
         </div>
-        {address && !isSearching && (
-          <TableActions address={address} tables={chosen} onClear={() => setSelected(new Set())} />
-        )}
+        {address && !isSearching && <TableActions address={address} tables={chosen} onClear={clear} />}
       </div>
     </div>
   );

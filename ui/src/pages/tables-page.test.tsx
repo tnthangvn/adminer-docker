@@ -159,3 +159,21 @@ test("lists every table without groups when the links cannot be read", async () 
   await waitFor(() => expect(screen.queryByRole("complementary", { name: "Groups" })).toBeNull());
   expect(screen.queryByRole("button", { name: "Hide groups" })).toBeNull();
 });
+
+test.each(["Drop…", "Truncate…"])("in Vietnamese %s asks one table for its name", async (action) => {
+  await changeLocale("vi");
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Chọn orders" }));
+  await userEvent.click(screen.getByRole("button", { name: action }));
+  const dialog = within(await screen.findByRole("alertdialog", { name: /orders/ }));
+  expect(dialog.getByRole("textbox", { name: "Gõ tên bảng orders để xác nhận" })).toBeTruthy();
+  expect(dialog.getByText(/trong orders|orders và toàn bộ dữ liệu/)).toBeTruthy();
+});
+
+test.each(["Drop…", "Truncate…"])("in Vietnamese %s asks several tables for their number", async (action) => {
+  await changeLocale("vi");
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Chọn mọi bảng" }));
+  await userEvent.click(screen.getByRole("button", { name: action }));
+  const dialog = within(await screen.findByRole("alertdialog", { name: /3 bảng/ }));
+  expect(dialog.getByRole("textbox", { name: "Gõ số bảng, 3, để xác nhận" })).toBeTruthy();
+  expect(dialog.getByText(/3 bảng này/)).toBeTruthy();
+});

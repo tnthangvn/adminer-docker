@@ -3,9 +3,10 @@ import { useLocation } from "react-router";
 import { useListTables } from "@/client/api/generated/browse/browse";
 import { useErrorText } from "@/client/hooks/use-error-text";
 import { useHasSchemas } from "@/client/hooks/use-has-schemas";
-import { usePlaceName } from "@/client/hooks/use-place-name";
+import { useDatabaseName, usePlaceName } from "@/client/hooks/use-place-name";
 import { useExport } from "@/client/hooks/use-export";
 import type { SchemaAddress } from "@/client/paths";
+import { datedExportFileName } from "@/client/transfer/export-file-name";
 import { ExportForm, type ExportStatus } from "@/ui/organisms/export-form/export-form";
 import { RequestError } from "@/ui/organisms/request-error";
 import { Skeleton } from "@/ui/primitives/skeleton";
@@ -20,6 +21,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
   const tables = useListTables(connectionId, database, schema);
   const hasSchemas = useHasSchemas(connectionId);
   const place = usePlaceName(address);
+  const databaseName = useDatabaseName(address);
   const { bytes, saved, error, start, cancel } = useExport(connectionId, database);
 
   if (tables.error) {
@@ -34,7 +36,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
       </div>
     );
   }
-  if (!tables.data || !place) {
+  if (!tables.data || !place || !databaseName) {
     return (
       <div role="status" aria-label={t("app.loading")} className="flex flex-col gap-4 p-4 tablet:p-5">
         <Skeleton className="w-48" />
@@ -59,7 +61,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
       tables={tables.data}
       initialTables={state?.tables}
       status={status}
-      onExport={(request) => start(request, place)}
+      onExport={(request) => start(request, datedExportFileName(request, databaseName, new Date()))}
       onCancel={cancel}
     />
   );

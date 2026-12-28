@@ -8,12 +8,12 @@ import { EDITABLE_TYPES, EMPTY_ENTRY, isSameEntry, newEntry, problemOfEntry, utf
 import { EMPTY_EXPIRY, readExpiry } from "@/client/redis/expiry";
 import { useErrorText } from "@/client/hooks/use-error-text";
 import { Field } from "@/ui/molecules/field";
+import { SearchSelect } from "@/ui/molecules/search-select";
 import { EntryFields } from "@/ui/organisms/redis/entry-fields";
 import { ExpiryFields } from "@/ui/organisms/redis/expiry-fields";
 import { PanelForm } from "@/ui/organisms/redis/panel-form";
 import { SidePanel } from "@/ui/organisms/table-data/side-panel";
 import { Input } from "@/ui/primitives/input";
-import { Select } from "@/ui/primitives/select";
 
 type NewKeyPanelProps = { address: RedisAddress; onCreated: (key: RedisText) => void; onClose: () => void };
 
@@ -80,17 +80,12 @@ export function NewKeyPanel({ address, onCreated, onClose }: NewKeyPanelProps) {
           </Field>
           <Field label={t("redis.new.type")}>
             {(control) => (
-              <Select
+              <SearchSelect
                 {...control}
                 value={type}
-                onChange={({ target }) => setType(EDITABLE_TYPES.find((option) => option === target.value) ?? type)}
-              >
-                {EDITABLE_TYPES.map((option) => (
-                  <option key={option} value={option}>
-                    {t(`redis.type.${option}`)}
-                  </option>
-                ))}
-              </Select>
+                options={EDITABLE_TYPES.map((option) => ({ value: option, label: t(`redis.type.${option}`) }))}
+                onChange={setType}
+              />
             )}
           </Field>
           <EntryFields

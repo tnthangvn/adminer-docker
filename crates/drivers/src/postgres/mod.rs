@@ -5,6 +5,7 @@ mod column;
 mod condition;
 mod contents;
 mod ddl;
+mod delete;
 mod errors;
 mod export;
 mod file;
@@ -34,16 +35,17 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, ErrorCode, FileVersion, Filter,
-    InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage, RowSearch, RowUpdate, RowValues,
-    Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure, Table, TableAction, TableChange,
-    TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
+    ApprovedTableChange, ByteSink, CellPath, ColumnTypes, Database, DatabaseError, DatabaseSize,
+    ErrorCode, FileVersion, Filter, InsertedRow, RowCells, RowCount, RowDriver, RowKey, RowPage,
+    RowSearch, RowUpdate, RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, Structure,
+    Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath,
+    TextMatches,
 };
 use tokio_postgres::Config;
 
 use self::{
     link::{Link, Via},
-    pool::{Connection, Pool},
+    pool::{Connection, Lease, Pool},
     relation::Relation,
 };
 use crate::{
@@ -55,6 +57,7 @@ use crate::{
 
 const DEFAULT_PORT: u16 = 5432;
 const FALLBACK_DATABASE: &str = "postgres";
+const TEMPLATE_DATABASE: &str = "template1";
 const APPLICATION_NAME: &str = "adminer-instrument";
 const KEEPALIVE_IDLE: Duration = Duration::from_secs(30);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
@@ -127,6 +130,36 @@ impl Postgres {
             .or_insert_with(|| Pool::new(self.link.for_database(database), None))
             .clone()
     }
+
+    async fn home(&self, avoided: Option<&str>) -> Result<Lease, AppError> {
+        let mut refused = None;
+        if avoided != Some(&*self.login_database) {
+            match self.pool(&self.login_database).begin_unwrapped().await {
+                Err(error) if refuses_database(&error) => refused = Some(error),
+                result => return result,
+            }
+        }
+        for database in [FALLBACK_DATABASE, TEMPLATE_DATABASE] {
+            if avoided == Some(database) || database == self.login_database {
+                continue;
+            }
+            let pool = Pool::new(self.link.for_database(database), None);
+            match pool.begin_unwrapped().await {
+                Err(error) if refuses_database(&error) => {
+                    refused.get_or_insert(error);
+                }
+                result => return result,
+            }
+        }
+        Err(refused.unwrap_or_else(|| ErrorCode::DatabaseNotFound.into()))
+    }
+}
+
+fn refuses_database(error: &AppError) -> bool {
+    matches!(
+        error.code,
+        ErrorCode::DatabaseNotFound | ErrorCode::QueryFailed
+    )
 }
 
 #[async_trait]
@@ -136,9 +169,35 @@ impl SqlDriver for Postgres {
     }
 
     async fn databases(&self) -> Result<Vec<Database>, AppError> {
-        let lease = self.pool(&self.login_database).begin().await?;
-        let databases = browse::databases(&lease).await;
-        lease.finish(databases).await
+        let lease = self.home(None).await?;
+        let databases = browse::databases(&lease).await?;
+        lease.finish_unwrapped().await?;
+        Ok(databases)
+    }
+
+    async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError> {
+        let lease = self.home(None).await?;
+        let sizes = browse::database_sizes(&lease).await?;
+        lease.finish_unwrapped().await?;
+        Ok(sizes)
+    }
+
+    async fn delete_database(
+        &self,
+        name: &str,
+        close_connections: bool,
+    ) -> Result<(), DatabaseError> {
+        let lease = self.home(Some(name)).await?;
+        let work = async {
+            delete::check(&lease, name).await?;
+            let _closed = self.pool(name).close().await;
+            delete::run(&lease, name, close_connections).await?;
+            pool::lock(&self.pools).remove(name);
+            Ok(())
+        };
+        let deleted = work.await;
+        let _ = lease.finish_unwrapped().await;
+        deleted
     }
 
     async fn schemas(&self, database: &str) -> Result<Vec<Schema>, AppError> {

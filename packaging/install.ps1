@@ -48,7 +48,7 @@ function Invoke-AdminerInstrumentSetup {
             Write-Host "Your saved profiles are still in $config"
             return
         }
-        $answer = Read-Host "Delete the saved profiles and their key in ${config}? This cannot be undone. [y/N]"
+        $answer = Read-Host "Delete the saved profiles, their key and the settings of the window in ${config}? This cannot be undone. [y/N]"
         if ($answer -notmatch '^\s*y(es)?\s*$') {
             Write-Host "The profiles in $config were kept."
             return
@@ -56,6 +56,12 @@ function Invoke-AdminerInstrumentSetup {
         Get-ChildItem -LiteralPath $config -File -Force |
             Where-Object { $_.Name -in 'master.key', 'master.key.tmp', 'store.lock', 'running.lock', 'running' -or $_.Name -like 'profiles.enc*' } |
             Remove-Item -Force
+        $window = Join-Path $config 'window'
+        $found = Get-Item -LiteralPath $window -Force -ErrorAction SilentlyContinue
+        if ($found -and $found.PSIsContainer -and -not ($found.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            try { Remove-Item -LiteralPath $window -Recurse -Force }
+            catch { Write-Warning "Could not delete all of $window. Close the window of the app and delete that folder." }
+        }
         if (Get-ChildItem -LiteralPath $config -Force) {
             Write-Host "Deleted the profiles and the key. Other files are left in $config"
         }
