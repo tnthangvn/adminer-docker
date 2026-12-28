@@ -101,7 +101,7 @@ The files are not signed with a paid certificate, so your system may warn you ab
 
 Run the install command again. Your saved profiles stay.
 
-If the app is running, the script switches it to the new version. The app first finishes what it is doing, such as an import. Then it starts again with the same options, on the same port and with the same link, so an open window keeps working. If the work takes long, the script does not wait for it: the app changes when the work is done.
+If the app is running, the script switches it to the new version. The app first finishes what it is doing, such as an import. Then it starts again with the same options, on the same port and with the same link, so an open window keeps working. If the work takes long, the script does not wait for it: the app changes when the work is done. Only a [service](#as-a-service-on-linux) has a limit: 90 seconds to finish its work.
 
 Version 1.3.0 and older cannot do this. The script stops such an app and starts the new version without the options you gave, such as `--port`. If you used any, [stop the app](#run) and start it with them again. A [service](#as-a-service-on-linux) keeps its options.
 
@@ -297,7 +297,7 @@ sudo loginctl enable-linger "$USER"
 ```
 
 - See its messages: `journalctl --user -u adminer-instrument`
-- After an upgrade: the install script restarts the service. If you installed by hand, run `systemctl --user restart adminer-instrument`. This does not wait for running work, so do it when no import or long query is running.
+- After an upgrade: the install script restarts the service. If you installed by hand, run `systemctl --user restart adminer-instrument`. The app first finishes its running work, such as an import. After 90 seconds systemd ends the app, also when the work is not done. Version 1.3.0 and older stop at once.
 - Before you uninstall: `systemctl --user disable --now adminer-instrument`, then delete the service file and the password file.
 
 ### Behind a reverse proxy

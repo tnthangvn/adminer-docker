@@ -226,6 +226,23 @@ fn port_of(link: &str) -> Option<u16> {
     host.parse().ok().map(|address: SocketAddr| address.port())
 }
 
+#[cfg(unix)]
+async fn until_terminated() {
+    use tokio::signal::unix::{SignalKind, signal};
+
+    match signal(SignalKind::terminate()) {
+        Ok(mut terminate) => {
+            terminate.recv().await;
+        }
+        Err(_) => pending().await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn until_terminated() {
+    pending().await
+}
+
 async fn until_stopped(
     running: Option<&Running>,
     link: impl Fn() -> Result<String, Box<dyn Error>>,
@@ -238,6 +255,7 @@ async fn until_stopped(
     };
     tokio::select! {
         _ = tokio::signal::ctrl_c() => Stop::Quit,
+        () = until_terminated() => Stop::Quit,
         stop = asked => stop,
     }
 }

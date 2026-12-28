@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -342,6 +343,19 @@ def run_restart(machine, releases, version, newer, ok):
             stream.sendall(f"{secret} version\n".encode())
             return stream.makefile().read()
 
+    def start_upload(port, token):
+        upload = socket.create_connection(("127.0.0.1", port), timeout=10)
+        upload.sendall(f"POST /api/profiles HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n"
+                       "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{".encode())
+        time.sleep(0.5)
+
+        def finish():
+            with upload:
+                upload.sendall(b"}")
+                expect(upload.recv(100).startswith(b"HTTP/1.1 4"), "the request that was running gets its answer")
+
+        return finish
+
     def starts():
         return log.read_text().count("Press Ctrl+C")
 
@@ -411,19 +425,34 @@ def run_restart(machine, releases, version, newer, ok):
         ok("a plain start restarts only an app whose own file was replaced")
 
         process, port, token = start("--port 0 --no-open")
-        upload = socket.create_connection(("127.0.0.1", port))
-        upload.sendall(f"POST /api/profiles HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n"
-                       "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{".encode())
-        time.sleep(0.5)
+        finish = start_upload(port, token)
         installs("", "is still working")
         expect(process.poll() is None, "an app that is working is not stopped")
-        upload.sendall(b"}")
-        expect(upload.recv(100).startswith(b"HTTP/1.1 4"), "the request that was running gets its answer")
-        upload.close()
+        finish()
         wait_for(lambda: starts() == 2, "the app changes when its work is done", log)
         expect(running_version() == newer and ask(port, token) == 200, "the new version runs on the same port")
         quit_app(process)
         ok("lets the running app finish its work first")
+
+        installs(older)
+        for restarts in [0, 1]:
+            process, port, token = start("--port 0 --no-open")
+            for _ in range(restarts):
+                machine.check(f'"{app}" restart', "restart")
+            finish = start_upload(port, token)
+            process.send_signal(signal.SIGTERM)
+            time.sleep(0.5)
+            expect(process.poll() is None, "SIGTERM does not cut off a running request", log.read_text())
+            finish()
+            expect(process.wait(10) == 0 and starts() == 1 + restarts, "SIGTERM stops the app", log.read_text())
+        process, port, token = start("--port 0 --no-open")
+        finish = start_upload(port, token)
+        installs("", "is still working")
+        process.send_signal(signal.SIGTERM)
+        time.sleep(0.5)
+        finish()
+        expect(process.wait(10) == 0 and starts() == 1, "SIGTERM cancels a restart that waits", log.read_text())
+        ok("SIGTERM finishes running requests, then stops the app")
 
         old_app = OldApp(config)
         output = installs("", f"Adminer Instrument {newer} is running now", "could not hand over its options", "ssh -L")

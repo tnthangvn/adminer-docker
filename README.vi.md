@@ -101,7 +101,7 @@ Các file chưa được ký bằng chứng chỉ trả phí, nên hệ điều 
 
 Chạy lại lệnh cài. Các profile đã lưu vẫn còn.
 
-Nếu ứng dụng đang chạy, script chuyển nó sang phiên bản mới. Ứng dụng làm xong việc đang làm trước, ví dụ một lần import. Sau đó nó chạy lại với cùng các tuỳ chọn, cùng port và cùng đường link, nên cửa sổ đang mở vẫn dùng được. Nếu việc đó lâu thì script không chờ: ứng dụng tự chuyển khi làm xong.
+Nếu ứng dụng đang chạy, script chuyển nó sang phiên bản mới. Ứng dụng làm xong việc đang làm trước, ví dụ một lần import. Sau đó nó chạy lại với cùng các tuỳ chọn, cùng port và cùng đường link, nên cửa sổ đang mở vẫn dùng được. Nếu việc đó lâu thì script không chờ: ứng dụng tự chuyển khi làm xong. Riêng [dịch vụ](#chạy-như-dịch-vụ-trên-linux) có giới hạn: 90 giây để làm xong việc.
 
 Phiên bản 1.3.0 trở về trước chưa làm được như vậy. Script tắt ứng dụng cũ và chạy phiên bản mới mà không có các tuỳ chọn bạn đã đặt, ví dụ `--port`. Nếu có dùng tuỳ chọn, hãy [tắt ứng dụng](#chạy) rồi chạy lại kèm các tuỳ chọn đó. [Dịch vụ](#chạy-như-dịch-vụ-trên-linux) thì vẫn giữ tuỳ chọn.
 
@@ -297,7 +297,7 @@ sudo loginctl enable-linger "$USER"
 ```
 
 - Xem thông báo của ứng dụng: `journalctl --user -u adminer-instrument`
-- Sau khi nâng cấp: script cài đặt tự chạy lại dịch vụ. Nếu cài bằng tay thì chạy `systemctl --user restart adminer-instrument`. Lệnh này không chờ việc đang chạy, nên hãy chạy khi không có lần import hay truy vấn dài nào.
+- Sau khi nâng cấp: script cài đặt tự chạy lại dịch vụ. Nếu cài bằng tay thì chạy `systemctl --user restart adminer-instrument`. Ứng dụng làm xong việc đang chạy trước, ví dụ một lần import. Sau 90 giây thì systemd tắt ứng dụng, kể cả khi việc đó chưa xong. Phiên bản 1.3.0 trở về trước thì tắt ngay.
 - Trước khi gỡ cài đặt: `systemctl --user disable --now adminer-instrument`, rồi xoá file dịch vụ và file mật khẩu.
 
 ### Sau reverse proxy
