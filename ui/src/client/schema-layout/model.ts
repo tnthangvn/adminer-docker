@@ -74,7 +74,13 @@ export function buildSchemaModel(graph: SchemaGraph, schema: string): SchemaMode
   for (const table of tables.values()) {
     table.shared = (referrers.get(table.name)?.size ?? 0) >= SHARED_TABLE_REFERRERS;
   }
-  for (const table of tables.values()) table.joins = joinedTables(table, tables);
+  const joinKeys = new Set<SchemaForeignKey>();
+  for (const table of tables.values()) {
+    const pair = joiningKeys(table, tables);
+    if (!pair) continue;
+    table.joins = [pair[0].referencedTable, pair[1].referencedTable];
+    for (const key of pair) joinKeys.add(key);
+  }
 
   const links = inside.map((key) => {
     const from = tables.get(key.table)!;
@@ -86,7 +92,7 @@ export function buildSchemaModel(graph: SchemaGraph, schema: string): SchemaMode
       columns: key.columns,
       key,
       unique: key.unique,
-      viaJoinTable: from.joins?.includes(to.name) ?? false,
+      viaJoinTable: joinKeys.has(key),
       toSharedTable: to.shared,
     };
     from.outgoing.push(link);
@@ -97,7 +103,9 @@ export function buildSchemaModel(graph: SchemaGraph, schema: string): SchemaMode
   return { tables, links };
 }
 
-function joinedTables(table: TableNode, tables: Map<string, TableNode>): [string, string] | null {
+type KeyPair = [SchemaForeignKey, SchemaForeignKey];
+
+function joiningKeys(table: TableNode, tables: Map<string, TableNode>): KeyPair | null {
   const keys = table.foreignKeys.filter((key) => !table.outside.includes(key) && !key.unique);
   const linking = keys.filter((key) => !tables.get(key.referencedTable)!.shared);
   const primary = table.columns.filter((column) => column.primaryKey).map((column) => column.name);
@@ -116,8 +124,8 @@ function joinedTables(table: TableNode, tables: Map<string, TableNode>): [string
   return onlyLinks && table.outside.length === 0 ? pickPair(keys, linking) : null;
 }
 
-function pickPair(keys: SchemaForeignKey[], linking: SchemaForeignKey[]): [string, string] | null {
+function pickPair(keys: SchemaForeignKey[], linking: SchemaForeignKey[]): KeyPair | null {
   const narrowed = keys.filter((key) => linking.includes(key));
   const [first, second, ...rest] = narrowed.length >= 2 ? narrowed : keys;
-  return first && second && rest.length === 0 ? [first.referencedTable, second.referencedTable] : null;
+  return first && second && rest.length === 0 ? [first, second] : null;
 }

@@ -120,9 +120,8 @@ type RelationProps = {
 function Relation({ link, model, colour, middle, onBack, onGo, onRelations }: RelationProps) {
   const { t } = useTranslation();
   const { from, to, key } = link;
-  const { kind, joins, pairs, optional } = describeLink(model, link);
-  const tables = [...new Set([from, to])];
-  const [first, second] = joins ?? [];
+  const { kind, join, pairs, optional } = describeLink(model, link);
+  const tables = [...new Set([from, to, ...(join ? [join.other] : [])])];
 
   return (
     <>
@@ -153,12 +152,19 @@ function Relation({ link, model, colour, middle, onBack, onGo, onRelations }: Re
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 px-3.5 py-3 text-xs">
         <Fact name={t("schema.relation.kind")}>
           <span className="flex items-center gap-2 font-semibold">
-            <KindMark kind={joins ? "n-n" : kind} />
-            {joins ? "n-n" : kind}, {t(joins ? "schema.relation.manyToMany" : KIND_NAMES[kind])}
+            <KindMark kind={kind} />
+            {kind}, {t(KIND_NAMES[kind])}
           </span>
-          <span className="mt-0.5 block text-muted">
-            {joins ? t("schema.relation.joinHint", { from, first, second }) : t(KIND_HINTS[kind], { from, to })}
-          </span>
+          <span className="mt-0.5 block text-muted">{t(KIND_HINTS[kind], { from, to })}</span>
+          {join && (
+            <span className="mt-1.5 block">
+              {t(join.first === join.second ? "schema.relation.linksItself" : "schema.relation.links", {
+                from,
+                first: join.first,
+                second: join.second,
+              })}
+            </span>
+          )}
         </Fact>
         <Fact name={t("schema.relation.constraint")}>
           <span className="font-mono">{key.name}</span>

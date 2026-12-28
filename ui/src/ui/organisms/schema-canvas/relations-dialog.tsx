@@ -61,7 +61,11 @@ export function RelationsDialog({
   const count = (value: number) => ({ count: value, value: formatNumber(value, locale) });
   const hasRelations = node.incoming.length + node.outgoing.length + node.outside.length > 0;
   const summary = [
-    node.joins && t("schema.details.joins", { first: node.joins[0], second: node.joins[1] }),
+    node.joins &&
+      t(node.joins[0] === node.joins[1] ? "schema.details.joinsItself" : "schema.details.joins", {
+        first: node.joins[0],
+        second: node.joins[1],
+      }),
     node.kind === "partitionedTable" && t("schema.details.partitioned"),
     hasRelations
       ? `${t("schema.relations.pointsHere", count(pointsHere.length))}, ${t("schema.relations.pointedAt", count(pointedAt.length))}`

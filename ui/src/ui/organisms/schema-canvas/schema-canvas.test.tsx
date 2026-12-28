@@ -248,8 +248,10 @@ describe("lines", () => {
     fireEvent.click(stageOf(container), pointAtLine(container, LINE));
     const popover = screen.getByRole("dialog", { name: "Relation" });
     expect(popover.textContent).toContain("vessel_beacon.beacon_id → beacon.id");
-    expect(popover.textContent).toContain("n-n, many to many");
-    expect(popover.textContent).toContain("vessel_beacon is the join table between beacon and vessel");
+    expect(popover.textContent).toContain("n-1, many to one");
+    expect(popover.textContent).not.toContain("n-n");
+    expect(popover.textContent).toContain("vessel_beacon links beacon and vessel, many to many.");
+    expect(within(popover).getByRole("button", { name: "Go to vessel on the diagram" })).toBeTruthy();
     expect(popover.textContent).toContain("vessel_beacon_beacon_id_fkey");
     expect(popover.textContent).toContain("ON DELETENO ACTIONON UPDATENO ACTION");
     expect(popover.textContent).toContain("No, every row has a value");

@@ -1,5 +1,6 @@
 import { type CSSProperties, memo, useMemo, useSyncExternalStore } from "react";
 import type { SchemaWire } from "@/client/schema-layout/layout";
+import { kindOf } from "@/client/schema-layout/relations";
 import type { WireFocus } from "@/ui/organisms/schema-canvas/wire-focus";
 
 type Marks = { length: number; spread: number; bar: number };
@@ -15,7 +16,7 @@ export const lineColour = (colour: number, room?: number) =>
 function startMark({ link, start, startRoom }: SchemaWire, { length, spread, bar }: Marks): string {
   const half = Math.min(spread, Math.max(2, startRoom / 2));
   const tip = start.x + start.side * length;
-  return link.unique
+  return kindOf(link) === "1-1"
     ? `M${start.x + start.side * bar} ${start.y - half}V${start.y + half}`
     : `M${tip} ${start.y}L${start.x} ${start.y - half}M${tip} ${start.y}L${start.x} ${start.y + half}`;
 }
@@ -105,7 +106,7 @@ export const LitWires = memo(function LitWires({
               x={wire.start.x + wire.start.side * 25}
               y={wire.start.y - 6}
             >
-              {wire.link.unique ? "1" : "n"}
+              {kindOf(wire.link) === "1-1" ? "1" : "n"}
             </text>
             {wire.endRoom >= ROOM_FOR_LABEL && (
               <text
