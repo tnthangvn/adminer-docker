@@ -10,6 +10,7 @@ type ConfirmDialogProps = {
   cancel: string;
   isDangerous?: boolean;
   isPending?: boolean;
+  isBlocked?: boolean;
   error?: ReactNode;
   typed?: { label: string; expected: string };
   children?: ReactNode;
@@ -18,12 +19,12 @@ type ConfirmDialogProps = {
 };
 
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { title, description, action, cancel, isDangerous, isPending, error, typed, children, onConfirm, onCancel } =
-    props;
+  const { title, description, action, cancel, isDangerous, isPending, isBlocked, error, typed, children } = props;
+  const { onConfirm, onCancel } = props;
   const id = useId();
   const [answer, setAnswer] = useState({ text: "", expected: typed?.expected });
   const text = answer.expected === typed?.expected ? answer.text : "";
-  const isReady = !isPending && (!typed || text === typed.expected);
+  const isReady = !isPending && !isBlocked && (!typed || text === typed.expected);
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();

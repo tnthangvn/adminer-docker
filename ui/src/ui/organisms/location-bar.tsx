@@ -7,7 +7,14 @@ import { useGetConnection } from "@/client/api/generated/connection/connection";
 import { System } from "@/client/api/generated/model";
 import { useGetRedisOverview } from "@/client/api/redis";
 import { useHasSchemas } from "@/client/hooks/use-has-schemas";
-import { databasePath, databasesPath, redisDatabasesPath, redisKeysPath, tablesPath } from "@/client/paths";
+import {
+  databasePath,
+  databasesPath,
+  type DatabasesState,
+  redisDatabasesPath,
+  redisKeysPath,
+  tablesPath,
+} from "@/client/paths";
 import { fileNameOf } from "@/client/systems";
 import { LocationMenu } from "@/ui/organisms/location-menu";
 import { cn } from "@/ui/utils";
@@ -18,9 +25,11 @@ type LocationBarProps = {
   database?: string;
   schema?: string;
   isRedis: boolean;
+  serverSql?: { database?: string };
 };
 
-export function LocationBar({ connectionId, server, database, schema, isRedis }: LocationBarProps) {
+export function LocationBar(props: LocationBarProps) {
+  const { connectionId, server, database, schema, isRedis, serverSql } = props;
   const { t } = useTranslation();
   const hasSchemas = useHasSchemas(connectionId);
   const { data: connection } = useGetConnection(connectionId);
@@ -38,7 +47,9 @@ export function LocationBar({ connectionId, server, database, schema, isRedis }:
     query: { enabled: schemasOpen && database !== undefined },
   });
 
-  const isServerHidden = !isFile && database !== undefined;
+  const current = database ?? serverSql?.database ?? (serverSql && t("browse.noDatabase"));
+  const hasDatabase = (database ?? serverSql?.database) !== undefined;
+  const isServerHidden = !isFile && current !== undefined;
   const place = isFile ? fileNameOf(connection.server) : server;
   const chooseConnection = t("browse.chooseConnection");
 
@@ -61,14 +72,14 @@ export function LocationBar({ connectionId, server, database, schema, isRedis }:
         <span className={cn("truncate", isFile && "text-fg", isServerHidden && "max-desktop:hidden")}>{place}</span>
         <ArrowLeftRight aria-hidden className="size-3 shrink-0 text-muted" />
       </Link>
-      {database && connection && !isFile && (
+      {current && connection && !isFile && (
         <>
           <span aria-hidden className="max-desktop:hidden">
             /
           </span>
           <LocationMenu
-            current={database}
-            label={t("browse.changeDatabase", { name: database })}
+            current={current}
+            label={hasDatabase ? t("browse.changeDatabase", { name: current }) : t("browse.openDatabase")}
             query={isRedis ? redisDatabases : databases}
             findLabel={t("browse.databases.filter")}
             noMatch={t("browse.databases.noMatch")}
@@ -77,6 +88,15 @@ export function LocationBar({ connectionId, server, database, schema, isRedis }:
               label: t("browse.databases.all"),
               path: (isRedis ? redisDatabasesPath : databasesPath)(connectionId),
             }}
+            create={
+              connection.capabilities?.createDatabases
+                ? {
+                    label: t("browse.databases.create.ask"),
+                    path: databasesPath(connectionId),
+                    state: { createsDatabase: true } satisfies DatabasesState,
+                  }
+                : undefined
+            }
             open={databasesOpen}
             onOpenChange={setDatabasesOpen}
           />

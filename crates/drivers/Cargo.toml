@@ -8,7 +8,7 @@ publish.workspace = true
 [features]
 default = ["mysql", "postgres", "redis", "sqlite"]
 mysql = ["dep:bytes", "dep:futures-util", "dep:mysql_async", "dep:rustls", "dep:serde", "dep:serde_json", "tokio/io-util"]
-postgres = ["dep:bytes", "dep:futures-util", "dep:rustls", "dep:serde", "dep:serde_json", "dep:tokio-postgres", "dep:tokio-postgres-rustls"]
+postgres = ["dep:bytes", "dep:chrono", "dep:flate2", "dep:futures-util", "dep:lz4_flex", "dep:rustls", "dep:ruzstd", "dep:serde", "dep:serde_json", "dep:tokio-postgres", "dep:tokio-postgres-rustls"]
 redis = ["dep:base64", "dep:getrandom", "dep:redis", "dep:rustls", "dep:tokio-rustls"]
 sqlite = ["dep:bytes", "dep:ring", "dep:rusqlite"]
 
@@ -16,14 +16,18 @@ sqlite = ["dep:bytes", "dep:ring", "dep:rusqlite"]
 async-trait.workspace = true
 base64 = { workspace = true, optional = true }
 bytes = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
 ig-core.workspace = true
+lz4_flex = { workspace = true, optional = true }
 mysql_async = { workspace = true, optional = true }
 redis= { workspace = true, optional = true }
 ring = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
 rustls= { workspace = true, optional = true }
+ruzstd = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
@@ -34,6 +38,7 @@ tokio-rustls = { workspace = true, optional = true }
 [dev-dependencies]
 async-trait.workspace = true
 bytes.workspace = true
+chrono.workspace = true
 mysql_async.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

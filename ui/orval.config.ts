@@ -17,7 +17,7 @@ export default defineConfig({
         fetch: { forceSuccessResponse: true, includeHttpResponseReturnType: false },
         query: { signal: true },
         operations: Object.fromEntries(
-          ["searchRows", "countRows", "getRow"].map((name) => [
+          ["searchRows", "countRows", "getRow", "previewDatabase"].map((name) => [
             name,
             { query: { useQuery: true, useMutation: false, signal: true } },
           ]),

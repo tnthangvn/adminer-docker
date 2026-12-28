@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use ig_core::{
-    AppError, ByteSink, ByteSource, ExportRequest, ImportedRows, RowImport, SqlImport,
-    SqlImportReport, TablePath, TransferDriver,
+    AppError, ArchiveContents, ByteSink, ByteSource, ExportRequest, ExportScope, ImportedRows,
+    LeftOut, RowImport, SqlImport, SqlImportReport, TablePath, TransferDriver,
 };
 
-use super::{Postgres, export, import, session::Session};
+use super::{Postgres, archive, export, import, session::Session};
+use crate::transfer::{FileKind, Recognised};
 
 #[async_trait]
 impl TransferDriver for Postgres {
@@ -20,17 +21,37 @@ impl TransferDriver for Postgres {
         Ok(())
     }
 
+    async fn left_out(&self, database: &str, scope: &ExportScope) -> Result<LeftOut, AppError> {
+        let session = Session::open(self.link.for_database(database)).await?;
+        let left_out = export::left_out(&session, scope).await?;
+        session.close();
+        Ok(left_out)
+    }
+
     async fn import_sql(
         &self,
         database: &str,
         options: &SqlImport,
         source: &mut dyn ByteSource,
     ) -> Result<SqlImportReport, AppError> {
+        let mut source = Recognised::read(source).await?;
         let session = Session::open(self.link.for_database(database)).await?;
-        session.use_schema(&options.schema).await?;
-        let report = import::import_sql(&session, options, source).await?;
+        let report = match source.kind {
+            FileKind::Archive => archive::restore(&session, options, &mut source).await?,
+            FileKind::Text => {
+                session.use_schema(&options.schema).await?;
+                import::import_sql(&session, options, &mut source).await?
+            }
+        };
         session.close();
         Ok(report)
+    }
+
+    async fn read_archive(
+        &self,
+        source: &mut dyn ByteSource,
+    ) -> Result<Option<ArchiveContents>, AppError> {
+        archive::read_contents(source).await
     }
 
     async fn import_rows(

@@ -27,6 +27,8 @@ const GRAPH: SchemaGraph = {
       referencedSchema: "public",
       referencedTable: "vessel",
       referencedColumns: ["id"],
+      onUpdate: "NO ACTION",
+      onDelete: "CASCADE",
       unique: false,
     },
   ],
@@ -142,12 +144,10 @@ const nav = () => screen.getByRole("navigation", { name: "Database" });
 
 test("the diagram opens the structure of a table", async () => {
   open("/schema?table=vessel");
-  const details = await screen.findByRole("complementary", { name: "Table details" });
-  expect(within(details).getByRole("heading", { name: "vessel" })).toBeTruthy();
-  expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("Schema");
-  await userEvent.click(within(details).getByRole("button", { name: /cargo/ }));
+  const relations = await screen.findByRole("dialog", { name: "Relations of vessel" });
+  await userEvent.click(within(relations).getByRole("button", { name: /1-n\s*cargo/ }));
   await userEvent.click(
-    within(screen.getByRole("complementary", { name: "Table details" })).getByRole("button", { name: "Structure" }),
+    within(screen.getByRole("dialog", { name: "Relations of cargo" })).getByRole("button", { name: "Structure" }),
   );
   await waitFor(() => expect(within(nav()).getByRole("link", { current: "page" }).textContent).toBe("Tables"));
   expect(location.pathname).toBe("/c/k1/shop/public/cargo/structure");

@@ -4,7 +4,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::{
     actions::{delete_databases, list_database_sizes, list_databases, list_schemas, list_tables},
-    file_routes,
+    database_routes, file_routes,
     row_routes::{self, Refused},
 };
 use crate::{
@@ -22,6 +22,7 @@ pub fn router() -> OpenApiRouter<Registry> {
         .routes(routes!(delete))
         .routes(routes!(schemas))
         .routes(routes!(tables))
+        .merge(database_routes::router())
         .merge(row_routes::router())
         .merge(file_routes::router())
 }

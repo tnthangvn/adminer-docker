@@ -6,7 +6,7 @@ export const safeFileName = (text: string) => text.replace(NOT_IN_FILE_NAMES, "_
 
 function withEnding(subject: string, { scope, format, gzip }: ExportRequest): string {
   const tables = scope.everything ? [] : (scope.tables ?? []);
-  if (format !== "sql" && tables.length !== 1) return `${subject}.zip`;
+  if (format !== "sql" && format !== "dump" && tables.length !== 1) return `${subject}.zip`;
   return `${subject}.${format}${gzip ? ".gz" : ""}`;
 }
 

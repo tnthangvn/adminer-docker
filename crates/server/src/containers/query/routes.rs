@@ -3,11 +3,11 @@ use axum::{
     extract::{DefaultBodyLimit, State},
     http::StatusCode,
 };
-use ig_core::{ExplainRequest, QueryPlan, QueryRequest, QueryResults};
+use ig_core::{ExplainRequest, QueryPlace, QueryPlan, QueryRequest, QueryResults};
 use utoipa::IntoResponses;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use super::actions::{cancel_query, explain_query, run_query};
+use super::actions::{cancel_query, explain_query, find_query_place, run_query};
 use crate::{
     containers::connection::registry::Registry,
     engine::{
@@ -47,6 +47,10 @@ pub fn router() -> OpenApiRouter<Registry> {
         .routes(routes!(run))
         .routes(routes!(cancel))
         .routes(routes!(explain))
+        .routes(routes!(place))
+        .routes(routes!(run_on_server))
+        .routes(routes!(cancel_on_server))
+        .routes(routes!(explain_on_server))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -64,7 +68,7 @@ async fn run(
     ApiPath((id, database)): ApiPath<(String, String)>,
     ApiJson(request): ApiJson<QueryRequest>,
 ) -> Result<Json<QueryResults>, ApiError> {
-    let results = run_query::run(&registry, &id, &database, &request).await?;
+    let results = run_query::run(&registry, &id, Some(&database), &request).await?;
     Ok(Json(results))
 }
 
@@ -102,6 +106,73 @@ async fn explain(
     ApiPath((id, database)): ApiPath<(String, String)>,
     ApiJson(request): ApiJson<ExplainRequest>,
 ) -> Result<Json<QueryPlan>, ApiError> {
-    let plan = explain_query::run(&registry, &id, &database, &request).await?;
+    let plan = explain_query::run(&registry, &id, Some(&database), &request).await?;
+    Ok(Json(plan))
+}
+
+#[utoipa::path(
+    get,
+    path = "/connections/{connectionId}/query/place",
+    operation_id = "getQueryPlace",
+    tag = "Query",
+    params(("connectionId" = String, Path)),
+    responses((status = 200, description = "OK", body = QueryPlace), Refused)
+)]
+async fn place(
+    State(registry): State<Registry>,
+    ApiPath(id): ApiPath<String>,
+) -> Result<Json<QueryPlace>, ApiError> {
+    Ok(Json(find_query_place::run(&registry, &id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/query",
+    operation_id = "runServerQuery",
+    tag = "Query",
+    params(("connectionId" = String, Path)),
+    request_body = QueryRequest,
+    responses((status = 200, description = "OK", body = QueryResults), Refused)
+)]
+async fn run_on_server(
+    State(registry): State<Registry>,
+    ApiPath(id): ApiPath<String>,
+    ApiJson(request): ApiJson<QueryRequest>,
+) -> Result<Json<QueryResults>, ApiError> {
+    let results = run_query::run(&registry, &id, None, &request).await?;
+    Ok(Json(results))
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/query/{queryId}/cancel",
+    operation_id = "cancelServerQuery",
+    tag = "Query",
+    params(("connectionId" = String, Path), ("queryId" = String, Path)),
+    responses((status = 204, description = "Cancelled, or already finished"), Refused)
+)]
+async fn cancel_on_server(
+    State(registry): State<Registry>,
+    ApiPath((id, query_id)): ApiPath<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    cancel_query::run(&registry, &id, &query_id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/query/explain",
+    operation_id = "explainServerQuery",
+    tag = "Query",
+    params(("connectionId" = String, Path)),
+    request_body = ExplainRequest,
+    responses((status = 200, description = "OK", body = QueryPlan), Refused)
+)]
+async fn explain_on_server(
+    State(registry): State<Registry>,
+    ApiPath(id): ApiPath<String>,
+    ApiJson(request): ApiJson<ExplainRequest>,
+) -> Result<Json<QueryPlan>, ApiError> {
+    let plan = explain_query::run(&registry, &id, None, &request).await?;
     Ok(Json(plan))
 }

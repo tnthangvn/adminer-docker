@@ -22,6 +22,7 @@ const RedisCommandPage = lazyPage(async () => (await import("@/pages/redis-comma
 const RedisDatabasesPage = lazyPage(async () => (await import("@/pages/redis-databases-page")).RedisDatabasesPage);
 const RedisKeysPage = lazyPage(async () => (await import("@/pages/redis-keys-page")).RedisKeysPage);
 const SchemaPage = lazyPage(async () => (await import("@/pages/schema-page")).SchemaPage);
+const ServerSqlPage = lazyPage(async () => (await import("@/pages/server-sql-page")).ServerSqlPage);
 const SqlPage = lazyPage(async () => (await import("@/pages/sql-page")).SqlPage);
 const StructurePage = lazyPage(async () => (await import("@/pages/structure-page")).StructurePage);
 const TablePage = lazyPage(async () => (await import("@/pages/table-page")).TablePage);
@@ -53,6 +54,9 @@ function AppRoutes() {
               <Route path=":database/:schema/:table/structure" element={<StructurePage />} />
               <Route path=":database/:schema/:table/alter" element={<AlterTablePage />} />
               <Route path=":database/:schema/new/table" caseSensitive element={<NewTablePage />} />
+            </Route>
+            <Route path="/sql/:connectionId" element={<AppPage />}>
+              <Route index element={<ServerSqlPage />} />
             </Route>
             <Route path="/r/:connectionId" element={<AppPage />}>
               <Route index element={<RedisDatabasesPage />} />

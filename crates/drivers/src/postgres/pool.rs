@@ -70,6 +70,10 @@ impl Pool {
         self.lease(BEGIN_UNWRAPPED).await
     }
 
+    pub fn release_idle(&self) {
+        lock(&self.idle).clear();
+    }
+
     pub async fn close(&self) -> Option<OwnedSemaphorePermit> {
         let all = self.permits.clone().acquire_many_owned(MAX_CLIENTS as u32);
         let permits = timeout(CLOSE_TIMEOUT, all).await;
@@ -112,6 +116,10 @@ impl Lease {
 
     pub async fn finish_unwrapped(self) -> Result<(), AppError> {
         self.end(END_UNWRAPPED).await
+    }
+
+    pub fn database(&self) -> &str {
+        self.pool.link.database()
     }
 
     pub fn take_warning(&self) -> Option<String> {

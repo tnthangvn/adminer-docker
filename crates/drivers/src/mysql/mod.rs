@@ -12,6 +12,7 @@ mod grants;
 mod graph;
 mod import;
 mod link;
+mod new_database;
 mod plugin;
 mod pool;
 mod query;
@@ -32,12 +33,13 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use ig_core::{
     ActionKind, ActionResults, Affected, AlterDriver, AppError, AppliedTableChange,
-    ApprovedTableChange, ByteSink, ByteSource, CellPath, ColumnTypes, Database, DatabaseError,
-    DatabaseSize, ErrorCode, ExportRequest, FileVersion, Filter, ImportedRows, InsertedRow,
-    RowCells, RowCount, RowDriver, RowImport, RowKey, RowPage, RowSearch, RowUpdate, RowValues,
-    Schema, SchemaDriver, SchemaGraph, SqlDriver, SqlImport, SqlImportReport, Structure, Table,
-    TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath, TextMatches,
-    TransferDriver,
+    ApprovedDatabase, ApprovedTableChange, ArchiveContents, ByteSink, ByteSource, CellPath,
+    ColumnTypes, Database, DatabaseDraft, DatabaseDriver, DatabaseError, DatabaseOptions,
+    DatabasePreview, DatabaseSize, ErrorCode, ExportRequest, FileVersion, Filter, ImportedRows,
+    InsertedRow, RowCells, RowCount, RowDriver, RowImport, RowKey, RowPage, RowSearch, RowUpdate,
+    RowValues, Schema, SchemaDriver, SchemaGraph, SqlDriver, SqlImport, SqlImportReport, Structure,
+    Table, TableAction, TableChange, TableChangePreview, TableColumns, TableMove, TablePath,
+    TextMatches, TransferDriver,
 };
 
 use self::{
@@ -46,7 +48,11 @@ use self::{
     relation::Relation,
     session::Session,
 };
-use crate::{Dialer, Driver, Login, address::ServerAddress, transfer::RunningQueries};
+use crate::{
+    Dialer, Driver, Login,
+    address::ServerAddress,
+    transfer::{Recognised, RunningQueries},
+};
 
 const DEFAULT_PORT: u16 = 3306;
 const SCHEMA: &str = "-";
@@ -163,6 +169,31 @@ impl SqlDriver for Mysql {
         let mut lease = self.pool(Some(database)).begin().await?;
         let tables = browse::tables(&mut lease, database).await;
         lease.finish(tables).await
+    }
+}
+
+#[async_trait]
+impl DatabaseDriver for Mysql {
+    async fn database_options(&self) -> Result<DatabaseOptions, AppError> {
+        let mut lease = self.home().await?;
+        let options = new_database::options(&mut lease).await;
+        lease.finish(options).await
+    }
+
+    async fn preview_database(&self, draft: &DatabaseDraft) -> Result<DatabasePreview, AppError> {
+        let statement = new_database::statement(draft)?;
+        Ok(DatabasePreview { statement })
+    }
+
+    async fn create_database(&self, approved: &ApprovedDatabase) -> Result<Database, AppError> {
+        let statement = new_database::statement(&approved.draft)?;
+        if statement != approved.expected_statement {
+            return Err(ErrorCode::DatabaseChanged.into());
+        }
+        let mut lease = self.pool(None).begin_unwrapped().await?;
+        let created = new_database::run(&mut lease, &approved.draft.name, &statement).await;
+        lease.release();
+        created
     }
 }
 
@@ -375,11 +406,20 @@ impl TransferDriver for Mysql {
         options: &SqlImport,
         source: &mut dyn ByteSource,
     ) -> Result<SqlImportReport, AppError> {
+        let mut source = Recognised::text(source).await?;
         let link = self.link.for_database(Some(database));
-        let mut session = Session::open(link, &options.schema).await?;
-        let report = import::import_sql(&mut session, options, source).await?;
+        let mut session = Session::open(link, Some(&options.schema)).await?;
+        let report = import::import_sql(&mut session, options, &mut source).await?;
         session.close().await;
         Ok(report)
+    }
+
+    async fn read_archive(
+        &self,
+        source: &mut dyn ByteSource,
+    ) -> Result<Option<ArchiveContents>, AppError> {
+        Recognised::text(source).await?;
+        Ok(None)
     }
 
     async fn import_rows(

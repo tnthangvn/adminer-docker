@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { betweenViews, frameView, zoomView } from "@/ui/organisms/schema-canvas/viewport";
+import { betweenViews, frameView, windowStart, zoomView } from "@/ui/organisms/schema-canvas/viewport";
 
 it("keeps the point under the pointer still while zooming, within the limits", () => {
   const view = { x: 40, y: -20, k: 0.5 };
@@ -23,6 +23,13 @@ it("fits a box into the room left by the panels", () => {
   expect(100 * view.k + view.x).toBeCloseTo(20);
   expect(2100 * view.k + view.x).toBeCloseTo(680);
   expect(100 * view.k + view.y).toBeGreaterThan(80);
+});
+
+it("looks at a point without leaving room unused", () => {
+  expect(windowStart(500, 200, 1000)).toBe(400);
+  expect(windowStart(50, 200, 1000)).toBe(0);
+  expect(windowStart(980, 200, 1000)).toBe(800);
+  expect(windowStart(50, 200, 100)).toBe(-50);
 });
 
 it("flies from one view to exactly the other", () => {

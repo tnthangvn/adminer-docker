@@ -7,14 +7,15 @@ use axum::{
 };
 use futures_util::stream;
 use ig_core::{
-    ErrorCode, ExportRequest, ImportedRows, RowImport, SqlImport, SqlImportReport, TablePath,
+    ArchiveAnswer, ErrorCode, ExportRequest, ExportScope, ImportedRows, LeftOut, RowImport,
+    SqlImport, SqlImportReport, TablePath,
 };
 use utoipa::IntoResponses;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::actions::{
     export_tables::{self, ExportedFile},
-    import_rows, import_sql,
+    import_rows, import_sql, list_left_out, read_archive,
 };
 use crate::{
     containers::connection::registry::Registry,
@@ -53,7 +54,9 @@ enum Refused {
 pub fn router() -> OpenApiRouter<Registry> {
     OpenApiRouter::new()
         .routes(routes!(export))
+        .routes(routes!(left_out))
         .routes(routes!(import))
+        .routes(routes!(read_archive_contents))
         .routes(routes!(import_into_table))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
 }
@@ -104,6 +107,24 @@ pub fn attached(file: ExportedFile) -> impl IntoResponse {
 
 #[utoipa::path(
     post,
+    path = "/connections/{connectionId}/databases/{database}/export/left-out",
+    operation_id = "listLeftOut",
+    tag = "Transfer",
+    params(("connectionId" = String, Path), ("database" = String, Path)),
+    request_body = ExportScope,
+    responses((status = 200, description = "What a .dump file will not have", body = LeftOut), Refused)
+)]
+async fn left_out(
+    State(registry): State<Registry>,
+    ApiPath((id, database)): ApiPath<(String, String)>,
+    ApiJson(scope): ApiJson<ExportScope>,
+) -> Result<Json<LeftOut>, ApiError> {
+    let left_out = list_left_out::run(&registry, &id, &database, &scope).await?;
+    Ok(Json(left_out))
+}
+
+#[utoipa::path(
+    post,
     path = "/connections/{connectionId}/databases/{database}/import",
     operation_id = "importSql",
     tag = "Transfer",
@@ -111,7 +132,7 @@ pub fn attached(file: ExportedFile) -> impl IntoResponse {
     request_body(
         content = Vec<u8>,
         content_type = "application/octet-stream",
-        description = "A .sql or .sql.gz file",
+        description = "A .sql file, or a .dump file of pg_dump, plain or gzipped",
     ),
     responses((status = 200, description = "OK", body = SqlImportReport), Refused)
 )]
@@ -123,6 +144,28 @@ async fn import(
 ) -> Result<Json<SqlImportReport>, ApiError> {
     let report = import_sql::run(&registry, &id, &database, &options, body).await?;
     Ok(Json(report))
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/databases/{database}/archive",
+    operation_id = "readArchive",
+    tag = "Transfer",
+    params(("connectionId" = String, Path), ("database" = String, Path)),
+    request_body(
+        content = Vec<u8>,
+        content_type = "application/octet-stream",
+        description = "The start of a file",
+    ),
+    responses((status = 200, description = "OK", body = ArchiveAnswer), Refused)
+)]
+async fn read_archive_contents(
+    State(registry): State<Registry>,
+    ApiPath((id, _)): ApiPath<(String, String)>,
+    body: Body,
+) -> Result<Json<ArchiveAnswer>, ApiError> {
+    let archive = read_archive::run(&registry, &id, body).await?;
+    Ok(Json(ArchiveAnswer { archive }))
 }
 
 #[utoipa::path(

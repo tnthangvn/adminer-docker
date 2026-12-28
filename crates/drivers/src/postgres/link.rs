@@ -49,6 +49,10 @@ impl Link {
         link
     }
 
+    pub fn database(&self) -> &str {
+        self.config.get_dbname().unwrap_or_default()
+    }
+
     pub async fn connect(
         &self,
         on_notice: impl Fn(&DbError) + Send + 'static,

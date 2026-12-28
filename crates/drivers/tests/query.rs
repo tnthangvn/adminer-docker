@@ -12,7 +12,7 @@ use tokio_postgres::Client;
 fn request(sql: &str) -> QueryRequest {
     QueryRequest {
         query_id: "q".to_owned(),
-        schema: "public".to_owned(),
+        schema: Some("public".to_owned()),
         sql: sql.to_owned(),
         row_limit: 1000,
         stop_on_error: true,
@@ -21,7 +21,10 @@ fn request(sql: &str) -> QueryRequest {
 }
 
 async fn run(driver: &Arc<dyn SqlDriver>, database: &str, sql: &str) -> Vec<StatementResult> {
-    let answer = driver.run_query(database, &request(sql)).await.unwrap();
+    let answer = driver
+        .run_query(Some(database), &request(sql))
+        .await
+        .unwrap();
     for result in &answer.results {
         assert_eq!(result.error, None, "{}", result.sql);
     }
@@ -167,8 +170,8 @@ async fn returns_what_each_statement_did() {
     assert_eq!(texts(&results[13]), [[Some("public")]]);
 
     let mut elsewhere = request("INSERT INTO item VALUES (7, 'x')");
-    elsewhere.schema = "bán \"hàng".to_owned();
-    driver.run_query(database, &elsewhere).await.unwrap();
+    elsewhere.schema = Some("bán \"hàng".to_owned());
+    driver.run_query(Some(database), &elsewhere).await.unwrap();
     let inside = "SELECT count(*) FROM \"bán \"\"hàng\".item WHERE id = 7";
     assert_eq!(count(&admin, inside).await, 1);
 
@@ -191,7 +194,7 @@ async fn keeps_only_the_first_rows() {
     let limited = async |sql: &str, row_limit| {
         let mut request = request(sql);
         request.row_limit = row_limit;
-        let answer = driver.run_query(database, &request).await.unwrap();
+        let answer = driver.run_query(Some(database), &request).await.unwrap();
         answer.results.into_iter().next().unwrap()
     };
 
@@ -237,7 +240,11 @@ async fn reports_errors() {
         let mut request = request(sql);
         request.stop_on_error = stop_on_error;
         request.transaction = transaction;
-        driver.run_query(database, &request).await.unwrap().results
+        driver
+            .run_query(Some(database), &request)
+            .await
+            .unwrap()
+            .results
     };
 
     let results = run(
@@ -300,7 +307,7 @@ async fn reports_errors() {
     assert_eq!(count(&admin, "SELECT count(*) FROM child").await, 1);
 
     let kill = request("SELECT pg_terminate_backend(pg_backend_pid())");
-    let lost = driver.run_query(database, &kill).await.unwrap_err();
+    let lost = driver.run_query(Some(database), &kill).await.unwrap_err();
     assert_eq!(lost.code, ErrorCode::ConnectionLost);
     server.drop_database(database).await;
 }
@@ -402,7 +409,7 @@ async fn keeps_one_transaction_whatever_the_script_says() {
     let run = async |sql: &str| {
         let mut request = request(sql);
         request.transaction = true;
-        let answer = driver.run_query(database, &request).await.unwrap();
+        let answer = driver.run_query(Some(database), &request).await.unwrap();
         assert!(!answer.open_transaction, "{sql}");
         answer.results
     };
@@ -534,7 +541,7 @@ async fn tells_about_a_transaction_left_open() {
         let mut request = request(sql);
         request.stop_on_error = stop_on_error;
         request.transaction = transaction;
-        let answer = driver.run_query(database, &request).await.unwrap();
+        let answer = driver.run_query(Some(database), &request).await.unwrap();
         assert_eq!(answer.open_transaction, open, "{sql}");
         assert_eq!(
             count(&admin, "SELECT n::bigint FROM t").await,
@@ -562,7 +569,7 @@ async fn stops_in_the_database() {
         WHERE datname = 'query_cancel' AND state = 'active' AND wait_event = 'PgSleep'";
     let start = || {
         let running = driver.clone();
-        tokio::spawn(async move { running.run_query(database, &request(slow)).await })
+        tokio::spawn(async move { running.run_query(Some(database), &request(slow)).await })
     };
     let wait_until_asleep = async || {
         while count(&server.admin, is_sleeping).await == 0 {
@@ -602,7 +609,7 @@ async fn leaves_the_other_screens_working() {
             tokio::spawn(async move {
                 let mut request = request("SELECT pg_sleep(2)");
                 request.query_id = number.to_string();
-                driver.run_query(database, &request).await
+                driver.run_query(Some(database), &request).await
             })
         })
         .collect();
@@ -630,11 +637,11 @@ async fn explains_without_changing_anything() {
         .unwrap();
     let explain = async |sql: &str, analyze| {
         let request = ExplainRequest {
-            schema: "public".to_owned(),
+            schema: Some("public".to_owned()),
             sql: sql.to_owned(),
             analyze,
         };
-        driver.explain(database, &request).await
+        driver.explain(Some(database), &request).await
     };
 
     let plan = explain("SELECT * FROM t;", false).await.unwrap().plan;

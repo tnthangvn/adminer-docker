@@ -78,7 +78,9 @@ async fn draws_tables_and_foreign_keys() {
             id bigint PRIMARY KEY, manager_id bigint REFERENCES person, place_id int REFERENCES other.place,
             note filled, "Tên ""lạ""" varchar(20)
         );
-        CREATE TABLE profile (person_id bigint PRIMARY KEY REFERENCES person);
+        CREATE TABLE profile (
+            person_id bigint PRIMARY KEY REFERENCES person ON DELETE CASCADE ON UPDATE SET NULL
+        );
         CREATE TABLE badge (
             id int PRIMARY KEY,
             person_id bigint REFERENCES person,
@@ -176,6 +178,12 @@ async fn draws_tables_and_foreign_keys() {
     let tags = key(keys, "person_tag_tag");
     assert_eq!(tags.columns, ["kind", "code"]);
     assert_eq!(tags.referenced_columns, ["kind", "code"]);
+    let rules = |name| {
+        let key = key(keys, name);
+        (key.on_delete.as_str(), key.on_update.as_str())
+    };
+    assert_eq!(rules("person_tag_tag"), ("NO ACTION", "NO ACTION"));
+    assert_eq!(rules("profile_person_id_fkey"), ("CASCADE", "SET NULL"));
     let own = key(keys, "person_manager_id_fkey");
     assert_eq!(
         (own.table.as_str(), own.referenced_table.as_str()),

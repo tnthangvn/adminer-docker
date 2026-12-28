@@ -4,7 +4,7 @@ use std::{
 };
 
 use ig_core::{AppError, ErrorCode, ExportedTable, TablePath};
-use tokio_postgres::types::Type;
+use tokio_postgres::{Row, types::Type};
 
 use super::{
     browse::collect,
@@ -21,7 +21,18 @@ const PG_NAMESPACE: u32 = 2615;
 const PG_EXTENSION: u32 = 3079;
 const QUALIFY_NAMES: &str = "SET LOCAL search_path TO ''";
 
-const SCHEMA: &str = "SELECT oid, quote_ident(nspname) FROM pg_namespace WHERE nspname = $1";
+const SCHEMA: &str =
+    "SELECT oid, nspname, quote_ident(nspname) FROM pg_namespace WHERE nspname = $1";
+
+const ALL_SCHEMAS: &str = "\
+SELECT n.oid, n.nspname, quote_ident(n.nspname)
+FROM pg_namespace n
+WHERE (n.oid >= 16384 OR n.nspname = 'public')
+    AND n.nspname !~ '^pg_(toast_)?temp_' AND NOT EXISTS (
+        SELECT FROM pg_depend d
+        WHERE d.classid = 'pg_namespace'::regclass AND d.objid = n.oid AND d.deptype = 'e'
+    )
+ORDER BY n.nspname";
 
 const TABLES: &str = "\
 SELECT c.relname
@@ -52,7 +63,7 @@ FROM (
     UNION ALL
     SELECT 'pg_proc'::regclass, oid, pronamespace FROM pg_proc
 ) o
-WHERE o.namespace = $1 AND NOT EXISTS (
+WHERE o.namespace = ANY ($1) AND NOT EXISTS (
     SELECT FROM pg_depend d
     WHERE d.classid = o.class AND d.objid = o.id AND (
         d.deptype = 'e'
@@ -87,7 +98,9 @@ LEFT JOIN pg_class c ON d.classid = 'pg_class'::regclass AND c.oid = d.objid
 LEFT JOIN pg_type t ON d.refclassid = 'pg_type'::regclass AND t.oid = d.refobjid
 LEFT JOIN pg_type y ON y.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE t.oid END
 LEFT JOIN pg_class yc ON yc.oid = y.typrelid
-LEFT JOIN pg_range m ON m.rngmultitypid = y.oid
+LEFT JOIN (
+    SELECT rngtypid, (to_jsonb(r) ->> 'rngmultitypid')::oid AS multirange FROM pg_range r
+) m ON m.multirange = y.oid
 LEFT JOIN pg_class rc ON d.refclassid = 'pg_class'::regclass AND rc.oid = d.refobjid
     AND rc.relkind = 'c'
 WHERE d.objid >= 16384 AND d.refobjid >= 16384 AND d.deptype <> 'e'
@@ -146,7 +159,7 @@ const EXTENSIONS: &str = "\
 SELECT x.oid, quote_ident(x.extname) AS name, quote_ident(n.nspname) AS schema
 FROM pg_extension x
 JOIN pg_namespace n ON n.oid = x.extnamespace
-WHERE quote_ident(n.nspname) = ANY ($1)
+WHERE quote_ident(n.nspname) = ANY ($1) OR $2 AND x.oid >= 16384
 ORDER BY x.oid";
 
 const DROP: &str = "\
@@ -162,6 +175,7 @@ SELECT concat('COMMENT ON ', CASE o.type
     WHEN 'composite type column' THEN 'COLUMN ' || o.identity
     WHEN 'domain constraint' THEN format('CONSTRAINT %I ON DOMAIN %s', k.conname, y.identity)
     WHEN 'aggregate' THEN 'AGGREGATE ' || regexp_replace(o.identity, '\\(\\)$', '(*)')
+    WHEN 'statistics object' THEN 'STATISTICS ' || o.identity
     ELSE upper(o.type) || ' ' || o.identity
 END, ' IS ', quote_literal(s.description), ';')
 FROM pg_description s
@@ -208,13 +222,78 @@ UNION
 SELECT 'row security of table ' || o.identity
 FROM pg_class c
 CROSS JOIN LATERAL pg_identify_object('pg_class'::regclass, c.oid, 0) o
-WHERE c.relrowsecurity
+WHERE $4 AND c.relrowsecurity
     AND ('pg_class'::regclass, c.oid) IN (SELECT * FROM unnest($1::oid[], $2::oid[]))
 UNION
 SELECT format('extension %I, functions may need it', x.extname)
 FROM pg_extension x
 WHERE $3 AND x.oid >= 16384
     AND ('pg_extension'::regclass, x.oid) NOT IN (SELECT * FROM unnest($1::oid[], $2::oid[]))
+ORDER BY 1";
+
+const SERVERS: &str = "\
+SELECT 'pg_foreign_server'::regclass::oid, s.oid
+FROM pg_foreign_server s
+WHERE NOT EXISTS (
+    SELECT FROM pg_depend d
+    WHERE d.classid = 'pg_foreign_server'::regclass AND d.objid = s.oid AND d.deptype = 'e'
+)";
+
+const LEFT_OUT_OF_ARCHIVE: &str = "\
+SELECT 'rows of foreign table ' || o.identity
+FROM pg_class c
+CROSS JOIN LATERAL pg_identify_object('pg_class'::regclass, c.oid, 0) o
+WHERE c.relkind = 'f' AND c.oid = ANY ($1)
+UNION
+SELECT format('name of NOT NULL constraint %I of table %s', k.conname, o.identity)
+FROM pg_constraint k
+JOIN pg_class c ON c.oid = k.conrelid
+JOIN pg_attribute a ON a.attrelid = c.oid AND k.contype = 'n' AND a.attnum = k.conkey[1]
+CROSS JOIN LATERAL pg_identify_object('pg_class'::regclass, c.oid, 0) o
+WHERE c.oid = ANY ($1) AND k.conislocal
+    AND k.conname <> concat(c.relname, '_', a.attname, '_not_null')
+UNION
+SELECT o.type || ' ' || o.identity
+FROM (
+    SELECT 'pg_language'::regclass::oid, oid FROM pg_language
+    UNION ALL
+    SELECT 'pg_foreign_data_wrapper'::regclass, oid FROM pg_foreign_data_wrapper
+    UNION ALL
+    SELECT 'pg_am'::regclass, oid FROM pg_am
+    UNION ALL
+    SELECT 'pg_cast'::regclass, oid FROM pg_cast
+    UNION ALL
+    SELECT 'pg_transform'::regclass, oid FROM pg_transform
+    UNION ALL
+    SELECT 'pg_publication'::regclass, oid FROM pg_publication
+    UNION ALL
+    SELECT 'pg_subscription'::regclass, s.oid
+    FROM pg_subscription s
+    JOIN pg_database b ON b.oid = s.subdbid AND b.datname = current_database()
+) w (class, id)
+CROSS JOIN LATERAL pg_identify_object(w.class, w.id, 0) o
+WHERE $2 AND w.id >= 16384 AND NOT EXISTS (
+    SELECT FROM pg_depend d
+    WHERE d.classid = w.class AND d.objid = w.id AND d.deptype IN ('e', 'i')
+)
+UNION
+SELECT format('user mapping for %I on server %I', usename, srvname)
+FROM pg_user_mappings
+WHERE $2
+UNION
+SELECT 'settings of database ' || quote_ident(b.datname)
+FROM pg_db_role_setting s
+JOIN pg_database b ON b.oid = s.setdatabase AND b.datname = current_database()
+WHERE $2
+UNION
+SELECT 'comment on database ' || quote_ident(b.datname)
+FROM pg_database b
+WHERE $2 AND b.datname = current_database()
+    AND shobj_description(b.oid, 'pg_database') IS NOT NULL
+UNION
+SELECT 'security labels'
+FROM pg_seclabel
+WHERE $2
 ORDER BY 1";
 
 const PUBLICATIONS: &str = "\
@@ -251,7 +330,14 @@ pub struct Publication {
     pub add_table: String,
 }
 
+pub enum Reach<'a> {
+    Tables,
+    Schema(&'a str),
+    Database,
+}
+
 pub struct Contents {
+    pub links: Links,
     pub left_out: Vec<String>,
     pub publications: Vec<Publication>,
     pub drops: Vec<String>,
@@ -269,17 +355,40 @@ pub struct Part {
 pub enum Content {
     Object(Option<String>, Dependency),
     Aggregate(String, String),
-    Relation(ddl::Relation),
+    Relation(Box<ddl::Relation>),
 }
 
-struct Links {
-    targets: HashMap<Node, Vec<Node>>,
+pub struct Links {
+    pub targets: HashMap<Node, Vec<Node>>,
     internal: HashSet<Node>,
 }
 
-struct Schema {
-    oid: u32,
-    identifier: String,
+pub struct Schema {
+    pub oid: u32,
+    pub name: String,
+    pub identifier: String,
+}
+
+struct Found {
+    links: Links,
+    schemas: BTreeSet<String>,
+    parts: Vec<Part>,
+    nodes: Vec<Node>,
+    has_functions: bool,
+}
+
+impl Reach<'_> {
+    async fn schemas(&self, session: &Session) -> Result<Vec<Schema>, AppError> {
+        match self {
+            Self::Tables => Ok(Vec::new()),
+            Self::Schema(name) => Ok(vec![find_schema(session, name).await?]),
+            Self::Database => all_schemas(session).await,
+        }
+    }
+
+    fn is_database(&self) -> bool {
+        matches!(self, Self::Database)
+    }
 }
 
 pub async fn all_tables(
@@ -306,30 +415,96 @@ pub async fn all_tables(
 
 pub async fn read(
     session: &Session,
-    everything_in: Option<&str>,
+    reach: &Reach<'_>,
     members: &[Member],
 ) -> Result<Contents, AppError> {
+    let mut found = find(session, reach, members).await?;
+    let written: Vec<_> = members.iter().filter(|m| m.has_structure).collect();
+    let mut parts = mem::take(&mut found.parts);
+    for member in &written {
+        parts.push(Part {
+            node: (PG_CLASS, member.oid),
+            needs_rows: member.kind == b'm',
+            content: Content::Relation(Box::new(load(session, member).await?)),
+        });
+    }
+    let parts = in_order(parts, &found.links);
+    let lists_extensions = matches!(reach, Reach::Schema(_)) && found.has_functions;
+    let relations: HashSet<_> = written.iter().map(|m| (PG_CLASS, m.oid)).collect();
+    let mut others = found.nodes.clone();
+    others.retain(|node| !relations.contains(node));
+    Ok(Contents {
+        left_out: left_out(session, &found.nodes, lists_extensions, true).await?,
+        publications: read_publications(session, &written).await?,
+        drops: drop_statements(session, &parts, &found.links).await?,
+        schemas: found.schemas,
+        parts,
+        comments: comments(session, &others).await?,
+        links: found.links,
+    })
+}
+
+pub async fn left_out_of_archive(
+    session: &Session,
+    reach: &Reach<'_>,
+    members: &[Member],
+    extras: &[Node],
+) -> Result<Vec<String>, AppError> {
+    let found = find(session, reach, members).await?;
+    let nodes = [&found.nodes, extras].concat();
+    let lists_extensions = matches!(reach, Reach::Schema(_)) && found.has_functions;
+    let mut objects: BTreeSet<_> = left_out(session, &nodes, lists_extensions, false)
+        .await?
+        .into_iter()
+        .collect();
+    let written: Vec<_> = members.iter().filter(|m| m.has_structure).collect();
+    if !reach.is_database() {
+        let publications = read_publications(session, &written).await?;
+        objects.extend(publications.into_iter().map(|p| p.description));
+    }
+    let oids: Vec<_> = written.iter().map(|member| member.oid).collect();
+    let rows = session
+        .query_typed(
+            LEFT_OUT_OF_ARCHIVE,
+            &[(&oids, Type::OID_ARRAY), (&reach.is_database(), Type::BOOL)],
+        )
+        .await
+        .map_err(|error| while_querying(&error))?;
+    objects.extend(collect(&rows, |row| row.try_get::<_, String>(0))?);
+    Ok(objects.into_iter().collect())
+}
+
+pub async fn comments(session: &Session, nodes: &[Node]) -> Result<Vec<String>, AppError> {
+    read_statements(session, COMMENTS, nodes).await
+}
+
+async fn find(session: &Session, reach: &Reach<'_>, members: &[Member]) -> Result<Found, AppError> {
     let written: Vec<_> = members.iter().filter(|m| m.has_structure).collect();
     let relations: Vec<_> = written.iter().map(|m| (PG_CLASS, m.oid)).collect();
-    let schema = match everything_in {
-        Some(name) => Some(find_schema(session, name).await?),
-        None => None,
-    };
+    let own_schemas = reach.schemas(session).await?;
+    let schema_oids: Vec<_> = own_schemas.iter().map(|schema| schema.oid).collect();
     let mut roots = relations.clone();
-    if let Some(schema) = &schema {
+    let node = |row: &Row| Ok((row.try_get(0)?, row.try_get(1)?));
+    if !own_schemas.is_empty() {
         let rows = session
-            .query_typed(MEMBERS, &[(&schema.oid, Type::OID)])
+            .query_typed(MEMBERS, &[(&schema_oids, Type::OID_ARRAY)])
             .await
             .map_err(|error| while_querying(&error))?;
-        roots.extend(collect(&rows, |row| {
-            Ok((row.try_get(0)?, row.try_get(1)?))
-        })?);
+        roots.extend(collect(&rows, node)?);
+    }
+    if reach.is_database() {
+        let rows = session
+            .query_typed(SERVERS, &[])
+            .await
+            .map_err(|error| while_querying(&error))?;
+        roots.extend(collect(&rows, node)?);
     }
     let links = read_links(session).await?;
     session.run(QUALIFY_NAMES).await?;
     let mut aggregates = read_aggregates(session).await?;
+    let known: HashSet<_> = roots.iter().copied().collect();
     let used: HashSet<_> = roots.iter().flat_map(|root| links.from(*root)).collect();
-    aggregates.retain(|part| roots.contains(&part.node) || used.contains(&part.node));
+    aggregates.retain(|part| known.contains(&part.node) || used.contains(&part.node));
     roots.extend(aggregates.iter().map(|part| part.node));
 
     let mut objects = structure::requirements(session, &roots).await?;
@@ -342,13 +517,13 @@ pub async fn read(
             Content::Aggregate(schema, _) => Some(schema.clone()),
             _ => None,
         }))
-        .chain(schema.iter().map(|schema| schema.identifier.clone()))
+        .chain(own_schemas.iter().map(|schema| schema.identifier.clone()))
         .collect();
     let has_functions = objects.iter().any(|object| object.node.0 == PG_PROC);
     let mut parts = Vec::new();
-    if has_functions {
+    if has_functions || reach.is_database() {
         objects.retain(|object| !matches!(object.definition, Dependency::Extension { .. }));
-        parts = read_extensions(session, &schemas).await?;
+        parts = read_extensions(session, &schemas, reach.is_database()).await?;
     }
     parts.extend(objects.into_iter().map(|object| Part {
         node: object.node,
@@ -356,29 +531,16 @@ pub async fn read(
         content: Content::Object(object.schema, object.definition),
     }));
     parts.append(&mut aggregates);
-    for (member, node) in written.iter().zip(&relations) {
-        parts.push(Part {
-            node: *node,
-            needs_rows: member.kind == b'm',
-            content: Content::Relation(load(session, member).await?),
-        });
-    }
-    let parts = in_order(parts, &links);
     schemas.remove("public");
-
-    let schema_node = schema.map(|schema| (PG_NAMESPACE, schema.oid));
     let mut nodes: Vec<_> = parts.iter().map(|part| part.node).collect();
-    nodes.extend(schema_node);
-    let lists_extensions = everything_in.is_some() && has_functions;
-    let left_out = left_out(session, &nodes, lists_extensions).await?;
-    nodes.retain(|node| !relations.contains(node));
-    Ok(Contents {
-        left_out,
-        publications: read_publications(session, &written).await?,
-        drops: drop_statements(session, &parts, &links).await?,
+    nodes.extend(relations);
+    nodes.extend(schema_oids.iter().map(|oid| (PG_NAMESPACE, *oid)));
+    Ok(Found {
+        links,
         schemas,
         parts,
-        comments: read_statements(session, COMMENTS, &nodes).await?,
+        nodes,
+        has_functions,
     })
 }
 
@@ -420,16 +582,31 @@ async fn find_schema(session: &Session, name: &str) -> Result<Schema, AppError> 
     })?;
     Ok(Schema {
         oid: row.get(0),
-        identifier: row.get(1),
+        name: row.get(1),
+        identifier: row.get(2),
+    })
+}
+
+pub async fn all_schemas(session: &Session) -> Result<Vec<Schema>, AppError> {
+    let rows = session
+        .query_typed(ALL_SCHEMAS, &[])
+        .await
+        .map_err(|error| while_querying(&error))?;
+    collect(&rows, |row| {
+        Ok(Schema {
+            oid: row.try_get(0)?,
+            name: row.try_get(1)?,
+            identifier: row.try_get(2)?,
+        })
     })
 }
 
 impl Links {
-    fn from(&self, node: Node) -> impl Iterator<Item = Node> {
+    pub fn from(&self, node: Node) -> impl Iterator<Item = Node> {
         self.targets.get(&node).into_iter().flatten().copied()
     }
 
-    fn reach(&self, start: Node) -> HashSet<Node> {
+    pub fn reach(&self, start: Node) -> HashSet<Node> {
         let mut reached = HashSet::new();
         let mut pending = vec![start];
         while let Some(node) = pending.pop() {
@@ -479,10 +656,14 @@ async fn read_aggregates(session: &Session) -> Result<Vec<Part>, AppError> {
 async fn read_extensions(
     session: &Session,
     schemas: &BTreeSet<String>,
+    is_database: bool,
 ) -> Result<Vec<Part>, AppError> {
     let schemas: Vec<_> = schemas.iter().collect();
     let rows = session
-        .query_typed(EXTENSIONS, &[(&schemas, Type::TEXT_ARRAY)])
+        .query_typed(
+            EXTENSIONS,
+            &[(&schemas, Type::TEXT_ARRAY), (&is_database, Type::BOOL)],
+        )
         .await
         .map_err(|error| while_querying(&error))?;
     collect(&rows, |row| {
@@ -542,7 +723,7 @@ async fn drop_statements(
     let relations: HashMap<_, _> = parts
         .iter()
         .filter_map(|part| match &part.content {
-            Content::Relation(relation) => Some((part.node, relation)),
+            Content::Relation(relation) => Some((part.node, &**relation)),
             _ => None,
         })
         .collect();
@@ -610,6 +791,7 @@ async fn left_out(
     session: &Session,
     nodes: &[Node],
     lists_extensions: bool,
+    lists_row_security: bool,
 ) -> Result<Vec<String>, AppError> {
     let (classes, ids): (Vec<_>, Vec<_>) = nodes.iter().copied().unzip();
     let rows = session
@@ -619,6 +801,7 @@ async fn left_out(
                 (&classes, Type::OID_ARRAY),
                 (&ids, Type::OID_ARRAY),
                 (&lists_extensions, Type::BOOL),
+                (&lists_row_security, Type::BOOL),
             ],
         )
         .await

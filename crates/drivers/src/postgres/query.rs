@@ -3,8 +3,8 @@ use std::time::Instant;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use ig_core::{
-    AppError, ColumnKind, ErrorCode, ExplainRequest, QueryDriver, QueryPlan, QueryRequest,
-    QueryResults, ResultColumn, StatementError, StatementResult,
+    AppError, ColumnKind, ErrorCode, ExplainRequest, QueryDriver, QueryPlace, QueryPlan,
+    QueryRequest, QueryResults, ResultColumn, StatementError, StatementResult,
 };
 use tokio::{pin, select};
 use tokio_postgres::{
@@ -35,15 +35,23 @@ ORDER BY t.position";
 
 #[async_trait]
 impl QueryDriver for Postgres {
+    async fn query_place(&self) -> Result<QueryPlace, AppError> {
+        let database = Some(self.home_database().await?);
+        Ok(QueryPlace { database })
+    }
+
     async fn run_query(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &QueryRequest,
     ) -> Result<QueryResults, AppError> {
         let (_running, cancelled) = self.queries.start(&request.query_id);
         let work = async {
-            let session = Session::open(self.link.for_database(database)).await?;
-            session.use_schema(&request.schema).await?;
+            if request.sql.to_ascii_lowercase().contains("database") {
+                self.release_idle();
+            }
+            let schema = request.schema.as_deref();
+            let session = self.open_session(database, schema).await?;
             let results = run(&session, request).await?;
             session.close();
             Ok(results)
@@ -60,14 +68,32 @@ impl QueryDriver for Postgres {
 
     async fn explain(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &ExplainRequest,
     ) -> Result<QueryPlan, AppError> {
-        let session = Session::open(self.link.for_database(database)).await?;
-        session.use_schema(&request.schema).await?;
+        let schema = request.schema.as_deref();
+        let session = self.open_session(database, schema).await?;
         let plan = explain(&session, request).await?;
         session.close();
         Ok(plan)
+    }
+}
+
+impl Postgres {
+    async fn open_session(
+        &self,
+        database: Option<&str>,
+        schema: Option<&str>,
+    ) -> Result<Session, AppError> {
+        let database = match database {
+            Some(database) => database.to_owned(),
+            None => self.home_database().await?,
+        };
+        let session = Session::open(self.link.for_database(&database)).await?;
+        if let Some(schema) = schema {
+            session.use_schema(schema).await?;
+        }
+        Ok(session)
     }
 }
 

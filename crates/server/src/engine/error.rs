@@ -84,6 +84,9 @@ impl IntoResponse for ApiError {
             | ErrorCode::TableExists
             | ErrorCode::TableChanged
             | ErrorCode::DatabaseInUse
+            | ErrorCode::DatabaseExists
+            | ErrorCode::DatabaseTemplateInUse
+            | ErrorCode::DatabaseChanged
             | ErrorCode::KeyExists
             | ErrorCode::KeyFieldExists
             | ErrorCode::PasswordNeeded
@@ -96,6 +99,9 @@ impl IntoResponse for ApiError {
             | ErrorCode::SignInNotSupported
             | ErrorCode::DatabaseNotFound
             | ErrorCode::DatabaseProtected
+            | ErrorCode::DatabaseNameInvalid
+            | ErrorCode::DatabaseNotPermitted
+            | ErrorCode::DatabaseLocaleInvalid
             | ErrorCode::FileNotADatabase
             | ErrorCode::PasswordRequired
             | ErrorCode::SshLoginFailed
@@ -106,6 +112,11 @@ impl IntoResponse for ApiError {
             | ErrorCode::KeyWrongType
             | ErrorCode::Unsupported
             | ErrorCode::ImportUnreadable
+            | ErrorCode::ArchiveNeedsPostgres
+            | ErrorCode::ArchiveVersion
+            | ErrorCode::ArchiveOrder
+            | ErrorCode::TarArchive
+            | ErrorCode::UnknownFormat
             | ErrorCode::QueryFailed => StatusCode::UNPROCESSABLE_ENTITY,
             ErrorCode::Unreachable | ErrorCode::ConnectionLost | ErrorCode::SshUnreachable => {
                 StatusCode::BAD_GATEWAY

@@ -1,5 +1,6 @@
 mod alter;
 mod column;
+mod database;
 mod error;
 mod query;
 mod redis;
@@ -15,9 +16,13 @@ pub use alter::{
     TableDraft, TableMove,
 };
 pub use column::{Column, ColumnKind, ColumnReference};
+pub use database::{
+    ApprovedDatabase, DatabaseCollation, DatabaseDraft, DatabaseDriver, DatabaseEncoding,
+    DatabaseOptions, DatabasePreview, DatabaseTemplate,
+};
 pub use error::{AppError, ErrorCode, HostKey};
 pub use query::{
-    ExplainRequest, QueryDriver, QueryPlan, QueryRequest, QueryResults, ResultColumn,
+    ExplainRequest, QueryDriver, QueryPlace, QueryPlan, QueryRequest, QueryResults, ResultColumn,
     StatementError, StatementResult,
 };
 pub use redis::{
@@ -40,7 +45,8 @@ pub use structure::{
 };
 pub use system::{Capabilities, System};
 pub use transfer::{
-    ByteSink, ByteSource, ExportFormat, ExportRequest, ExportScope, ExportedTable, ImportProgress,
-    ImportedRows, RowFormat, RowImport, RowImportMode, SqlImport, SqlImportError, SqlImportReport,
-    TransferDriver,
+    ArchiveAnswer, ArchiveContents, ArchiveReport, ByteSink, ByteSource, ExportFormat,
+    ExportRequest, ExportScope, ExportedTable, ImportNote, ImportNoteKind, ImportProgress,
+    ImportedRows, LeftOut, RowFormat, RowImport, RowImportMode, SqlImport, SqlImportError,
+    SqlImportReport, TransferDriver,
 };

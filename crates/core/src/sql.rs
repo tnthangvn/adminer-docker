@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    AlterDriver, AppError, ErrorCode, QueryDriver, RowDriver, SchemaDriver, TransferDriver,
+    AlterDriver, AppError, DatabaseDriver, ErrorCode, QueryDriver, RowDriver, SchemaDriver,
+    TransferDriver,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -93,7 +94,9 @@ pub struct Table {
 }
 
 #[async_trait]
-pub trait SqlDriver: RowDriver + SchemaDriver + AlterDriver + QueryDriver + TransferDriver {
+pub trait SqlDriver:
+    DatabaseDriver + RowDriver + SchemaDriver + AlterDriver + QueryDriver + TransferDriver
+{
     async fn wait_until_connected(&self);
     async fn databases(&self) -> Result<Vec<Database>, AppError>;
     async fn database_sizes(&self) -> Result<Vec<DatabaseSize>, AppError>;

@@ -17,7 +17,7 @@ export type FormProblems = Record<string, FormProblem>;
 const MAX_NAME_BYTES = 63;
 const MAX_NAME_CHARACTERS = 64;
 
-function isTooLong(name: string, system: System | undefined): boolean {
+export function isTooLong(name: string, system: System | undefined): boolean {
   if (system === System.postgresql) return new TextEncoder().encode(name).length > MAX_NAME_BYTES;
   return system === System.mysql && [...name].length > MAX_NAME_CHARACTERS;
 }

@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useListDatabases, useListDatabaseSizes } from "@/client/api/generated/browse/browse";
 import { useGetConnection } from "@/client/api/generated/connection/connection";
 import { System } from "@/client/api/generated/model";
@@ -9,15 +9,17 @@ import { formatBytes, formatNumber } from "@/client/format";
 import { useDevice } from "@/client/hooks/use-device";
 import { useLocale } from "@/client/hooks/use-locale";
 import { useSelection } from "@/client/hooks/use-selection";
-import { databasePath } from "@/client/paths";
+import { databasePath, type DatabasesState, serverSqlPath } from "@/client/paths";
 import { recallDatabases } from "@/client/recent-databases";
 import { matchesName, nextTableSort, sortTables, type TableSort } from "@/client/table-list";
 import { EmptyState } from "@/ui/molecules/empty-state";
 import { DatabaseActions } from "@/ui/organisms/database-actions";
 import { DatabaseTable } from "@/ui/organisms/database-table";
 import { GroupList } from "@/ui/organisms/group-list";
+import { CreatedDatabase } from "@/ui/organisms/new-database/created-database";
+import { NewDatabase } from "@/ui/organisms/new-database/new-database";
 import { RequestError } from "@/ui/organisms/request-error";
-import { Button } from "@/ui/primitives/button";
+import { Button, buttonLook } from "@/ui/primitives/button";
 import { Input } from "@/ui/primitives/input";
 import { Skeleton } from "@/ui/primitives/skeleton";
 
@@ -29,6 +31,10 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
   const navigate = useNavigate();
   const isDesktop = useDevice() === "desktop";
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const [isCreating, setIsCreating] = useState((location.state as DatabasesState)?.createsDatabase === true);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const [created, setCreated] = useState<string>();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState(FIRST_SORT);
   const { data: connection } = useGetConnection(connectionId);
@@ -58,6 +64,8 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
   const isDeletable = (row: { isProtected: boolean }) => !row.isProtected;
   const selection = useSelection(sorted?.filter(isDeletable) ?? [], shown?.filter(isDeletable) ?? []);
   const canDelete = connection?.capabilities?.dropDatabases === true;
+  const canCreate = connection?.capabilities?.createDatabases === true;
+  const runsSql = connection?.capabilities?.serverSql === true;
 
   if (error) {
     return (
@@ -74,6 +82,31 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
 
   const pickGroup = (key: string | null) => setSearchParams(key === null ? {} : { group: key });
   const pathOf = (name: string) => databasePath(connectionId, name);
+  const closeNew = () => {
+    setIsCreating(false);
+    if (location.state) void navigate({ search: location.search }, { replace: true, state: null });
+    requestAnimationFrame(() => createButton.current?.focus());
+  };
+  const showNew = (name: string) => {
+    setIsCreating(false);
+    setCreated(name);
+    setFilter("");
+    void navigate({ search: "" }, { replace: true, state: null });
+  };
+  const tools = (canCreate || runsSql) && (
+    <div className="flex gap-2 max-tablet:w-full max-tablet:*:flex-1">
+      {runsSql && (
+        <Link to={serverSqlPath(connectionId)} className={buttonLook()}>
+          {t("browse.databases.runSql")}
+        </Link>
+      )}
+      {canCreate && (
+        <Button ref={createButton} variant="primary" onClick={() => setIsCreating(true)} className="px-4 desktop:px-4">
+          {t("browse.databases.create.ask")}
+        </Button>
+      )}
+    </div>
+  );
   const totalBytes = sorted?.reduce((total, row) => total + (row.totalBytes ?? 0), 0) ?? 0;
   const summary = [
     databases &&
@@ -98,6 +131,7 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
         <div className="flex min-h-[54px] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-2 max-desktop:pb-3 tablet:px-5 tablet:pt-3">
           <h1 className="text-lg font-semibold">{t("browse.databases.title")}</h1>
           <p className="text-muted">{databases ? summary.join(", ") : <Skeleton className="w-32" />}</p>
+          {databases?.length !== 0 && tools && <div className="ml-auto max-tablet:w-full">{tools}</div>}
         </div>
         <div className="shrink-0 px-4 pb-3 tablet:px-5">
           <Input
@@ -114,11 +148,16 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
             className="tablet:w-[280px]"
           />
         </div>
+        {created !== undefined && (
+          <CreatedDatabase key={created} name={created} path={pathOf(created)} onClose={() => setCreated(undefined)} />
+        )}
         {recent.length > 0 && !isSearching && <RecentDatabases names={recent} pathOf={pathOf} />}
         <div className="min-h-0 flex-1 overflow-auto border-t border-edge">
           {databases?.length === 0 ? (
             <div className="p-4 tablet:p-5">
-              <EmptyState title={t("browse.databases.empty")}>{t("browse.databases.emptyHint")}</EmptyState>
+              <EmptyState title={t("browse.databases.empty")} action={tools}>
+                {t("browse.databases.emptyHint")}
+              </EmptyState>
             </div>
           ) : shown?.length === 0 ? (
             <div className="p-4 tablet:p-5">
@@ -141,6 +180,7 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
           ) : (
             <DatabaseTable
               rows={shown}
+              created={created}
               selection={canDelete ? selection : undefined}
               sort={sort}
               hasSizes={hasSizes}
@@ -155,9 +195,15 @@ export function DatabaseList({ connectionId }: { connectionId: string }) {
           <DatabaseActions
             connection={connection}
             databases={selection.chosen}
-            onDeleted={selection.drop}
+            onDeleted={(names) => {
+              selection.drop(names);
+              if (created !== undefined && names.includes(created)) setCreated(undefined);
+            }}
             onClear={selection.clear}
           />
+        )}
+        {connection && isCreating && canCreate && (
+          <NewDatabase connection={connection} onCreated={showNew} onClose={closeNew} />
         )}
       </div>
     </div>

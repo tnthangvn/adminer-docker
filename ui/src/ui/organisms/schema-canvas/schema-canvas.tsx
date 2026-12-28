@@ -1,8 +1,7 @@
 import {
   type CSSProperties,
-  type KeyboardEvent,
   type MouseEvent,
-  type PointerEvent,
+  useCallback,
   useDeferredValue,
   useEffect,
   useLayoutEffect,
@@ -15,38 +14,36 @@ import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/client/format";
 import { type Device, useDevice } from "@/client/hooks/use-device";
 import { useLocale } from "@/client/hooks/use-locale";
+import { colourLinks } from "@/client/schema-layout/colours";
 import { groupTables } from "@/client/schema-layout/groups";
 import { layoutSchema } from "@/client/schema-layout/layout";
-import { buildSchemaModel, type SchemaGraph } from "@/client/schema-layout/model";
+import { buildSchemaModel, type SchemaGraph, type SchemaLink } from "@/client/schema-layout/model";
 import { shownColumns } from "@/client/schema-layout/place";
-import { relatedTables } from "@/client/schema-layout/relations";
 import { readSavedView, writeSavedView } from "@/client/schema-layout/saved-view";
 import { matchesName } from "@/client/table-list";
 import { EmptyState } from "@/ui/molecules/empty-state";
 import { CanvasTools, ZoomTools } from "@/ui/organisms/schema-canvas/canvas-tools";
 import { Legend } from "@/ui/organisms/schema-canvas/legend";
+import { LineLabel } from "@/ui/organisms/schema-canvas/line-label";
 import { Minimap } from "@/ui/organisms/schema-canvas/minimap";
+import { RelationPopover } from "@/ui/organisms/schema-canvas/relation-popover";
+import { RelationsDialog, type TableView } from "@/ui/organisms/schema-canvas/relations-dialog";
+import { moveWithKeys } from "@/ui/organisms/schema-canvas/stage-keys";
 import { breakableName, type CardDetail, TableCard } from "@/ui/organisms/schema-canvas/table-card";
-import { TableDetails, type TableView } from "@/ui/organisms/schema-canvas/table-details";
 import { TableDirectory } from "@/ui/organisms/schema-canvas/table-directory";
 import { TableSearch } from "@/ui/organisms/schema-canvas/table-search";
+import { useWirePointer } from "@/ui/organisms/schema-canvas/use-wire-pointer";
 import { NAMES_FROM, ROWS_FROM, type Settled, Viewport } from "@/ui/organisms/schema-canvas/viewport";
+import { type Dimming, lightUp, WireFocus } from "@/ui/organisms/schema-canvas/wire-focus";
 import { LitWires, Wires } from "@/ui/organisms/schema-canvas/wires";
 import "@/ui/organisms/schema-canvas/schema-canvas.css";
 
 const ASPECT: Record<Device, number> = { phone: 0.65, tablet: 0.8, desktop: 1.9 };
 const HUES = [195, 305, 150, 20, 265, 120, 340];
 const OVERSCAN = 400;
-const DETAILS_WIDTH = 320;
-const HOVER_MS = 80;
-const PAN_STEP = 80;
-
-const ARROWS: Record<string, [number, number]> = {
-  ArrowLeft: [PAN_STEP, 0],
-  ArrowRight: [-PAN_STEP, 0],
-  ArrowUp: [0, PAN_STEP],
-  ArrowDown: [0, -PAN_STEP],
-};
+const LINE_GAP = 5;
+const FAR_LINE_GAP = 9;
+const USUAL_LAYOUT = { allColumns: false, aspect: ASPECT.desktop };
 
 export type SchemaCanvasProps = {
   graph: SchemaGraph;
@@ -79,11 +76,11 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
   const footerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const hasStarted = useRef(false);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [focus] = useState(() => new WireFocus());
 
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(initialTable);
-  const [hovered, setHovered] = useState<string | null>(null);
+  const [opened, setOpened] = useState(initialTable);
   const [allColumns, setAllColumns] = useState(saved.allColumns);
   const [showShared, setShowShared] = useState(saved.showShared);
   const [listOpen, setListOpen] = useState(false);
@@ -96,6 +93,10 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
     () => layoutSchema(model, groups, { allColumns: laidOutAll, aspect }),
     [model, groups, laidOutAll, aspect],
   );
+  const colours = useMemo(() => {
+    const isUsual = laidOutAll === USUAL_LAYOUT.allColumns && aspect === USUAL_LAYOUT.aspect;
+    return colourLinks(model, (isUsual ? layout : layoutSchema(model, groups, USUAL_LAYOUT)).wires);
+  }, [model, groups, layout, laidOutAll, aspect]);
   const tints = useMemo(
     () =>
       new Map(
@@ -108,26 +109,39 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
   );
 
   const selected = picked !== null && model.tables.has(picked) ? picked : null;
-  const hot = hovered !== null && model.tables.has(hovered) ? hovered : null;
+  const inDialog = opened !== null && model.tables.has(opened) ? opened : null;
   const searching = query.trim() !== "";
   const hits = useMemo(
     () => new Set([...model.tables.keys()].filter((name) => matchesName(name, query))),
     [model, query],
   );
-  const related = useMemo(() => relatedTables(model, [selected, hot]), [model, selected, hot]);
-  const litWires = useMemo(
-    () =>
-      layout.wires.filter(({ link }) =>
-        [selected, hot].some((name) => name !== null && (link.from === name || link.to === name)),
-      ),
-    [layout, selected, hot],
+  const far = view.k < ROWS_FROM;
+  const drawnWires = useMemo(
+    () => (showShared ? layout.wires : layout.wires.filter(({ link }) => !link.toSharedTable)),
+    [layout, showShared],
   );
-
-  const detailsOpen = selected !== null;
-  const latest = useRef({ device, detailsOpen });
+  const lightWires = useCallback(
+    (isLit: (link: SchemaLink) => boolean, dimming: Dimming, flowing = false) => {
+      const spread = { cards: layout.cards, gap: far ? FAR_LINE_GAP : LINE_GAP };
+      const wires = layout.wires.filter(({ link }) => isLit(link));
+      return lightUp(wires, colours, { dimming, flowing, spread });
+    },
+    [layout, colours, far],
+  );
+  const lines = useWirePointer({
+    viewport,
+    focus,
+    wires: drawnWires,
+    lightLinks: (links) => {
+      const ids = new Set(links.map(({ id }) => id));
+      return lightWires(({ id }) => ids.has(id), "all", true);
+    },
+    lightTable: (name) => lightWires(({ from, to }) => from === name || to === name, "lines"),
+  });
   useLayoutEffect(() => {
-    latest.current = { device, detailsOpen };
-  }, [device, detailsOpen]);
+    const own = ({ from, to }: SchemaLink) => from === selected || to === selected;
+    focus.rest(selected === null ? null : lightWires(own, "all"));
+  }, [focus, selected, lightWires]);
 
   useLayoutEffect(() => {
     const save = () => writeSavedView(viewName, { place: viewport.place() });
@@ -139,24 +153,19 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
   }, [viewport, viewName]);
   useEffect(() => viewport.attach(stageRef.current!), [viewport]);
   useEffect(() => {
-    viewport.setContent(layout.width, layout.height, () => {
-      const { device: current, detailsOpen: open } = latest.current;
-      const phone = current === "phone";
-      const side = phone ? 12 : 20;
-      return {
-        top: (toolsRef.current?.offsetHeight ?? 0) + (phone ? 20 : 28),
-        bottom:
-          phone && open ? stageRef.current!.clientHeight * 0.48 + 12 : (footerRef.current?.offsetHeight ?? 0) + 24,
-        left: side,
-        right: side + (open && !phone ? DETAILS_WIDTH : 0),
-      };
-    });
+    const isPhone = device === "phone";
+    viewport.setContent(layout.width, layout.height, () => ({
+      top: (toolsRef.current?.offsetHeight ?? 0) + (isPhone ? 20 : 28),
+      bottom: (footerRef.current?.offsetHeight ?? 0) + 24,
+      left: isPhone ? 12 : 20,
+      right: isPhone ? 12 : 20,
+    }));
     if (hasStarted.current) return;
     hasStarted.current = true;
     const card = initialTable === null ? undefined : layout.cards.get(initialTable);
     if (card) viewport.centre(card, 1, false);
     else if (saved.place) viewport.restore(saved.place);
-  }, [viewport, layout, initialTable, saved]);
+  }, [viewport, layout, initialTable, saved, device]);
 
   const shownLayout = useRef(layout);
   useEffect(() => {
@@ -167,74 +176,46 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
     if (card && k >= ROWS_FROM) viewport.centre(card, k, false);
     else viewport.fit(false);
   }, [viewport, layout, selected]);
-  useEffect(() => viewport.refit(), [viewport, detailsOpen]);
-  useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
-  const pick = (name: string, fly: boolean) => {
+  const goTo = (name: string) => {
+    lines.close();
+    setOpened(null);
     setPicked(name);
-    setHovered(null);
-    latest.current.detailsOpen = true;
-    if (fly) viewport.centre(layout.cards.get(name)!);
-    else viewport.reveal(layout.cards.get(name)!);
+    viewport.centre(layout.cards.get(name)!);
+  };
+  const openRelations = (name: string) => {
+    lines.close();
+    setOpened(name);
   };
   const pickFromSearch = (name: string) => {
     setQuery("");
     if (device === "phone") setListOpen(false);
-    pick(name, true);
+    goTo(name);
+    openRelations(name);
   };
   const pickGroup = (key: string) => {
     if (device === "phone") setListOpen(false);
     viewport.frameBox(layout.groups.find((group) => group.key === key)!);
   };
-  const closeDetails = () => {
-    setPicked(null);
-    stageRef.current?.focus({ preventScroll: true });
-  };
-
   const onStageClick = (event: MouseEvent) => {
-    if (viewport.dragged || event.detail > 1) return;
+    if (viewport.dragged || event.detail > 1 || lines.click(event)) return;
     const target = event.target as Element;
     const table = target.closest<HTMLElement>("[data-table]")?.dataset.table;
     const group = target.closest<HTMLElement>("[data-group-name]")?.dataset.groupName;
-    if (table !== undefined) pick(table, device === "phone");
+    if (table !== undefined) openRelations(table);
     else if (group !== undefined) pickGroup(group);
     else setPicked(null);
   };
-  const onStageDoubleClick = () => {
-    if (selected !== null) pick(selected, true);
-  };
-  const onStageOver = (event: PointerEvent) => {
-    if (event.pointerType === "touch" || event.buttons) return;
-    const name = (event.target as Element).closest<HTMLElement>("[data-table]")?.dataset.table ?? null;
-    clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => setHovered(name), HOVER_MS);
-  };
-  const onStageKey = (event: KeyboardEvent) => {
-    if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
-    const arrow = ARROWS[event.key];
-    if (arrow) viewport.pan(...arrow);
-    else if (event.key === "+" || event.key === "=") viewport.zoomBy(1.25);
-    else if (event.key === "-") viewport.zoomBy(0.8);
-    else if (event.key === "0") viewport.fit();
-    else if (event.key === "Escape") setPicked(null);
-    else return;
-    event.preventDefault();
-  };
 
-  const far = view.k < ROWS_FROM;
   const detail: CardDetail = view.k < NAMES_FROM ? "block" : far ? "name" : "rows";
   const cards = [...layout.cards.values()].filter((card) => isNearView(card, view));
   const emphasis = (name: string) => {
     if (name === selected) return "selected";
     if (searching) return hits.has(name) ? "near" : "dim";
-    if (related.has(name)) return "near";
-    return selected === null ? undefined : "dim";
+    return undefined;
   };
-  const zoomedIn =
-    layout.width * view.k > (view.width - (detailsOpen ? DETAILS_WIDTH : 0)) * 1.12 ||
-    layout.height * view.k > view.height * 1.12;
+  const zoomedIn = layout.width * view.k > view.width * 1.12 || layout.height * view.k > view.height * 1.12;
   const count = (value: number) => ({ count: value, value: formatNumber(value, locale) });
-  const besideDetails = detailsOpen ? "tablet:right-[336px]" : "";
 
   return (
     <div className="schema-canvas relative flex min-h-0 min-w-0 flex-1">
@@ -254,7 +235,7 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
       <div className="relative min-w-0 flex-1 overflow-hidden">
         <div
           ref={toolsRef}
-          className={`pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-2 tablet:top-4 tablet:right-4 tablet:left-4 ${besideDetails}`}
+          className={`pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-center gap-2 tablet:top-4 tablet:right-4 tablet:left-4`}
         >
           <CanvasTools
             search={<TableSearch query={query} hits={[...hits]} showHits onQuery={setQuery} onPick={pickFromSearch} />}
@@ -291,13 +272,13 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
           aria-describedby="schema-canvas-help"
           className="schema-stage absolute inset-0 overflow-hidden -outline-offset-2"
           onClick={onStageClick}
-          onDoubleClick={onStageDoubleClick}
-          onPointerOver={onStageOver}
-          onPointerLeave={() => {
-            clearTimeout(hoverTimer.current);
-            setHovered(null);
-          }}
-          onKeyDown={onStageKey}
+          onKeyDown={(event) =>
+            moveWithKeys(event, viewport, {
+              Escape: () => (lines.asked ? lines.close() : setPicked(null)),
+              Enter: () => selected !== null && openRelations(selected),
+            })
+          }
+          {...lines.handlers}
         >
           <p id="schema-canvas-help" className="sr-only">
             {t("schema.canvasHelp")}
@@ -330,14 +311,8 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
               height={layout.height}
               className="pointer-events-none absolute top-0 left-0 overflow-visible"
             >
-              <Wires
-                wires={layout.wires}
-                width={layout.width}
-                far={far}
-                showShared={showShared}
-                dim={selected !== null || hot !== null || searching}
-              />
-              <LitWires wires={litWires} far={far} />
+              <Wires wires={drawnWires} colours={colours} far={far} dim={searching} />
+              <LitWires focus={focus} colours={colours} far={far} />
             </svg>
             {cards.map((card) => {
               const table = model.tables.get(card.name)!;
@@ -353,6 +328,7 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
                   emphasis={emphasis(card.name)}
                   tint={tints.get(card.group)!}
                   more={hidden > 0 ? t("schema.moreColumns", count(hidden)) : null}
+                  focus={focus}
                 />
               );
             })}
@@ -360,7 +336,7 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
         </div>
         <div
           ref={footerRef}
-          className={`pointer-events-none absolute right-3 bottom-3 left-3 flex items-end gap-2 tablet:right-4 tablet:bottom-4 tablet:left-4 ${besideDetails}`}
+          className={`pointer-events-none absolute right-3 bottom-3 left-3 flex items-end gap-2 tablet:right-4 tablet:bottom-4 tablet:left-4`}
         >
           <Legend />
           <ZoomTools
@@ -370,20 +346,36 @@ function Diagram({ graph, schema, viewName, initialTable = null, onOpenTable }: 
           />
         </div>
         {zoomedIn && device !== "phone" && (
-          <div className={`pointer-events-none absolute right-4 bottom-4 ${besideDetails}`}>
+          <div className={`pointer-events-none absolute right-4 bottom-4`}>
             <Minimap layout={layout} selected={selected} viewport={viewport} />
           </div>
         )}
-        {selected !== null && (
-          <TableDetails
-            key={selected}
+        <LineLabel focus={focus} colours={colours} />
+        {lines.asked && (
+          <RelationPopover
+            key={lines.asked.id}
+            asked={lines.asked}
+            model={model}
+            colours={colours}
+            stage={stageRef}
+            onShow={lines.show}
+            onGo={goTo}
+            onRelations={openRelations}
+            onClose={lines.close}
+          />
+        )}
+        {inDialog !== null && (
+          <RelationsDialog
+            key={inDialog}
             model={model}
             schema={schema}
-            name={selected}
-            onPick={(name) => pick(name, true)}
-            onZoom={() => viewport.centre(layout.cards.get(selected)!)}
-            onOpen={(target) => onOpenTable(selected, target)}
-            onClose={closeDetails}
+            table={inDialog}
+            colours={colours}
+            tintOf={(name) => tints.get(layout.cards.get(name)!.group)!}
+            onOpen={onOpenTable}
+            onGo={goTo}
+            onClose={() => setOpened(null)}
+            onReturnLost={() => stageRef.current?.focus({ preventScroll: true })}
           />
         )}
         <p role="status" className="sr-only">

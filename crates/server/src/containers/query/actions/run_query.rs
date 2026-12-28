@@ -7,7 +7,7 @@ const MAX_ROWS: u32 = 10_000;
 pub async fn run(
     registry: &Registry,
     id: &str,
-    database: &str,
+    database: Option<&str>,
     request: &QueryRequest,
 ) -> Result<QueryResults, AppError> {
     if !(1..=MAX_ROWS).contains(&request.row_limit) || request.query_id.is_empty() {

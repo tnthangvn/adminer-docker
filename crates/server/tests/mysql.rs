@@ -33,7 +33,7 @@ async fn serves_a_mysql_database() {
     assert_eq!(status, 201, "{connection}");
     let capabilities = json!({
         "sql": true, "schemas": false, "structure": true, "alter": true, "keys": false, "regex": true,
-        "dropDatabases": true,
+        "dropDatabases": true, "createDatabases": true, "serverSql": true, "dump": false,
     });
     assert_eq!(connection["system"], "mysql");
     assert_eq!(connection["capabilities"], capabilities);
@@ -119,6 +119,10 @@ async fn serves_a_mysql_database() {
     let (status, csv) = call(&router, "POST", &path, &wanted.to_string()).await;
     assert_eq!((status, csv.as_str()), (200, "id,note\n1,ba\n2,bốn\n"));
 
+    wanted["format"] = "dump".into();
+    let answer = send("POST", &path, wanted.clone()).await;
+    assert_eq!(answer, (400, error_body("REQUEST.INVALID")));
+
     let schemas = format!("{database}/schemas");
     let answer = send("POST", &schemas, json!({ "name": "x" })).await;
     assert_eq!(answer, (422, error_body("CONNECTION.UNSUPPORTED")));
@@ -130,4 +134,33 @@ async fn serves_a_mysql_database() {
     );
     let answer = send("GET", &format!("{table}/structure"), Value::Null).await;
     assert_eq!(answer, (404, error_body("TABLE.NOT_FOUND")));
+
+    let path = format!("/api/connections/{id}");
+    let answer = send("GET", &format!("{path}/query/place"), Value::Null).await;
+    assert_eq!(answer, (200, json!({ "database": null })));
+    let mut script = query("DROP DATABASE IF EXISTS `ig api/new`; SELECT DATABASE()");
+    script["schema"] = Value::Null;
+    script["rowLimit"] = 10.into();
+    let run = format!("{path}/query");
+    let (status, answer) = send("POST", &run, script.clone()).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["results"][1]["rows"][0][0], Value::Null, "{answer}");
+
+    let databases = format!("{path}/databases");
+    let mut draft = json!({ "name": "ig api/new", "encoding": "latin1" });
+    let (status, preview) = send("POST", &format!("{databases}/preview"), draft.clone()).await;
+    assert_eq!(status, 200, "{preview}");
+    draft["expectedStatement"] = preview["statement"].clone();
+    let answer = send("POST", &databases, draft.clone()).await;
+    let made = json!({ "name": "ig api/new", "isProtected": false });
+    assert_eq!(answer, (201, made));
+    let (status, answer) = send("POST", &databases, draft).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("DATABASE.EXISTS"))
+    );
+    script["sql"] = "USE `ig api/new`; SELECT DATABASE(); DROP DATABASE `ig api/new`".into();
+    let (_, answer) = send("POST", &run, script).await;
+    assert_eq!(answer["results"][1]["rows"][0][0]["text"], "ig api/new");
+    assert_eq!(answer["results"][2]["error"], Value::Null);
 }

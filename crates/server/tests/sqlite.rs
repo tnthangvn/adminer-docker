@@ -169,6 +169,13 @@ async fn moves_a_database_through_a_sql_file() {
     });
     let (status, answer) = send(&router, "POST", &path, filtered).await;
     assert_eq!((status, answer), (400, error_body("REQUEST.INVALID")));
+    let mut dump = export.clone();
+    dump["format"] = "dump".into();
+    let (status, answer) = send(&router, "POST", &path, dump).await;
+    assert_eq!((status, answer), (400, error_body("REQUEST.INVALID")));
+    let left_out = export["scope"].clone();
+    let (status, _) = send(&router, "POST", &format!("{path}/left-out"), left_out).await;
+    assert_eq!(status, 400);
     let (status, script) = call(&router, "POST", &path, &export.to_string()).await;
     assert_eq!(status, 200, "{script}");
     let path = format!("{target}/import?schema=-&stopOnError=true&transaction=true");
@@ -220,4 +227,28 @@ async fn cancels_and_explains_queries() {
     let (status, answer) = send(&router, "POST", &format!("{path}/query/explain"), explain).await;
     assert_eq!(status, 200, "{answer}");
     assert!(answer["plan"].as_str().unwrap().contains("Rows: 1"));
+}
+
+#[tokio::test]
+async fn has_no_other_databases_to_create_or_leave_unchosen() {
+    let machine = Machine::new();
+    let router = machine.start();
+    let database = open(&machine, &router, "shop.db").await;
+    let path = database.strip_suffix("/databases/main").unwrap();
+    let (_, connection) = send(&router, "GET", path, Value::Null).await;
+    assert_eq!(connection["capabilities"]["createDatabases"], false);
+    assert_eq!(connection["capabilities"]["serverSql"], false);
+
+    let unsupported = (422, error_body("CONNECTION.UNSUPPORTED"));
+    let draft = json!({ "name": "other" });
+    let preview = format!("{path}/databases/preview");
+    assert_eq!(
+        send(&router, "POST", &preview, draft).await,
+        unsupported.clone()
+    );
+    let run = format!("{path}/query");
+    assert_eq!(
+        send(&router, "POST", &run, query("SELECT 1")).await,
+        unsupported
+    );
 }

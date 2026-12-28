@@ -10,10 +10,10 @@ Với PostgreSQL, MySQL, MariaDB và SQLite, bạn có thể:
 
 - xem, lọc và sửa dữ liệu,
 - tạo bảng và sửa cấu trúc bảng,
-- xem quan hệ giữa các bảng trên sơ đồ,
-- chạy SQL,
+- xem quan hệ giữa các bảng trên sơ đồ: mỗi quan hệ một màu, trỏ vào đường nối để dò theo, bấm vào bảng để chỉ xem các bảng liên quan tới nó,
+- chạy SQL, có chọn database hay không đều được (với SQLite thì luôn chạy trong file đang mở),
 - import và export,
-- xoá database (trừ SQLite).
+- tạo và xoá database (trừ SQLite).
 
 Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy lệnh.
 
@@ -104,13 +104,13 @@ Chạy lại lệnh cài, rồi [tắt ứng dụng](#chạy) và mở lại. N�
 Muốn cài một phiên bản cụ thể, trên Linux và macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.2.0
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.3.0
 ```
 
 Trên Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.2.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Gỡ cài đặt
@@ -327,13 +327,15 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 
 | Mục | Cần biết |
 | --- | --- |
-| Chưa có màn riêng, hãy dùng trang SQL | Tạo, đổi tên database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
+| Chưa có màn riêng, hãy dùng trang SQL | Đổi tên database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
 | Sửa cấu trúc bảng | Chưa có ô cho engine, collation, phân vùng, giá trị auto increment kế tiếp, thứ tự cột, và index FULLTEXT, SPATIAL, partial. Hãy dùng trang SQL |
 | Chưa có | Nhân bản nhiều dòng một lần. Chọn giá trị khoá ngoại từ danh sách. So sánh các dòng. Sửa nhiều ô rồi lưu một lần. Import file nằm trên server. Export nhiều database một lần, export XML hoặc bz2. Link đăng nhập điền sẵn thông tin |
 | Không hỗ trợ | Database khác, plugin, image Docker, ngôn ngữ khác ngoài tiếng Anh và tiếng Việt |
 | TLS tới database | Kết nối được mã hoá nhưng chứng chỉ không được kiểm tra. Xem [Bảo mật](#bảo-mật) |
 | Mật khẩu truy cập | Phiên hết hạn sau 12 giờ không dùng. Phần bạn đang gõ dở khi đó sẽ mất |
 | Export | File `.sql` không có owner, quyền và definer. Đầu file có liệt kê những gì bị bỏ ra. Dữ liệu PostgreSQL được ghi bằng `COPY`, không phải `INSERT` |
+| Export file `.dump` | Chỉ từ PostgreSQL: một hoặc nhiều bảng, một schema hoặc cả database, khôi phục được bằng ứng dụng này hoặc `pg_restore` từ bản 12. File không có owner, quyền, role, tablespace, user mapping, publication, subscription, ngôn ngữ và foreign data wrapper tự tạo, cài đặt của database và dữ liệu của foreign table. Large object chỉ có khi export cả database. Form liệt kê những gì bị bỏ ra trước khi bạn bắt đầu |
+| Import file `.dump` | File của `pg_dump -Fc`, vào PostgreSQL. Đã thử với file từ PostgreSQL 9.6, 10, 11, 12, 14, 16, 17 và 18. File được khôi phục vào database đang mở, không có owner, quyền, tablespace và thống kê của bộ lập kế hoạch. Không hỗ trợ file `.tar` và thư mục của `pg_dump` |
 | Kết quả của trang SQL | Nhiều nhất 10.000 dòng cho mỗi câu lệnh |
 | File trong một ô | Nhiều nhất 64 MB |
 | MySQL và MariaDB: hoàn tác | Server lưu ngay các thay đổi cấu trúc, ví dụ `CREATE TABLE`. Các thay đổi đó vẫn còn, kể cả khi bạn chạy trong một transaction và bị lỗi. Bảng không có transaction, như MyISAM và MEMORY, thì giữ lại mọi thay đổi |
@@ -367,7 +369,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | Cửa sổ hoặc trình duyệt không tự mở | Tự mở đường link được in ra |
 | "Key của SSH host này đã thay đổi" | Hỏi người quản lý host vì sao. Nếu đúng là có thay đổi, xoá key cũ bằng `ssh-keygen -R your-host`, hoặc `ssh-keygen -R '[your-host]:2222'` khi port khác 22 |
 | "Không tải được các kết nối đã lưu" | Chép lại đúng file `master.key`, hoặc chọn **Bắt đầu lại** |
-| PostgreSQL báo database "is being accessed by other users" khi đổi tên, hoặc khi xoá ở trang SQL | Ứng dụng vẫn đang mở database đó. Để xoá, hãy dùng danh sách database: ứng dụng sẽ đóng các kết nối của chính nó trước. Để đổi tên, hãy đăng xuất, đăng nhập lại rồi chạy câu lệnh từ database khác |
+| PostgreSQL báo database "is being accessed by other users" khi đổi tên hoặc xoá ở trang SQL | Ứng dụng tự đóng các kết nối đang rảnh của mình trước khi chạy câu lệnh như vậy, nên lỗi này nghĩa là chương trình khác đang mở database đó, hoặc bạn còn câu lệnh đang chạy ở đó. Cũng không đổi tên hay xoá được chính database mà câu lệnh đang chạy trên đó: hãy mở **Chạy SQL** ở danh sách database rồi chọn database khác. Muốn xoá bằng được thì xoá từ danh sách, ở đó có thể đóng cả kết nối của người khác |
 | Script cài báo checksum sai | Chưa có gì được cài. Hãy chạy lại. Nếu vẫn bị, hãy [tạo issue](https://github.com/tnthangvn/adminer-docker/issues) |
 
 ## Chuyển từ image Docker

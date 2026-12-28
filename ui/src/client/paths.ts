@@ -2,11 +2,16 @@ const segment = (name: string) => encodeURIComponent(name).replaceAll(".", "%2E"
 
 export const databasesPath = (connectionId: string) => `/c/${segment(connectionId)}`;
 
+export type DatabasesState = { createsDatabase?: boolean } | null;
+
 export const databasePath = (connectionId: string, database: string) =>
   `${databasesPath(connectionId)}/${segment(database)}`;
 
 export const tablesPath = (connectionId: string, database: string, schema: string) =>
   `${databasePath(connectionId, database)}/${segment(schema)}`;
+
+export const serverSqlPath = (connectionId: string, database?: string) =>
+  `/sql/${segment(connectionId)}${database === undefined ? "" : `?database=${encodeURIComponent(database)}`}`;
 
 export type SchemaAddress = { connectionId: string; database: string; schema: string };
 export type TableAddress = SchemaAddress & { table: string };

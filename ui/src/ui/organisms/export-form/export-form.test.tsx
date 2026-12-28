@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import "@/client/i18n";
+import type { ExportScope } from "@/client/api/generated/model";
+import { changeLocale } from "@/client/i18n";
 import { ExportForm, type ExportFormProps } from "@/ui/organisms/export-form/export-form";
 import type { ExportTable } from "@/ui/organisms/export-form/export-request";
 
@@ -14,19 +15,22 @@ const TABLES: ExportTable[] = [
 function setup(props: Partial<ExportFormProps> = {}) {
   const onExport = vi.fn();
   const onCancel = vi.fn();
+  const onEdit = vi.fn();
   render(
     <ExportForm
       schema="public"
       place="public"
+      database="shop"
       hasSchemas
       tables={TABLES}
       status={{ state: "idle" }}
       onExport={onExport}
       onCancel={onCancel}
+      onEdit={onEdit}
       {...props}
     />,
   );
-  return { user: userEvent.setup(), onExport, onCancel };
+  return { user: userEvent.setup(), onExport, onCancel, onEdit };
 }
 
 const start = () => screen.getByRole<HTMLButtonElement>("button", { name: "Export" });
@@ -88,6 +92,62 @@ describe("ExportForm", () => {
         scope: { schema: "public", tables: [{ name: "vessel", structure: false, data: true }] },
       }),
     );
+  });
+
+  it("offers a dump only where one can be made, of the whole database first", async () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "DUMP" })).toBeNull();
+    cleanup();
+
+    const dumpNotes = vi.fn((scope: ExportScope) => <p>notes for {JSON.stringify(scope)}</p>);
+    const { user, onExport } = setup({ dumpNotes });
+    expect(screen.queryByRole("button", { name: "Whole database" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Compress with gzip" }));
+    expect(dumpNotes).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "DUMP" }));
+    expect(screen.getByRole("button", { name: "Whole database" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(dumpNotes).toHaveBeenLastCalledWith({ schema: "public", wholeDatabase: true });
+    await user.click(start());
+    const rest = { format: "dump", gzip: false, dropExisting: false };
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", wholeDatabase: true }, ...rest });
+
+    await user.click(screen.getByRole("button", { name: "Whole schema" }));
+    await user.click(start());
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", everything: true }, ...rest });
+
+    await user.click(screen.getByRole("button", { name: "Chosen tables" }));
+    await user.click(screen.getByRole("checkbox", { name: "Data of cargo" }));
+    expect(screen.queryByRole("checkbox", { name: "Data of open_cargo" })).toBeNull();
+    await user.click(start());
+    const tables = [
+      { name: "vessel", structure: true, data: true },
+      { name: "cargo", structure: true, data: false },
+      { name: "open_cargo", structure: true, data: false },
+    ];
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", tables }, ...rest });
+
+    await user.click(screen.getByRole("button", { name: "Whole database" }));
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    expect(screen.getByRole("button", { name: "Whole schema" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["en", "Whole database", "Whole schema"],
+    ["vi", "Cả database", "Cả schema"],
+  ] as const)("names what is exported, in %s", async (locale, database, schema) => {
+    await changeLocale(locale);
+    const { user, onEdit } = setup({ dumpNotes: () => null });
+    const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+    expect(heading()).toBe("Export public");
+    await user.click(screen.getByRole("button", { name: "DUMP" }));
+    expect(heading()).toBe("Export shop");
+    await user.click(screen.getByRole("button", { name: schema }));
+    expect(heading()).toBe("Export public");
+    await user.click(screen.getByRole("button", { name: database }));
+    expect(heading()).toBe("Export shop");
+    expect(onEdit).toHaveBeenCalledTimes(3);
+    await changeLocale("en");
   });
 
   it("needs at least one table", async () => {

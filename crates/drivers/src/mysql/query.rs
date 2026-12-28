@@ -2,8 +2,8 @@ use std::{collections::HashSet, fmt::Write, time::Instant};
 
 use async_trait::async_trait;
 use ig_core::{
-    AppError, Cell, ColumnKind, ErrorCode, ExplainRequest, QueryDriver, QueryPlan, QueryRequest,
-    QueryResults, ResultColumn, StatementError, StatementResult,
+    AppError, Cell, ColumnKind, ErrorCode, ExplainRequest, QueryDriver, QueryPlace, QueryPlan,
+    QueryRequest, QueryResults, ResultColumn, StatementError, StatementResult,
 };
 use mysql_async::{
     Column, Error, Value,
@@ -46,15 +46,19 @@ ORDER BY t.TABLE_SCHEMA, t.TABLE_NAME";
 
 #[async_trait]
 impl QueryDriver for Mysql {
+    async fn query_place(&self) -> Result<QueryPlace, AppError> {
+        Ok(QueryPlace { database: None })
+    }
+
     async fn run_query(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &QueryRequest,
     ) -> Result<QueryResults, AppError> {
         let (_running, cancelled) = self.queries.start(&request.query_id);
         let work = async {
-            let link = self.link.for_database(Some(database));
-            let mut session = Session::open(link, &request.schema).await?;
+            let link = self.link.for_database(database);
+            let mut session = Session::open(link, request.schema.as_deref()).await?;
             let results = run(&mut session, request).await?;
             session.close().await;
             Ok(results)
@@ -71,11 +75,11 @@ impl QueryDriver for Mysql {
 
     async fn explain(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &ExplainRequest,
     ) -> Result<QueryPlan, AppError> {
-        let link = self.link.for_database(Some(database));
-        let mut session = Session::open(link, &request.schema).await?;
+        let link = self.link.for_database(database);
+        let mut session = Session::open(link, request.schema.as_deref()).await?;
         let plan = explain(&mut session, request).await?;
         session.close().await;
         Ok(plan)

@@ -30,12 +30,7 @@ pub async fn import_sql(
 ) -> Result<SqlImportReport, AppError> {
     let started = Instant::now();
     let mut script = Script::new(source);
-    let mut report = SqlImportReport {
-        statements: 0,
-        failed: 0,
-        errors: Vec::new(),
-        elapsed_ms: 0,
-    };
+    let mut report = SqlImportReport::default();
     let mut transaction = Transaction::start(session, options.transaction).await?;
     let mut last_line = 1;
     let mut was_stopped = false;

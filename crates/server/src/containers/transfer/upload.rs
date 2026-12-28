@@ -75,9 +75,12 @@ impl Gunzip {
         loop {
             if self.waiting.is_empty() {
                 let Some(chunk) = receive(body).await? else {
-                    self.decoder.try_finish().map_err(damaged)?;
+                    let finished = self.decoder.try_finish().map_err(damaged);
                     let text = mem::take(self.decoder.get_mut());
-                    return Ok((!text.is_empty()).then(|| text.into()));
+                    if text.is_empty() {
+                        return finished.map(|()| None);
+                    }
+                    return Ok(Some(text.into()));
                 };
                 self.waiting = chunk;
             }

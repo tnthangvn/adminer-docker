@@ -25,6 +25,8 @@ export function foreignKey(from: string, columns: string[], to: string, options:
     referencedSchema: FAKE_SCHEMA,
     referencedTable: to,
     referencedColumns: columns.length > 1 ? columns : ["id"],
+    onUpdate: "NO ACTION",
+    onDelete: "NO ACTION",
     unique: false,
     ...options,
   };

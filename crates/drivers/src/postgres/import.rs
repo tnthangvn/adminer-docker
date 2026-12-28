@@ -6,7 +6,11 @@ use ig_core::{
     AppError, ByteSource, ErrorCode, RowFormat, RowImport, RowImportMode, SqlImport,
     SqlImportReport, TablePath,
 };
-use tokio_postgres::{Error, types::Type};
+use tokio_postgres::{
+    Error,
+    error::{DbError, Severity},
+    types::Type,
+};
 
 use super::{
     browse::collect,
@@ -32,12 +36,7 @@ pub async fn import_sql(
     source: &mut dyn ByteSource,
 ) -> Result<SqlImportReport, AppError> {
     let started = Instant::now();
-    let mut report = SqlImportReport {
-        statements: 0,
-        failed: 0,
-        errors: Vec::new(),
-        elapsed_ms: 0,
-    };
+    let mut report = SqlImportReport::default();
     let mut saved = Saved::default();
     run_script(session, options, source, &mut report, &mut saved)
         .await
@@ -144,7 +143,7 @@ async fn run_statement(
     statement_outcome(session, outcome)
 }
 
-fn statement_outcome(
+pub fn statement_outcome(
     session: &Session,
     outcome: Result<(), Error>,
 ) -> Result<Result<(), String>, AppError> {
@@ -152,7 +151,8 @@ fn statement_outcome(
         return Ok(Ok(()));
     };
     let failure = while_querying(&error);
-    if failure.code == ErrorCode::ConnectionLost {
+    let severity = error.as_db_error().and_then(DbError::parsed_severity);
+    if failure.code == ErrorCode::ConnectionLost && severity != Some(Severity::Error) {
         return Err(failure);
     }
     Ok(Err(session.describe(&error)))

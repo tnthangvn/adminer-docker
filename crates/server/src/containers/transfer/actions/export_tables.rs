@@ -27,28 +27,37 @@ pub async fn run(
     request: ExportRequest,
 ) -> Result<ExportedFile, AppError> {
     let scope = &request.scope;
-    let is_sql = request.format == ExportFormat::Sql;
+    let is_dump = request.format == ExportFormat::Dump;
+    let is_sql = request.format == ExportFormat::Sql || is_dump;
+    let is_everything = scope.everything || is_dump && scope.whole_database;
     let tables = scope.tables.iter();
     let written = tables.filter(|t| t.data || is_sql && t.structure).count();
     let loses_rows = request.drop_existing && !request.filters.is_empty();
-    if written == 0 && !scope.everything || loses_rows {
+    let is_refused = scope.whole_database && !is_dump;
+    if written == 0 && !is_everything || loses_rows || is_refused {
         return Err(ErrorCode::RequestInvalid.into());
     }
     check_filters(&request.filters)?;
+    let driver = registry.sql(id)?;
+    if is_dump && !registry.find(id)?.connection.capabilities.dump {
+        return Err(ErrorCode::RequestInvalid.into());
+    }
     let (extension, content_type) = match request.format {
         ExportFormat::Sql => ("sql", "application/sql"),
         ExportFormat::Csv => ("csv", "text/csv; charset=utf-8"),
         ExportFormat::Tsv => ("tsv", "text/tab-separated-values; charset=utf-8"),
         ExportFormat::Json => ("json", "application/json"),
+        ExportFormat::Dump => ("dump", "application/octet-stream"),
     };
     let (packing, content_type) = if !is_sql && (written > 1 || scope.everything) {
         (Packing::Zip, "application/zip")
-    } else if request.gzip {
+    } else if request.gzip && !is_dump {
         (Packing::Gzip, "application/gzip")
     } else {
         (Packing::Plain, content_type)
     };
     let subject = match scope.tables.as_slice() {
+        _ if scope.whole_database => &database,
         [table] if !scope.everything => &table.name,
         _ => &scope.schema,
     };
@@ -59,7 +68,6 @@ pub async fn run(
         Packing::Zip => format!("{subject}.zip"),
     };
 
-    let driver = registry.sql(id)?;
     let (sender, mut chunks) = channel(WAITING_CHUNKS);
     spawn(async move {
         let mut download = Download::new(packing, extension, sender.clone());

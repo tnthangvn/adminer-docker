@@ -39,6 +39,8 @@ test("gives a dated export the ending of what is in it", () => {
   expect(name({ scope: one, format: "tsv", gzip: true })).toBe("hrm-202612280927.tsv.gz");
   expect(name({ scope: two })).toBe("hrm-202612280927.sql");
   expect(name({ scope: two, format: "json" })).toBe("hrm-202612280927.zip");
+  expect(name({ scope: { schema: "public", wholeDatabase: true }, format: "dump" })).toBe("hrm-202612280927.dump");
+  expect(name({ scope: two, format: "dump" })).toBe("hrm-202612280927.dump");
 });
 
 test("replaces what a file name cannot hold", () => {

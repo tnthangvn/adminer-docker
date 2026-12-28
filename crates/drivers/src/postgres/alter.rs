@@ -533,6 +533,7 @@ impl<'a> Plan<'a> {
             triggers: Vec::new(),
             partitions: Vec::new(),
             parents: Vec::new(),
+            inherits: Vec::new(),
         };
         for index in draft.indexes.iter().filter(|index| index.primary) {
             let usual_name = format!("{}_pkey", draft.name);
@@ -1062,7 +1063,7 @@ pub fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-fn literal(text: &str) -> String {
+pub fn literal(text: &str) -> String {
     let quoted = text.replace('\'', "''");
     if quoted.contains('\\') {
         format!("E'{}'", quoted.replace('\\', "\\\\"))

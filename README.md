@@ -10,10 +10,10 @@ With PostgreSQL, MySQL, MariaDB and SQLite you can:
 
 - browse, filter and edit rows,
 - create and change tables,
-- see how tables are related on a diagram,
-- run SQL,
+- see how tables are related on a diagram: each relation has its own colour, point at a line to follow it, click a table to see only the tables it is linked to,
+- run SQL, with or without a database chosen (with SQLite always in the file you opened),
 - import and export data,
-- delete databases (not with SQLite).
+- create and delete databases (not with SQLite).
 
 With Redis you can browse and edit keys, set when they expire, and run commands.
 
@@ -104,13 +104,13 @@ Run the install command again, then [stop the app](#run) and start it again. If 
 To install a chosen version, on Linux and macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.2.0
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.3.0
 ```
 
 On Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.2.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Uninstall
@@ -327,13 +327,15 @@ Other versions may work, but have not been tried.
 
 | Topic | What to know |
 | --- | --- |
-| No screen for it, use the SQL page | Create or rename a database. List or stop processes. Create or change views, triggers, checks, functions, procedures, sequences, types and events. Users and privileges. Server variables and status. Copy, check or repair a table. Group rows. Change or delete every row that matches a filter |
+| No screen for it, use the SQL page | Rename a database. List or stop processes. Create or change views, triggers, checks, functions, procedures, sequences, types and events. Users and privileges. Server variables and status. Copy, check or repair a table. Group rows. Change or delete every row that matches a filter |
 | Changing a table | No fields for engine, collation, partitions, the next auto increment value, the order of columns, or FULLTEXT, SPATIAL and partial indexes. Use the SQL page |
 | Missing | Clone several rows at once. Pick a foreign key value from a list. Compare rows. Edit several cells and save them together. Import a file that is on the server. Export several databases at once, as XML or as bz2. Login links with the details filled in |
 | Not supported | Other databases, plugins, a Docker image, languages other than English and Vietnamese |
 | TLS to the database | The connection is encrypted, but the certificate is not checked. See [Security](#security) |
 | Access password | A session ends after 12 hours without use. What you were typing is then lost |
 | Export | The `.sql` file has no owners, privileges or definers. The top of the file lists what was left out. PostgreSQL data is written as `COPY`, not `INSERT` |
+| Export a `.dump` file | From PostgreSQL only: one or more tables, a schema or the whole database, restored by this app or by `pg_restore` 12 and newer. It has no owners, privileges, roles, tablespaces, user mappings, publications, subscriptions, custom languages and foreign data wrappers, database settings and rows of foreign tables. Large objects are only in an export of the whole database. The form lists what is left out before you start |
+| Import a `.dump` file | Files of `pg_dump -Fc`, into PostgreSQL. Tested with files from PostgreSQL 9.6, 10, 11, 12, 14, 16, 17 and 18. It restores into the open database, without owners, privileges, tablespaces and planner statistics. Not supported: `.tar` files and folders of `pg_dump` |
 | Results of the SQL page | At most 10,000 rows for each statement |
 | Files in a cell | At most 64 MB |
 | MySQL and MariaDB: undo | The server saves changes to the structure at once, such as `CREATE TABLE`. They stay, even when you run everything in one transaction and it fails. Tables without transactions, such as MyISAM and MEMORY, keep every change |
@@ -367,7 +369,7 @@ Other versions may work, but have not been tried.
 | The window or the browser does not open | Open the printed link yourself |
 | "The key of this SSH host has changed" | Ask the owner of the host why. If the change is expected, remove the old key with `ssh-keygen -R your-host`, or `ssh-keygen -R '[your-host]:2222'` when the port is not 22 |
 | "Could not load the saved connections" | Put the right `master.key` back, or choose **Start over** |
-| PostgreSQL says a database "is being accessed by other users" when you rename it, or drop it on the SQL page | The app still has it open. To delete it, use the list of databases, which closes the app's own connections first. To rename it, log out, log in again, and run the statement from another database |
+| PostgreSQL says a database "is being accessed by other users" when you rename or drop it on the SQL page | The app closes its own idle connections before it runs such a statement, so another program has the database open, or a statement of yours is still running there. You also cannot rename or drop the database the statement runs on: open **Run SQL** on the list of databases and choose another one. To delete it anyway, use the list, which can close the connections of others |
 | The install script says the checksum is wrong | Nothing was installed. Run it again. If it happens again, [open an issue](https://github.com/tnthangvn/adminer-docker/issues) |
 
 ## Moving from the Docker image

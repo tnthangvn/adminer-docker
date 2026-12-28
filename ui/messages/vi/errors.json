@@ -31,7 +31,12 @@
     "CANCELLED": "Đã huỷ câu lệnh."
   },
   "IMPORT": {
-    "UNREADABLE": "Không đọc được file này. Hãy kiểm tra file có bị hỏng không và có đúng định dạng không."
+    "UNREADABLE": "Không đọc được file này. Hãy kiểm tra file có bị hỏng không và có đúng định dạng không.",
+    "ARCHIVE_NEEDS_POSTGRES": "Đây là file dump của PostgreSQL. Hãy mở một kết nối PostgreSQL để khôi phục.",
+    "ARCHIVE_VERSION": "Không đọc được phiên bản của file dump này. File do pg_dump 9.0 đến 18 tạo thì dùng được. Với phiên bản khác, hãy tạo lại dưới dạng SQL thường.",
+    "ARCHIVE_ORDER": "Dữ liệu trong file dump này không theo thứ tự khôi phục được. Hãy tạo lại bằng pg_dump -Fc.",
+    "TAR_ARCHIVE": "Đây là file .tar nên không khôi phục được. Hãy tạo lại bằng pg_dump -Fc, hoặc dưới dạng SQL thường.",
+    "UNKNOWN_FORMAT": "Đây không phải file SQL và cũng không phải file dump của PostgreSQL. Nếu là file nén như .zip, hãy giải nén rồi chọn file .sql hoặc .dump bên trong."
   },
   "PROFILE": {
     "NOT_FOUND": "Profile này không còn nữa.",
@@ -54,7 +59,13 @@
   },
   "DATABASE": {
     "IN_USE": "Có kết nối khác đang dùng database này.",
-    "PROTECTED": "Server cần database này nên app không xoá."
+    "PROTECTED": "Server cần database này nên app không xoá.",
+    "EXISTS": "Đã có database trùng tên này.",
+    "NAME_INVALID": "Server không nhận tên này.",
+    "NOT_PERMITTED": "User này không có quyền tạo database như vậy.",
+    "TEMPLATE_IN_USE": "Có kết nối khác đang dùng template nên chưa chép được. Hãy đóng các kết nối đó hoặc chọn template khác.",
+    "LOCALE_INVALID": "Server không nhận encoding và collation này.",
+    "CHANGED": "Câu lệnh đã khác so với lúc bạn xem. Hãy xem lại câu lệnh mới rồi thử lại."
   },
   "TABLE": {
     "NOT_FOUND": "Bảng này không còn nữa.",

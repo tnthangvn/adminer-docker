@@ -17,6 +17,9 @@ WHERE n.nspname = $1 AND c.relkind IN ('r', 'p') AND NOT c.relispartition
 ORDER BY c.relname, a.attnum";
 
 const FOREIGN_KEYS: &str = "\
+WITH action (code, name) AS (
+    VALUES ('a', 'NO ACTION'), ('r', 'RESTRICT'), ('c', 'CASCADE'), ('n', 'SET NULL'), ('d', 'SET DEFAULT')
+)
 SELECT k.conname, c.relname,
     ARRAY(
         SELECT a.attname::text
@@ -31,6 +34,8 @@ SELECT k.conname, c.relname,
         JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum
         ORDER BY u.position
     ) AS referenced_columns,
+    (SELECT x.name FROM action x WHERE x.code = k.confupdtype::text) AS on_update,
+    (SELECT x.name FROM action x WHERE x.code = k.confdeltype::text) AS on_delete,
     EXISTS (
         SELECT FROM pg_index i
         WHERE i.indrelid = k.conrelid AND i.indisunique AND i.indisvalid AND i.indpred IS NULL
@@ -94,6 +99,8 @@ pub async fn read(client: &Client, schema: &str) -> Result<SchemaGraph, AppError
             referenced_schema: row.try_get("referenced_schema")?,
             referenced_table: row.try_get("referenced_table")?,
             referenced_columns: row.try_get("referenced_columns")?,
+            on_update: row.try_get("on_update")?,
+            on_delete: row.try_get("on_delete")?,
             unique: row.try_get("is_unique")?,
         })
     })?;

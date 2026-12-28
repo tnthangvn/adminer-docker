@@ -10,7 +10,7 @@ import {
   type Placement,
   ROW_HEIGHT,
   ROWS_PADDING,
-  shownColumns,
+  type RowsOf,
 } from "@/client/schema-layout/place";
 
 export type Side = -1 | 1;
@@ -55,11 +55,14 @@ const EDGE = 4;
 const STRAIGHT_ENOUGH = 12;
 const REACH = 70;
 
-export function routeWires(model: SchemaModel, placement: Placement, allColumns: boolean): Routing {
+export function routeWires(model: SchemaModel, placement: Placement, rowsOf: RowsOf, apart = false): Routing {
   const grid = buildGrid(placement);
-  const trees = buildTrees(model, placement, allColumns);
+  const trees = buildTrees(model, placement, rowsOf);
   const search = createSearch(grid, placement.cardWidth + GUTTER);
-  for (const tree of trees) search(tree);
+  for (const tree of trees) {
+    const parts = apart ? tree.children.map((child) => ({ ...tree, children: [child] })) : [tree];
+    tree.routes = parts.flatMap((part) => search(part));
+  }
   const overlaps = settleRuns(trees);
   const { columnX, laneX } = settleLanes(trees, placement);
 
@@ -73,13 +76,13 @@ function gutterAt(column: number, side: Side): number {
   return side < 0 ? column : column + 1;
 }
 
-function buildTrees(model: SchemaModel, placement: Placement, allColumns: boolean): Tree[] {
+function buildTrees(model: SchemaModel, placement: Placement, rowsOf: RowsOf): Tree[] {
   const cards = new Map(placement.cards.map((card) => [card.name, card]));
   const trees = new Map<string, Tree>();
   for (const link of model.links) {
     const table = model.tables.get(link.from)!;
     const card = cards.get(link.from)!;
-    const row = shownColumns(table, allColumns).findIndex((column) => column.name === link.columns[0]);
+    const row = rowsOf(table).findIndex((column) => column.name === link.columns[0]);
     const y = card.y + HEAD_HEIGHT + ROWS_PADDING + ROW_HEIGHT * (Math.max(0, row) + 0.5);
     const tree = trees.get(link.to) ?? {
       parent: cards.get(link.to)!,
@@ -189,7 +192,7 @@ function makeLevel(column: number, y: number, low: number, high: number, group: 
   return { column, y, low, high, group, capacity: Math.floor(reach / 5), uses: 0 };
 }
 
-function createSearch(grid: Grid, pitch: number): (tree: Tree) => void {
+function createSearch(grid: Grid, pitch: number): (tree: Tree) => Route[] {
   const states = grid.ys.length * 2;
   const distance = new Float64Array(states).fill(Infinity);
   const previous = new Int32Array(states);
@@ -286,7 +289,7 @@ function createSearch(grid: Grid, pitch: number): (tree: Tree) => void {
     }
 
     const crossings = new Map<Level, Crossing>();
-    tree.routes = tree.children.map((child, i) => {
+    return tree.children.map((child, i) => {
       const path: Crossing[] = [];
       let { state } = best[i]!;
       while (state >= 0) {
@@ -421,7 +424,7 @@ function verticals(tree: Tree, { child, side, parentSide, crossings }: Route) {
   return legs;
 }
 
-function settleLanes(trees: Tree[], { columns, cardWidth }: Placement) {
+function settleLanes(trees: Tree[], { columns, cardWidth, gutterRoom }: Placement) {
   const gutters = Array.from({ length: columns + 1 }, () => new Map<number, Segment[]>());
   trees.forEach((tree, index) => {
     for (const route of tree.routes) {
@@ -452,7 +455,7 @@ function settleLanes(trees: Tree[], { columns, cardWidth }: Placement) {
     }
     const lanes = assignLanes(segments);
     const spacing = lanes <= 4 ? WIDE_LANE : LANE;
-    const width = Math.max(GUTTER, END_MARK * 2 + (lanes - 1) * spacing);
+    const width = Math.max(GUTTER, END_MARK * 2 + (lanes - 1) * spacing, gutterRoom?.[gutter] ?? 0);
     const first = x + width / 2 - ((lanes - 1) * spacing) / 2;
     laneCentres.push((lane) => first + lane * spacing);
     x += width;

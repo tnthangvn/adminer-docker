@@ -102,7 +102,7 @@ pub async fn copy_in(
     })
 }
 
-async fn check_target(session: &Session, target: &str) -> Result<(), Error> {
+pub async fn check_target(session: &Session, target: &str) -> Result<(), Error> {
     let mut is_quoted = false;
     let table_end = target.find(|character| {
         is_quoted ^= character == '"';

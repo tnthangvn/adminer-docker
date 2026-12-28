@@ -7,9 +7,14 @@ import { Button } from "@/ui/primitives/button";
 
 const PREVIEW_LENGTH = 200;
 
-type SqlHistoryProps = { entries: HistoryEntry[]; onUse: (sql: string) => void; onClear: () => void };
+type SqlHistoryProps = {
+  entries: HistoryEntry[];
+  isServerLevel?: boolean;
+  onUse: (sql: string) => void;
+  onClear: () => void;
+};
 
-export function SqlHistory({ entries, onUse, onClear }: SqlHistoryProps) {
+export function SqlHistory({ entries, isServerLevel, onUse, onClear }: SqlHistoryProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
   const [isClearing, setIsClearing] = useState(false);
@@ -52,7 +57,7 @@ export function SqlHistory({ entries, onUse, onClear }: SqlHistoryProps) {
       </div>
       {isClearing && (
         <AlertDialog
-          title={t("query.history.clearTitle")}
+          title={t(isServerLevel ? "query.history.clearServerTitle" : "query.history.clearTitle")}
           description={t("query.history.clearHint")}
           onCancel={() => setIsClearing(false)}
         >

@@ -2,8 +2,8 @@ use std::{collections::HashMap, time::Instant};
 
 use async_trait::async_trait;
 use ig_core::{
-    AppError, ColumnKind, ErrorCode, ExplainRequest, QueryDriver, QueryPlan, QueryRequest,
-    QueryResults, ResultColumn, StatementError, StatementResult,
+    AppError, ColumnKind, ErrorCode, ExplainRequest, QueryDriver, QueryPlace, QueryPlan,
+    QueryRequest, QueryResults, ResultColumn, StatementError, StatementResult,
 };
 use rusqlite::{Connection, Error, ffi, types::ValueRef};
 use tokio::select;
@@ -22,12 +22,16 @@ const MAX_RESULT_BYTES: usize = 64 * 1024 * 1024;
 
 #[async_trait]
 impl QueryDriver for Sqlite {
+    async fn query_place(&self) -> Result<QueryPlace, AppError> {
+        Err(ErrorCode::Unsupported.into())
+    }
+
     async fn run_query(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &QueryRequest,
     ) -> Result<QueryResults, AppError> {
-        self.check_place(database, &request.schema)?;
+        self.check_query_place(database, request.schema.as_deref())?;
         let (_running, cancelled) = self.queries.start(&request.query_id);
         let request = request.clone();
         let work = self
@@ -47,10 +51,10 @@ impl QueryDriver for Sqlite {
 
     async fn explain(
         &self,
-        database: &str,
+        database: Option<&str>,
         request: &ExplainRequest,
     ) -> Result<QueryPlan, AppError> {
-        self.check_place(database, &request.schema)?;
+        self.check_query_place(database, request.schema.as_deref())?;
         let request = request.clone();
         self.file
             .run(Access::Unwrapped, move |connection| {

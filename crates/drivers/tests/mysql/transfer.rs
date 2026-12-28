@@ -65,6 +65,7 @@ fn request(tables: &[&str], format: ExportFormat) -> ExportRequest {
     ExportRequest {
         scope: ExportScope {
             schema: "-".to_owned(),
+            whole_database: false,
             everything: tables.is_empty(),
             tables: exported.collect(),
         },
@@ -103,6 +104,7 @@ async fn import(
         schema: "-".to_owned(),
         stop_on_error,
         transaction,
+        replace: false,
     };
     let mut source = Chunks::new(content, 1000);
     let report = driver.import_sql(database, &options, &mut source).await;
@@ -646,12 +648,16 @@ async fn reports_failed_statements_of_a_script() {
         schema: "-".to_owned(),
         stop_on_error: true,
         transaction: true,
+        replace: false,
     };
     let mut source = Chunks::new(b"DO 1;\nSELECT '\xff\xfe';", 7);
     let error = driver.import_sql(database, &options, &mut source).await;
     let error = error.unwrap_err();
     assert_eq!(error.code, ErrorCode::ImportUnreadable);
     assert!(error.message.unwrap().starts_with("line 2:"));
+    let mut dump = Chunks::new(b"PGDMP\x01\x0e\x00\x04\x08\x01", 3);
+    let error = driver.import_sql(database, &options, &mut dump).await;
+    assert_eq!(error.unwrap_err().code, ErrorCode::ArchiveNeedsPostgres);
     fixture.drop().await;
 }
 
@@ -745,6 +751,7 @@ async fn tells_how_far_an_unreadable_file_came() {
             schema: "-".to_owned(),
             stop_on_error: false,
             transaction,
+            replace: false,
         };
         let mut content = script.as_bytes().to_vec();
         if let Some(start) = script.find('\u{fffd}') {
@@ -793,6 +800,7 @@ async fn tells_what_an_import_could_not_undo() {
         schema: "-".to_owned(),
         stop_on_error: true,
         transaction: true,
+        replace: false,
     };
     let mut source = CutOff(Chunks::new(b"INSERT INTO kept VALUES (3); DO 1;", 7));
     let error = driver.import_sql(database, &options, &mut source).await;

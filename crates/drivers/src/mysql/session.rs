@@ -25,8 +25,8 @@ pub struct Session {
 }
 
 impl Session {
-    pub async fn open(link: Link, schema: &str) -> Result<Self, AppError> {
-        require_schema(schema)?;
+    pub async fn open(link: Link, schema: Option<&str>) -> Result<Self, AppError> {
+        schema.map_or(Ok(()), require_schema)?;
         let connection = Connection::open_as_configured(&link).await?;
         Ok(Self::new(link, connection))
     }

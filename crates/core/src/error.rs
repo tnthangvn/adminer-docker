@@ -75,6 +75,18 @@ pub enum ErrorCode {
     DatabaseInUse,
     #[serde(rename = "DATABASE.PROTECTED")]
     DatabaseProtected,
+    #[serde(rename = "DATABASE.EXISTS")]
+    DatabaseExists,
+    #[serde(rename = "DATABASE.NAME_INVALID")]
+    DatabaseNameInvalid,
+    #[serde(rename = "DATABASE.NOT_PERMITTED")]
+    DatabaseNotPermitted,
+    #[serde(rename = "DATABASE.TEMPLATE_IN_USE")]
+    DatabaseTemplateInUse,
+    #[serde(rename = "DATABASE.LOCALE_INVALID")]
+    DatabaseLocaleInvalid,
+    #[serde(rename = "DATABASE.CHANGED")]
+    DatabaseChanged,
     #[serde(rename = "TABLE.NOT_FOUND")]
     TableNotFound,
     #[serde(rename = "TABLE.EXISTS")]
@@ -101,6 +113,16 @@ pub enum ErrorCode {
     QueryCancelled,
     #[serde(rename = "IMPORT.UNREADABLE")]
     ImportUnreadable,
+    #[serde(rename = "IMPORT.ARCHIVE_NEEDS_POSTGRES")]
+    ArchiveNeedsPostgres,
+    #[serde(rename = "IMPORT.ARCHIVE_VERSION")]
+    ArchiveVersion,
+    #[serde(rename = "IMPORT.ARCHIVE_ORDER")]
+    ArchiveOrder,
+    #[serde(rename = "IMPORT.TAR_ARCHIVE")]
+    TarArchive,
+    #[serde(rename = "IMPORT.UNKNOWN_FORMAT")]
+    UnknownFormat,
     #[serde(rename = "INTERNAL.UNEXPECTED")]
     Unexpected,
 }

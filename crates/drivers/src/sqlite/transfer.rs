@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use ig_core::{
-    AppError, ByteSink, ByteSource, ExportRequest, ImportedRows, RowImport, SqlImport,
-    SqlImportReport, TablePath, TransferDriver,
+    AppError, ArchiveContents, ByteSink, ByteSource, ExportRequest, ImportedRows, RowImport,
+    SqlImport, SqlImportReport, TablePath, TransferDriver,
 };
 use tokio::{pin, select, sync::mpsc::channel, try_join};
 
@@ -11,7 +11,7 @@ use super::{
     export::{Output, Piece, export},
     import::{Feed, import_rows, import_sql},
 };
-use crate::transfer::Text;
+use crate::transfer::{Recognised, Text};
 
 const WAITING_CHUNKS: usize = 4;
 
@@ -50,13 +50,22 @@ impl TransferDriver for Sqlite {
     ) -> Result<SqlImportReport, AppError> {
         self.check_place(database, &options.schema)?;
         let options = options.clone();
-        let (feed, reading) = feed(source);
+        let mut source = Recognised::text(source).await?;
+        let (feed, reading) = feed(&mut source);
         let work = self
             .file
             .run_steps(Access::Unwrapped, move |connection, steps| {
                 import_sql(connection, steps, &options, feed)
             });
         finish(work, reading).await
+    }
+
+    async fn read_archive(
+        &self,
+        source: &mut dyn ByteSource,
+    ) -> Result<Option<ArchiveContents>, AppError> {
+        Recognised::text(source).await?;
+        Ok(None)
     }
 
     async fn import_rows(

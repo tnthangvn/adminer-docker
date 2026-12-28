@@ -12,7 +12,7 @@ use crate::support::{Fixture, NOT_UNDONE, is_mariadb, sessions};
 fn request(sql: &str) -> QueryRequest {
     QueryRequest {
         query_id: "q".to_owned(),
-        schema: "-".to_owned(),
+        schema: Some("-".to_owned()),
         sql: sql.to_owned(),
         row_limit: 1000,
         stop_on_error: true,
@@ -22,7 +22,7 @@ fn request(sql: &str) -> QueryRequest {
 
 async fn run(fixture: &Fixture, sql: &str) -> Vec<StatementResult> {
     let request = request(sql);
-    let answer = fixture.driver.run_query(&fixture.database, &request);
+    let answer = fixture.driver.run_query(Some(&fixture.database), &request);
     let answer = answer.await.unwrap();
     for result in &answer.results {
         assert_eq!(result.error, None, "{}", result.sql);
@@ -167,10 +167,10 @@ async fn returns_what_each_statement_did() {
     }
 
     let mut elsewhere = request("SELECT 1");
-    elsewhere.schema = "public".to_owned();
+    elsewhere.schema = Some("public".to_owned());
     let error = fixture
         .driver
-        .run_query(&fixture.database, &elsewhere)
+        .run_query(Some(&fixture.database), &elsewhere)
         .await;
     assert_eq!(error.unwrap_err().code, ErrorCode::TableNotFound);
     fixture.drop().await;
@@ -211,7 +211,7 @@ async fn keeps_only_the_first_rows() {
     let limited = async |sql: &str, row_limit| {
         let mut request = request(sql);
         request.row_limit = row_limit;
-        let answer = fixture.driver.run_query(&fixture.database, &request);
+        let answer = fixture.driver.run_query(Some(&fixture.database), &request);
         let answer = answer.await.unwrap();
         assert_eq!(answer.results[0].error, None);
         answer.results
@@ -295,7 +295,7 @@ async fn runs_functions_for_every_row() {
         fixture.run("DELETE FROM log").await;
         let mut request = request(sql);
         request.row_limit = 10;
-        let answer = fixture.driver.run_query("query_effects", &request);
+        let answer = fixture.driver.run_query(Some("query_effects"), &request);
         let result = answer.await.unwrap().results.remove(0);
         assert_eq!(result.error, None, "{sql}");
         assert_eq!(
@@ -318,7 +318,7 @@ async fn runs_functions_for_every_row() {
         std::process::id()
     ));
     limited.row_limit = 10;
-    let answer = fixture.driver.run_query("query_effects", &limited);
+    let answer = fixture.driver.run_query(Some("query_effects"), &limited);
     let results = answer.await.unwrap().results;
     assert_eq!(texts(&results[2]), [[Some("3")]]);
     assert_eq!(texts(&results[4]), [[Some("5003")]]);
@@ -339,7 +339,11 @@ async fn reports_errors() {
         let mut request = request(sql);
         request.stop_on_error = stop_on_error;
         request.transaction = transaction;
-        driver.run_query(&database, &request).await.unwrap().results
+        driver
+            .run_query(Some(&database), &request)
+            .await
+            .unwrap()
+            .results
     };
 
     let results = run(
@@ -423,13 +427,13 @@ async fn reports_errors() {
     assert_eq!(fixture.single(ids).await, "1,3,4,5,6,7,8");
 
     let local = "LOAD DATA LOCAL INFILE '/etc/hostname' INTO TABLE parent; SELECT 1";
-    let answer = driver.run_query(&database, &request(local)).await;
+    let answer = driver.run_query(Some(&database), &request(local)).await;
     assert!(answer.is_err() || answer.unwrap().results[0].error.is_some());
 
     let kill = request("KILL CONNECTION_ID(); SELECT 1; SELECT 2");
     let mut kill = kill;
     kill.stop_on_error = false;
-    let lost = driver.run_query(&database, &kill).await.unwrap_err();
+    let lost = driver.run_query(Some(&database), &kill).await.unwrap_err();
     assert_eq!(lost.code, ErrorCode::ConnectionLost);
     fixture.drop().await;
 }
@@ -514,7 +518,7 @@ async fn tells_about_a_transaction_left_open() {
         request.transaction = transaction;
         let answer: QueryResults = fixture
             .driver
-            .run_query(&fixture.database, &request)
+            .run_query(Some(&fixture.database), &request)
             .await
             .unwrap();
         assert_eq!(answer.open_transaction, open, "{sql}");
@@ -534,7 +538,7 @@ async fn stops_in_the_database() {
     let driver = fixture.driver.clone();
     let start = || {
         let driver: Arc<dyn SqlDriver> = driver.clone();
-        tokio::spawn(async move { driver.run_query("query_cancel", &request(slow)).await })
+        tokio::spawn(async move { driver.run_query(Some("query_cancel"), &request(slow)).await })
     };
     driver.cancel_query("nothing");
     let before = sessions(&mut fixture.admin, "query_cancel").await;
@@ -572,7 +576,7 @@ async fn leaves_the_other_screens_working() {
             tokio::spawn(async move {
                 let mut request = request("SELECT sleep(2)");
                 request.query_id = number.to_string();
-                driver.run_query("query_pool", &request).await
+                driver.run_query(Some("query_pool"), &request).await
             })
         })
         .collect();
@@ -634,7 +638,10 @@ async fn tells_what_a_transaction_could_not_undo() {
         fixture.run("DELETE FROM safe; DELETE FROM kept").await;
         let mut request = request(sql);
         request.transaction = true;
-        let answer = fixture.driver.run_query("query_engines", &request).await;
+        let answer = fixture
+            .driver
+            .run_query(Some("query_engines"), &request)
+            .await;
         let results = answer.unwrap().results;
         let error = results.last().unwrap().error.as_ref().unwrap();
         assert_eq!(error.hint, hint, "{sql}");
@@ -657,11 +664,11 @@ async fn measures_no_change_it_cannot_undo() {
     let driver = fixture.driver.clone();
     let explain = async |sql: &str, analyze| {
         let request = ExplainRequest {
-            schema: "-".to_owned(),
+            schema: Some("-".to_owned()),
             sql: sql.to_owned(),
             analyze,
         };
-        driver.explain("query_measure", &request).await
+        driver.explain(Some("query_measure"), &request).await
     };
     let counts =
         "SELECT concat((SELECT count(*) FROM safe), ',', (SELECT count(*) FROM `my kept`))";
@@ -706,11 +713,11 @@ async fn explains_without_changing_anything() {
     let driver = fixture.driver.clone();
     let explain = async |sql: &str, analyze| {
         let request = ExplainRequest {
-            schema: "-".to_owned(),
+            schema: Some("-".to_owned()),
             sql: sql.to_owned(),
             analyze,
         };
-        driver.explain("query_explain", &request).await
+        driver.explain(Some("query_explain"), &request).await
     };
 
     let plan = explain("SELECT * FROM t;", false).await.unwrap().plan;

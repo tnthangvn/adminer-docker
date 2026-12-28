@@ -16,6 +16,8 @@ export type SqlWorkspaceProps = {
   tables: SqlTable[];
   activity: SqlActivity;
   marks: SqlMark[];
+  header?: ReactNode;
+  isServerLevel?: boolean;
   onRun: (request: RunRequest) => void;
   onExplain: (request: ExplainRequest) => void;
   onCancel: () => void;
@@ -35,6 +37,8 @@ function Workspace({
   tables,
   activity,
   marks,
+  header,
+  isServerLevel,
   onRun,
   onExplain,
   onCancel,
@@ -67,6 +71,7 @@ function Workspace({
     <div className="flex min-h-0 flex-1 flex-col desktop:flex-row">
       <h1 className="sr-only">{t("query.title")}</h1>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {header}
         <div className="h-[190px] shrink-0 tablet:h-[min(300px,28vh)] desktop:h-[min(300px,40vh)]">
           <SqlEditor
             value={text}
@@ -94,6 +99,7 @@ function Workspace({
       </div>
       <SqlHistory
         entries={history}
+        isServerLevel={isServerLevel}
         onUse={change}
         onClear={() => {
           clearHistory(scope);
