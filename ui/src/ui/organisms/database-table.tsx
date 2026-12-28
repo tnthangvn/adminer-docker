@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { formatBytes } from "@/client/format";
@@ -25,6 +25,7 @@ const SKELETON_ROWS = 12;
 
 type DatabaseTableProps = {
   rows?: { name: string; totalBytes?: number | null; isProtected: boolean }[];
+  created?: string;
   selection?: {
     selected: ReadonlySet<string>;
     allShown: ComponentProps<typeof Checkbox>;
@@ -39,9 +40,14 @@ type DatabaseTableProps = {
 };
 
 export function DatabaseTable(props: DatabaseTableProps) {
-  const { rows, selection, sort, hasSizes, isMeasuring, largestBytes, pathOf, onSort } = props;
+  const { rows, created, selection, sort, hasSizes, isMeasuring, largestBytes, pathOf, onSort } = props;
   const { t } = useTranslation();
   const { locale } = useLocale();
+  const createdRow = useRef<HTMLTableRowElement>(null);
+  const isCreatedShown = rows?.some(({ name }) => name === created) ?? false;
+  useEffect(() => {
+    if (isCreatedShown) createdRow.current?.scrollIntoView?.({ block: "center" });
+  }, [created, isCreatedShown]);
 
   return (
     <Table aria-label={t("browse.databases.title")} aria-busy={!rows} className="max-tablet:block">
@@ -70,6 +76,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
           ? rows.map(({ name, totalBytes, isProtected }) => (
               <tr
                 key={name}
+                ref={name === created ? createdRow : undefined}
                 data-selected={selection?.selected.has(name) || undefined}
                 className={cn(ROW, "max-tablet:data-selected:bg-sel")}
               >
@@ -92,16 +99,23 @@ export function DatabaseTable(props: DatabaseTableProps) {
                     !selection && "tablet:pl-5",
                   )}
                 >
-                  <Link
-                    to={pathOf(name)}
-                    title={name}
-                    className={cn(
-                      "block text-link group-hover:underline after:absolute after:inset-0 max-tablet:wrap-anywhere max-tablet:whitespace-pre-wrap tablet:truncate tablet:whitespace-pre",
-                      selection && "after:left-12",
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Link
+                      to={pathOf(name)}
+                      title={name}
+                      className={cn(
+                        "block min-w-0 text-link group-hover:underline after:absolute after:inset-0 max-tablet:wrap-anywhere max-tablet:whitespace-pre-wrap tablet:truncate tablet:whitespace-pre",
+                        selection && "after:left-12",
+                      )}
+                    >
+                      {name}
+                    </Link>
+                    {name === created && (
+                      <span className="shrink-0 rounded-[4px] border border-ok px-1.5 font-sans text-[11px] text-ok">
+                        {t("browse.databases.create.new")}
+                      </span>
                     )}
-                  >
-                    {name}
-                  </Link>
+                  </span>
                 </RowHeaderCell>
                 {hasSizes && (
                   <Cell className={cn(CELL, SELECTED, "max-tablet:text-[13px] tablet:pr-5")}>

@@ -9,6 +9,7 @@ import {
   redisKeysPath,
   SCHEMA_PAGES,
   schemaPagePath,
+  serverSqlPath,
   tablesPath,
 } from "@/client/paths";
 import { cn } from "@/ui/utils";
@@ -22,9 +23,12 @@ type AppNavProps = {
   isRedis: boolean;
   hasDatabases: boolean;
   runsSql: boolean;
+  runsServerSql: boolean;
+  isServerSql: boolean;
 };
 
-export function AppNav({ connectionId, database, schema, isRedis, hasDatabases, runsSql }: AppNavProps) {
+export function AppNav(props: AppNavProps) {
+  const { connectionId, database, schema, isRedis, hasDatabases, runsSql, runsServerSql, isServerSql } = props;
   const { t } = useTranslation();
   const opened = useMatch("/c/:connectionId/:database/:schema/:page")?.params.page;
   const pages = [
@@ -73,12 +77,24 @@ export function AppNav({ connectionId, database, schema, isRedis, hasDatabases, 
     to: (isRedis ? redisDatabasesPath : databasesPath)(connectionId),
     label: t("browse.databases.title"),
     icon: Database,
-    isCurrent: database === undefined,
+    isCurrent: database === undefined && !isServerSql,
     className: "max-desktop:hidden",
+  };
+  const serverSql = {
+    to: serverSqlPath(connectionId),
+    label: t("query.menu"),
+    icon: SquareTerminal,
+    isCurrent: isServerSql,
   };
   const items: NavItem[] = [
     ...(hasDatabases ? [databases] : []),
-    ...(database === undefined ? [] : isRedis ? redisPages(database) : sqlPages(database)),
+    ...(database === undefined
+      ? runsServerSql
+        ? [serverSql]
+        : []
+      : isRedis
+        ? redisPages(database)
+        : sqlPages(database)),
   ];
 
   return (

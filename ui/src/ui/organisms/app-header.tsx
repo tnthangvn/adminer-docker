@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useMatch, useNavigate, useSearchParams } from "react-router";
 import { errorCodeOf } from "@/client/api/error-code";
 import { useCloseConnection, useGetConnection } from "@/client/api/generated/connection/connection";
 import { System } from "@/client/api/generated/model";
@@ -21,6 +21,8 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
   const { guard } = useUnsavedChanges();
   const { data: connection } = useGetConnection(connectionId);
 
+  const [searchParams] = useSearchParams();
+  const isServerSql = useMatch("/sql/:connectionId") !== null;
   const hasDatabases = connection !== undefined && connection.system !== System.sqlite;
 
   const leave = async () => {
@@ -51,6 +53,7 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
           database={database}
           schema={schema}
           isRedis={isRedis}
+          serverSql={isServerSql ? { database: searchParams.get("database") || undefined } : undefined}
         />
         {(database || hasDatabases) && (
           <AppNav
@@ -60,6 +63,8 @@ export function AppHeader({ connectionId, database, schema, isRedis }: AppHeader
             isRedis={isRedis}
             hasDatabases={hasDatabases}
             runsSql={connection?.capabilities?.sql ?? false}
+            runsServerSql={connection?.capabilities?.serverSql ?? false}
+            isServerSql={isServerSql}
           />
         )}
         <div className="ml-auto hidden shrink-0 items-center gap-3.5 min-[900px]:flex">

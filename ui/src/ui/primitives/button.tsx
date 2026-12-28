@@ -8,18 +8,16 @@ const VARIANTS = {
   link: "border-transparent px-1 text-link not-disabled:hover:underline",
 };
 
-type ButtonProps = ComponentProps<"button"> & { variant?: keyof typeof VARIANTS };
+type Variant = keyof typeof VARIANTS;
+type ButtonProps = ComponentProps<"button"> & { variant?: Variant };
 
-export function Button({ className, variant = "default", type = "button", ...props }: ButtonProps) {
-  return (
-    <button
-      type={type}
-      className={cn(
-        "inline-flex h-11 items-center justify-center gap-2 rounded-[5px] border text-sm disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors tablet:h-10 tablet:text-[13px] desktop:h-[30px] desktop:text-xs",
-        VARIANTS[variant],
-        className,
-      )}
-      {...props}
-    />
+export const buttonLook = (variant: Variant = "default", className?: string) =>
+  cn(
+    "inline-flex h-11 items-center justify-center gap-2 rounded-[5px] border text-sm disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-colors tablet:h-10 tablet:text-[13px] desktop:h-[30px] desktop:text-xs",
+    VARIANTS[variant],
+    className,
   );
+
+export function Button({ className, variant, type = "button", ...props }: ButtonProps) {
+  return <button type={type} className={buttonLook(variant, className)} {...props} />;
 }
