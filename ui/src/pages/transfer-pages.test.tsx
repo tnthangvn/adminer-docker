@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import { storeAccessToken } from "@/client/access-token";
 import { changeLocale } from "@/client/i18n";
@@ -15,6 +15,7 @@ const tables = [
 
 let exported: { body: unknown; signal?: AbortSignal | null }[];
 let download: () => Response | Promise<Response>;
+let connection: { system: string; server: string };
 const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 vi.stubGlobal(
   "URL",
@@ -22,12 +23,13 @@ vi.stubGlobal(
 );
 
 vi.stubGlobal("fetch", async (url: string, { body, signal }: RequestInit) => {
-  if (url === `${DATABASE}/export`) {
+  if (url === `${DATABASE}/export` || url === `${ROOT}/databases/main/export`) {
     exported.push({ body: JSON.parse(String(body)), signal });
     return download();
   }
   const answers: Record<string, unknown> = {
-    [ROOT]: { id: "k1", system: "postgresql", server: "db", username: "ann", capabilities: { sql: true, keys: false } },
+    [ROOT]: { id: "k1", ...connection, username: "ann", capabilities: { sql: true, keys: false } },
+    [`${ROOT}/databases/main/schemas/main/tables`]: tables,
     [`${DATABASE}/schemas/public/tables`]: tables,
     [`${DATABASE}/schemas/public/graph`]: { tables: [], foreignKeys: [] },
   };
@@ -76,9 +78,13 @@ beforeEach(async () => {
   await changeLocale("en");
   storeAccessToken("secret");
   exported = [];
+  connection = { system: "postgresql", server: "db" };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 11, 28, 9, 27));
   click.mockClear();
   vi.mocked(URL.createObjectURL).mockClear();
 });
+afterEach(() => vi.useRealTimers());
 afterAll(() => vi.unstubAllGlobals());
 
 async function open(page: string) {
@@ -104,11 +110,27 @@ const startExport = () => user.click(screen.getByRole("button", { name: "Export"
 test("saves the whole schema as a file", async () => {
   download = () => stream("create ", "table");
   await open("export");
+  vi.setSystemTime(new Date(2027, 0, 3, 4, 5));
   await startExport();
-  expect(await screen.findByText("Saved public.sql, 12 B.")).toBeTruthy();
+  expect(await screen.findByText("Saved shop-202701030405.sql, 12 B.")).toBeTruthy();
   expect(exported[0]?.body).toMatchObject({ scope: { schema: "public", everything: true }, format: "sql" });
   expect(click).toHaveBeenCalledOnce();
   expect(vi.mocked(URL.createObjectURL)).toHaveBeenCalledWith(expect.objectContaining({ size: 12 }));
+});
+
+test.each([
+  ["/srv/data/harbor.db", "harbor"],
+  ["/srv/data/harbor.v2.SQLite3", "harbor.v2"],
+  ["C:\\data\\harbor.sqlite", "harbor"],
+  ["/srv/data/harbor.db3", "harbor"],
+  ["/srv/data/harbor.data", "harbor.data"],
+])("names a SQLite export after the file %s", async (server, name) => {
+  connection = { system: "sqlite", server };
+  download = () => stream("create table");
+  history.replaceState(null, "", "/c/k1/main/main/export");
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Export" }));
+  expect(await screen.findByText(`Saved ${name}-202612280927.sql, 12 B.`)).toBeTruthy();
 });
 
 test("an export cut off halfway fails and saves nothing", async () => {

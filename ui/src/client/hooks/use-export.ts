@@ -7,9 +7,9 @@ export function useExport(connectionId: string, database: string) {
   const { start, ...download } = useDownload();
   return {
     ...download,
-    start: (request: ExportRequest, place?: string) =>
+    start: (request: ExportRequest, name = exportFileName(request)) =>
       start({
-        name: exportFileName(request, place),
+        name,
         url: getExportTablesUrl(connectionId, database),
         init: {
           method: "POST",
