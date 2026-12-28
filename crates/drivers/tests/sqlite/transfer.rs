@@ -109,6 +109,7 @@ fn exported(tables: &[&str], format: ExportFormat) -> ExportRequest {
     ExportRequest {
         scope: ExportScope {
             schema: "-".to_owned(),
+            whole_database: false,
             everything: false,
             tables: tables.collect(),
         },

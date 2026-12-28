@@ -1,0 +1,81 @@
+CREATE SCHEMA empty;
+CREATE SCHEMA "Hai ""schema""";
+CREATE EXTENSION hstore WITH SCHEMA empty;
+SET search_path TO "Hai ""schema""";
+CREATE TABLE parent (id int NOT NULL, note text DEFAULT 'a', size int CHECK (size > 0), more text);
+CREATE TABLE child (own text, PRIMARY KEY (id)) INHERITS (parent);
+ALTER TABLE child ALTER note SET DEFAULT 'b', ALTER more SET NOT NULL, ALTER id DROP DEFAULT;
+CREATE TABLE grandchild (note text) INHERITS (child);
+ALTER TABLE grandchild ALTER note DROP DEFAULT;
+ALTER TABLE parent ADD CONSTRAINT later CHECK (size < 100) NOT VALID;
+COMMENT ON CONSTRAINT later ON parent IS 'sau này';
+INSERT INTO parent VALUES (1, 'p', 2, NULL);
+INSERT INTO child VALUES (2, 'c', 3, 'm', 'o');
+INSERT INTO grandchild (id, more) VALUES (3, 'g');
+CREATE DOMAIN positive AS int;
+CREATE TABLE settled (
+    id serial PRIMARY KEY,
+    code text NOT NULL,
+    big text,
+    part positive,
+    EXCLUDE (code WITH =)
+) WITH (autovacuum_enabled = false, toast.autovacuum_enabled = false);
+ALTER DOMAIN positive ADD CONSTRAINT above CHECK (VALUE > 0) NOT VALID;
+COMMENT ON CONSTRAINT above ON DOMAIN positive IS 'dương';
+ALTER TABLE settled ALTER big SET STORAGE EXTERNAL, ALTER big SET STATISTICS 7,
+    ALTER code SET (n_distinct = -0.5);
+CREATE UNIQUE INDEX settled_code ON settled (code);
+CREATE INDEX settled_lower ON settled (lower(code), id);
+ALTER INDEX settled_lower ALTER COLUMN 1 SET STATISTICS 9;
+ALTER TABLE settled REPLICA IDENTITY USING INDEX settled_code;
+ALTER TABLE settled CLUSTER ON settled_lower;
+ALTER TABLE child REPLICA IDENTITY FULL;
+CREATE FUNCTION settled_touch() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END';
+CREATE TRIGGER one BEFORE INSERT ON settled FOR EACH ROW EXECUTE FUNCTION settled_touch();
+CREATE TRIGGER two BEFORE UPDATE ON settled FOR EACH ROW EXECUTE FUNCTION settled_touch();
+CREATE TRIGGER zero AFTER INSERT ON settled FOR EACH ROW EXECUTE FUNCTION settled_touch();
+ALTER TABLE settled DISABLE TRIGGER one;
+ALTER TABLE settled ENABLE ALWAYS TRIGGER two;
+COMMENT ON TRIGGER zero ON settled IS 'sau';
+CREATE RULE quiet AS ON DELETE TO settled DO INSTEAD NOTHING;
+COMMENT ON RULE quiet ON settled IS 'im';
+CREATE RULE louder AS ON UPDATE TO settled WHERE false DO ALSO NOTHING;
+ALTER TABLE settled DISABLE RULE louder;
+ALTER TABLE settled ENABLE ROW LEVEL SECURITY;
+ALTER TABLE settled FORCE ROW LEVEL SECURITY;
+CREATE POLICY one ON settled AS RESTRICTIVE FOR SELECT TO postgres, pg_monitor USING (id > 0);
+CREATE POLICY two ON settled FOR INSERT WITH CHECK (id < 5);
+CREATE POLICY three ON settled USING (code <> 'IS') WITH CHECK (true);
+COMMENT ON POLICY one ON settled IS 'chỉ IS NULL';
+CREATE STATISTICS linked (ndistinct) ON id, code FROM settled;
+COMMENT ON STATISTICS linked IS 'kê';
+INSERT INTO settled (code, part) VALUES ('x', 1), ('y', NULL);
+CREATE VIEW by_key AS SELECT s.id, s.code, count(*) FROM settled s GROUP BY s.id;
+CREATE VIEW by_key_too AS SELECT s.*, x.n FROM settled s, LATERAL (SELECT 1 AS n) x GROUP BY s.id, x.n;
+CREATE MATERIALIZED VIEW m_first AS SELECT count(*) AS n FROM settled;
+CREATE MATERIALIZED VIEW a_second AS SELECT n FROM m_first WITH NO DATA;
+REFRESH MATERIALIZED VIEW a_second;
+CREATE INDEX a_second_n ON a_second (n);
+COMMENT ON MATERIALIZED VIEW a_second IS 'thứ hai';
+CREATE TYPE kind AS (a int, b text);
+CREATE TABLE typed OF kind (a WITH OPTIONS PRIMARY KEY);
+CREATE TABLE only_generated (one int GENERATED ALWAYS AS (1) STORED);
+INSERT INTO only_generated DEFAULT VALUES;
+CREATE TABLE no_columns ();
+INSERT INTO no_columns DEFAULT VALUES;
+CREATE FOREIGN DATA WRAPPER nothing;
+CREATE FUNCTION on_drop() RETURNS event_trigger LANGUAGE plpgsql AS 'BEGIN END';
+CREATE EVENT TRIGGER "Theo dõi" ON sql_drop WHEN TAG IN ('DROP TABLE', 'DROP VIEW') EXECUTE FUNCTION on_drop();
+ALTER EVENT TRIGGER "Theo dõi" DISABLE;
+COMMENT ON EVENT TRIGGER "Theo dõi" IS 'xoá';
+DROP FOREIGN DATA WRAPPER nothing;
+CREATE SCHEMA a;
+CREATE SCHEMA b;
+CREATE TABLE a.split (id int, day date, PRIMARY KEY (id, day)) PARTITION BY RANGE (day);
+CREATE TABLE b.split_old PARTITION OF a.split FOR VALUES FROM (MINVALUE) TO ('2020-01-01');
+CREATE TABLE a.split_new PARTITION OF a.split DEFAULT;
+CREATE INDEX split_day ON a.split (day);
+CREATE TABLE b.uses (id int, day date, FOREIGN KEY (id, day) REFERENCES a.split);
+INSERT INTO a.split VALUES (1, '2019-01-01'), (2, '2024-01-01');
+INSERT INTO b.uses VALUES (1, '2019-01-01');
+SELECT lo_from_bytea(4242424242, decode(repeat('00ff', 700000), 'hex')), lo_from_bytea(5, '\x01');

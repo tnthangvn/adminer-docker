@@ -1,9 +1,17 @@
 use std::{fs, path::PathBuf};
 
 use bytes::Bytes;
-use ig_core::{AppError, ArchiveContents, ByteSource, ErrorCode};
+use ig_core::{AppError, ArchiveContents, ByteSink, ByteSource, ErrorCode};
 
-use super::{Compression, LARGE_OBJECTS, block::Block, input::Input, read_contents, toc::Header};
+use super::{
+    Compression, LARGE_OBJECTS,
+    block::Block,
+    input::Input,
+    read_contents,
+    toc::Header,
+    write::{Item, Packer, Section, Start, start_block, write_item, write_start},
+};
+use crate::transfer::Output;
 
 const ROWS: &[u8] = b"1\tone\n2\ttwo\n\\.\n\n\n";
 
@@ -324,4 +332,96 @@ async fn compressed_data_must_be_whole() {
             assert_eq!(error.code, ErrorCode::ImportUnreadable);
         }
     }
+}
+
+#[derive(Default)]
+struct Written(Vec<u8>);
+
+#[async_trait::async_trait]
+impl ByteSink for Written {
+    async fn start_file(&mut self, _: &str) -> Result<(), AppError> {
+        Ok(())
+    }
+
+    async fn write(&mut self, bytes: Bytes) -> Result<(), AppError> {
+        self.0.extend_from_slice(&bytes);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn reads_back_what_was_written() {
+    let mut noise: u32 = 1;
+    let big: Vec<u8> = (0..700_000)
+        .map(|_| {
+            noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (noise >> 24) as u8
+        })
+        .collect();
+    let mut written = Written::default();
+    let mut output = Output::new(&mut written);
+    let start = Start {
+        time: [2026, 12, 31, 23, 59, 58],
+        database: "Cửa \"hàng\"",
+        server_version: "17.2",
+        entries: 3,
+    };
+    write_start(&start, &mut output).await.unwrap();
+    let item = |kind: &str, tag: &str, needs: &[u32]| Item {
+        schema: Some("b\"é".to_owned()),
+        needs: needs.to_vec(),
+        ..Item::new(kind, tag, Section::PreData)
+    };
+    let table = Item {
+        node: (1259, 4_000_000_000),
+        access_method: Some("other".to_owned()),
+        definition: "CREATE TABLE a ();".to_owned(),
+        drop: "DROP TABLE a;".to_owned(),
+        ..item("TABLE", "a", &[])
+    };
+    write_item(1, &table, &mut output).await.unwrap();
+    for (id, tag) in [(2, "a"), (3, "nothing")] {
+        let rows = Item {
+            copy: "COPY a FROM stdin;".to_owned(),
+            has_data: true,
+            ..item("TABLE DATA", tag, &[1])
+        };
+        write_item(id, &rows, &mut output).await.unwrap();
+    }
+    for (id, data) in [(2, big.as_slice()), (3, &[])] {
+        start_block(1, id, &mut output).await.unwrap();
+        let mut packer = Packer::new();
+        for part in data.chunks(100_001) {
+            packer.write(part, &mut output).await.unwrap();
+        }
+        packer.finish(&mut output).await.unwrap();
+    }
+    output.flush().await.unwrap();
+
+    let found = contents(&written.0).await.unwrap().unwrap();
+    assert_eq!(found.database.as_deref(), Some("Cửa \"hàng\""));
+    assert_eq!(found.created.as_deref(), Some("2026-12-31T23:59:58"));
+    assert_eq!(found.schemas, ["b\"é"]);
+    assert_eq!((found.tables, found.complete), (2, true));
+    let unpacked = unpack(&written.0, 999).await.unwrap();
+    assert_eq!(unpacked.len(), 2);
+    assert_eq!(unpacked[0], ("TABLE DATA a".to_owned(), big));
+    assert_eq!(unpacked[1].1, b"");
+
+    let mut source = pieces(&written.0, 100);
+    let mut input = Input::new(&mut source);
+    let mut header = Header::read(&mut input).await.unwrap();
+    let entry = header.next_entry(&mut input).await.unwrap().unwrap();
+    let entry = entry.decode().unwrap();
+    assert_eq!(
+        (entry.id, entry.oid, entry.has_data),
+        (1, 4_000_000_000, false)
+    );
+    assert_eq!(entry.definition, "CREATE TABLE a ();\n");
+    assert_eq!(entry.drop, "DROP TABLE a;\n");
+    assert_eq!(entry.access_method, "other");
+    let entry = header.next_entry(&mut input).await.unwrap().unwrap();
+    let entry = entry.decode().unwrap();
+    assert_eq!((entry.has_data, entry.dependencies), (true, vec![1]));
+    assert_eq!(entry.copy, "COPY a FROM stdin;\n");
 }

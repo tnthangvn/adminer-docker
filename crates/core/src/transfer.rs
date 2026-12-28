@@ -3,7 +3,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::{AppError, Filter, TablePath};
+use crate::{AppError, ErrorCode, Filter, TablePath};
 
 #[derive(Clone, Debug, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
@@ -127,11 +127,15 @@ pub enum ExportFormat {
     Csv,
     Tsv,
     Json,
+    Dump,
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ExportScope {
     pub schema: String,
+    #[serde(default)]
+    pub whole_database: bool,
     #[serde(default)]
     pub everything: bool,
     #[serde(default)]
@@ -156,6 +160,13 @@ pub struct ExportRequest {
     pub filters: Vec<Filter>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOut {
+    pub objects: Vec<String>,
+    pub large_objects: u64,
+}
+
 #[async_trait]
 pub trait ByteSource: Send {
     async fn next(&mut self) -> Result<Option<Bytes>, AppError>;
@@ -175,6 +186,10 @@ pub trait TransferDriver: Send + Sync {
         request: &ExportRequest,
         sink: &mut dyn ByteSink,
     ) -> Result<(), AppError>;
+
+    async fn left_out(&self, _: &str, _: &ExportScope) -> Result<LeftOut, AppError> {
+        Err(ErrorCode::RequestInvalid.into())
+    }
 
     async fn import_sql(
         &self,

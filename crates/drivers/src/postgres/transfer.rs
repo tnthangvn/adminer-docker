@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use ig_core::{
-    AppError, ArchiveContents, ByteSink, ByteSource, ExportRequest, ImportedRows, RowImport,
-    SqlImport, SqlImportReport, TablePath, TransferDriver,
+    AppError, ArchiveContents, ByteSink, ByteSource, ExportRequest, ExportScope, ImportedRows,
+    LeftOut, RowImport, SqlImport, SqlImportReport, TablePath, TransferDriver,
 };
 
 use super::{Postgres, archive, export, import, session::Session};
@@ -19,6 +19,13 @@ impl TransferDriver for Postgres {
         export::export(&session, request, sink).await?;
         session.close();
         Ok(())
+    }
+
+    async fn left_out(&self, database: &str, scope: &ExportScope) -> Result<LeftOut, AppError> {
+        let session = Session::open(self.link.for_database(database)).await?;
+        let left_out = export::left_out(&session, scope).await?;
+        session.close();
+        Ok(left_out)
     }
 
     async fn import_sql(

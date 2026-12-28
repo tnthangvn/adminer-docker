@@ -119,6 +119,10 @@ async fn serves_a_mysql_database() {
     let (status, csv) = call(&router, "POST", &path, &wanted.to_string()).await;
     assert_eq!((status, csv.as_str()), (200, "id,note\n1,ba\n2,bốn\n"));
 
+    wanted["format"] = "dump".into();
+    let answer = send("POST", &path, wanted.clone()).await;
+    assert_eq!(answer, (400, error_body("REQUEST.INVALID")));
+
     let schemas = format!("{database}/schemas");
     let answer = send("POST", &schemas, json!({ "name": "x" })).await;
     assert_eq!(answer, (422, error_body("CONNECTION.UNSUPPORTED")));

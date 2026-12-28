@@ -1,3 +1,4 @@
+import { useGetConnection } from "@/client/api/generated/connection/connection";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
 import { useListTables } from "@/client/api/generated/browse/browse";
@@ -7,6 +8,7 @@ import { useDatabaseName, usePlaceName } from "@/client/hooks/use-place-name";
 import { useExport } from "@/client/hooks/use-export";
 import type { SchemaAddress } from "@/client/paths";
 import { datedExportFileName } from "@/client/transfer/export-file-name";
+import { DumpNotes } from "@/ui/organisms/export-form/dump-notes";
 import { ExportForm, type ExportStatus } from "@/ui/organisms/export-form/export-form";
 import { RequestError } from "@/ui/organisms/request-error";
 import { Skeleton } from "@/ui/primitives/skeleton";
@@ -20,6 +22,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
   const state = useLocation().state as ExportPageState;
   const tables = useListTables(connectionId, database, schema);
   const hasSchemas = useHasSchemas(connectionId);
+  const canDump = useGetConnection(connectionId).data?.capabilities?.dump === true;
   const place = usePlaceName(address);
   const databaseName = useDatabaseName(address);
   const { bytes, saved, error, start, cancel } = useExport(connectionId, database);
@@ -61,6 +64,9 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
       tables={tables.data}
       initialTables={state?.tables}
       status={status}
+      dumpNotes={
+        canDump ? (scope) => <DumpNotes connectionId={connectionId} database={database} scope={scope} /> : undefined
+      }
       onExport={(request) => start(request, datedExportFileName(request, databaseName, new Date()))}
       onCancel={cancel}
     />

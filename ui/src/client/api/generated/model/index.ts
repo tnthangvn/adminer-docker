@@ -77,6 +77,7 @@ export * from './keyRename';
 export * from './keySearch';
 export * from './keyWrite';
 export * from './keyWriteMode';
+export * from './leftOut';
 export * from './newRow';
 export * from './newRowValues';
 export * from './newSchema';

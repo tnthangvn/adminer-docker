@@ -533,6 +533,7 @@ impl<'a> Plan<'a> {
             triggers: Vec::new(),
             partitions: Vec::new(),
             parents: Vec::new(),
+            inherits: Vec::new(),
         };
         for index in draft.indexes.iter().filter(|index| index.primary) {
             let usual_name = format!("{}_pkey", draft.name);

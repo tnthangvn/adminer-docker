@@ -7,15 +7,15 @@ use axum::{
 };
 use futures_util::stream;
 use ig_core::{
-    ArchiveAnswer, ErrorCode, ExportRequest, ImportedRows, RowImport, SqlImport, SqlImportReport,
-    TablePath,
+    ArchiveAnswer, ErrorCode, ExportRequest, ExportScope, ImportedRows, LeftOut, RowImport,
+    SqlImport, SqlImportReport, TablePath,
 };
 use utoipa::IntoResponses;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use super::actions::{
     export_tables::{self, ExportedFile},
-    import_rows, import_sql, read_archive,
+    import_rows, import_sql, list_left_out, read_archive,
 };
 use crate::{
     containers::connection::registry::Registry,
@@ -54,6 +54,7 @@ enum Refused {
 pub fn router() -> OpenApiRouter<Registry> {
     OpenApiRouter::new()
         .routes(routes!(export))
+        .routes(routes!(left_out))
         .routes(routes!(import))
         .routes(routes!(read_archive_contents))
         .routes(routes!(import_into_table))
@@ -102,6 +103,24 @@ pub fn attached(file: ExportedFile) -> impl IntoResponse {
         (CONTENT_DISPOSITION, attachment(&file.name)),
     ];
     (headers, Body::from_stream(chunks))
+}
+
+#[utoipa::path(
+    post,
+    path = "/connections/{connectionId}/databases/{database}/export/left-out",
+    operation_id = "listLeftOut",
+    tag = "Transfer",
+    params(("connectionId" = String, Path), ("database" = String, Path)),
+    request_body = ExportScope,
+    responses((status = 200, description = "What a .dump file will not have", body = LeftOut), Refused)
+)]
+async fn left_out(
+    State(registry): State<Registry>,
+    ApiPath((id, database)): ApiPath<(String, String)>,
+    ApiJson(scope): ApiJson<ExportScope>,
+) -> Result<Json<LeftOut>, ApiError> {
+    let left_out = list_left_out::run(&registry, &id, &database, &scope).await?;
+    Ok(Json(left_out))
 }
 
 #[utoipa::path(

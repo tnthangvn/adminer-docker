@@ -839,6 +839,134 @@
         }
       }
     },
+    "/api/connections/{connectionId}/databases/{database}/export/left-out": {
+      "post": {
+        "tags": [
+          "Transfer"
+        ],
+        "operationId": "listLeftOut",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "database",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportScope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What a .dump file will not have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeftOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host or origin not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Connection or table not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A sign-in step is needed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refused by the database, or the file cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Server unreachable or connection lost",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Server did not answer in time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connections/{connectionId}/databases/{database}/import": {
       "post": {
         "tags": [
@@ -7369,7 +7497,8 @@
           "sql",
           "csv",
           "tsv",
-          "json"
+          "json",
+          "dump"
         ]
       },
       "ExportRequest": {
@@ -7418,6 +7547,9 @@
             "items": {
               "$ref": "#/components/schemas/ExportedTable"
             }
+          },
+          "wholeDatabase": {
+            "type": "boolean"
           }
         }
       },
@@ -8096,6 +8228,26 @@
           "create",
           "replace"
         ]
+      },
+      "LeftOut": {
+        "type": "object",
+        "required": [
+          "objects",
+          "largeObjects"
+        ],
+        "properties": {
+          "largeObjects": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "NewRow": {
         "type": "object",

@@ -169,6 +169,13 @@ async fn moves_a_database_through_a_sql_file() {
     });
     let (status, answer) = send(&router, "POST", &path, filtered).await;
     assert_eq!((status, answer), (400, error_body("REQUEST.INVALID")));
+    let mut dump = export.clone();
+    dump["format"] = "dump".into();
+    let (status, answer) = send(&router, "POST", &path, dump).await;
+    assert_eq!((status, answer), (400, error_body("REQUEST.INVALID")));
+    let left_out = export["scope"].clone();
+    let (status, _) = send(&router, "POST", &format!("{path}/left-out"), left_out).await;
+    assert_eq!(status, 400);
     let (status, script) = call(&router, "POST", &path, &export.to_string()).await;
     assert_eq!(status, 200, "{script}");
     let path = format!("{target}/import?schema=-&stopOnError=true&transaction=true");

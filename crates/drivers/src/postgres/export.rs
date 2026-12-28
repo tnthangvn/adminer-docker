@@ -1,17 +1,18 @@
-use std::pin::Pin;
+use std::{collections::HashSet, pin::Pin};
 
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 use ig_core::{
     AppError, ByteSink, ErrorCode, ExportFormat, ExportRequest, ExportScope, ExportedTable, Filter,
-    TablePath,
+    LeftOut, TablePath,
 };
 use tokio_postgres::{CopyOutStream, types::Type};
 
 use super::{
+    archive,
     browse::collect,
     condition::{Values, where_filters},
-    contents::{self, Content, Part},
+    contents::{self, Content, Part, Reach},
     ddl::{self, Dependency},
     errors::while_querying,
     relation::Relation,
@@ -64,7 +65,7 @@ WHERE attrelid = $1 AND attnum > 0 AND NOT attisdropped AND attgenerated = ''
 ORDER BY attnum";
 
 const SEQUENCES: &str = "\
-SELECT quote_ident(n.nspname) || '.' || quote_ident(s.relname) AS path
+SELECT s.oid, n.nspname, s.relname, quote_ident(n.nspname) || '.' || quote_ident(s.relname) AS path
 FROM pg_class s
 JOIN pg_namespace n ON n.oid = s.relnamespace
 WHERE s.relkind = 'S' AND s.oid IN (
@@ -95,12 +96,72 @@ pub struct Member {
     pub has_data: bool,
 }
 
+pub struct Position {
+    pub oid: u32,
+    pub schema: String,
+    pub name: String,
+    pub statement: String,
+}
+
+struct Chosen<'a> {
+    reach: Reach<'a>,
+    members: Vec<Member>,
+}
+
+pub async fn left_out(session: &Session, scope: &ExportScope) -> Result<LeftOut, AppError> {
+    session.run(BEGIN).await?;
+    let Chosen { reach, members } = choose(session, scope).await?;
+    let left_out = archive::left_out(session, scope, &reach, &members).await?;
+    session.run("COMMIT").await?;
+    Ok(left_out)
+}
+
+async fn choose<'a>(session: &Session, scope: &'a ExportScope) -> Result<Chosen<'a>, AppError> {
+    let ExportScope { schema, tables, .. } = scope;
+    let (reach, members) = if scope.whole_database {
+        let mut members = Vec::new();
+        for schema in contents::all_schemas(session).await? {
+            let tables = contents::all_tables(session, &schema.name, &ANY_TABLE).await?;
+            members.extend(find_members(session, &schema.name, &tables).await?);
+        }
+        let mut known = HashSet::new();
+        members.retain(|member| known.insert(member.oid));
+        (Reach::Database, members)
+    } else if scope.everything {
+        let tables = contents::all_tables(session, schema, &ANY_TABLE).await?;
+        let members = find_members(session, schema, &tables).await?;
+        (Reach::Schema(schema), members)
+    } else {
+        (Reach::Tables, find_members(session, schema, tables).await?)
+    };
+    Ok(Chosen { reach, members })
+}
+
+async fn export_archive(
+    session: &Session,
+    request: &ExportRequest,
+    sink: &mut dyn ByteSink,
+) -> Result<(), AppError> {
+    let scope = &request.scope;
+    let Chosen { reach, members } = choose(session, scope).await?;
+    lock_tables(session, &members).await?;
+    let filters = written_filters(session, &scope.schema, &scope.tables, &request.filters).await?;
+    session.run(REFUSE_HIDDEN_ROWS).await?;
+    let mut output = Output::new(sink);
+    archive::write(session, &reach, &members, &filters, &mut output).await?;
+    output.flush().await?;
+    session.run("COMMIT").await
+}
+
 pub async fn export(
     session: &Session,
     request: &ExportRequest,
     sink: &mut dyn ByteSink,
 ) -> Result<(), AppError> {
     session.run(BEGIN).await?;
+    if request.format == ExportFormat::Dump {
+        return export_archive(session, request, sink).await;
+    }
     let ExportScope { schema, .. } = &request.scope;
     let is_script = request.format == ExportFormat::Sql;
     let everything = if request.scope.everything {
@@ -265,7 +326,7 @@ async fn write_json(
     output.write(end).await
 }
 
-async fn start_copy_out(
+pub async fn start_copy_out(
     session: &Session,
     copy: &str,
 ) -> Result<Pin<Box<CopyOutStream>>, AppError> {
@@ -273,7 +334,7 @@ async fn start_copy_out(
     rows.map(Box::pin).map_err(|error| while_querying(&error))
 }
 
-async fn next_row(rows: &mut Pin<Box<CopyOutStream>>) -> Result<Option<Bytes>, AppError> {
+pub async fn next_row(rows: &mut Pin<Box<CopyOutStream>>) -> Result<Option<Bytes>, AppError> {
     let row = rows.try_next().await;
     row.map_err(|error| while_querying(&error))
 }
@@ -288,7 +349,12 @@ async fn write_script(
     let ExportScope {
         schema, everything, ..
     } = &request.scope;
-    let contents = contents::read(session, everything.then_some(schema), members).await?;
+    let reach = if *everything {
+        Reach::Schema(schema)
+    } else {
+        Reach::Tables
+    };
+    let contents = contents::read(session, &reach, members).await?;
     let with_data = members.iter().filter(|m| m.has_data && m.is_stored());
     let with_data: Vec<_> = with_data.collect();
 
@@ -349,7 +415,7 @@ async fn write_script(
         .parts
         .iter()
         .filter_map(|part| match &part.content {
-            Content::Relation(relation) => Some(relation),
+            Content::Relation(relation) => Some(&**relation),
             _ => None,
         });
     let (views, tables): (Vec<_>, Vec<_>) =
@@ -377,11 +443,9 @@ async fn write_script(
         _ => None,
     });
     let sequences: Vec<_> = sequences.collect();
-    write_all(
-        sequence_positions(session, &oids, &sequences).await?,
-        output,
-    )
-    .await?;
+    for position in sequence_positions(session, &oids, &sequences).await? {
+        output.statement(&position.statement).await?;
+    }
 
     write_all(last, output).await?;
     for table in tables.iter().rev() {
@@ -433,7 +497,7 @@ async fn write_all(statements: Vec<String>, output: &mut Output<'_>) -> Result<(
     Ok(())
 }
 
-async fn copied_columns(session: &Session, table: u32) -> Result<String, AppError> {
+pub async fn copied_columns(session: &Session, table: u32) -> Result<String, AppError> {
     let rows = session
         .query_typed(COPIED_COLUMNS, &[(&table, Type::OID)])
         .await
@@ -442,11 +506,11 @@ async fn copied_columns(session: &Session, table: u32) -> Result<String, AppErro
     Ok(names.join(", "))
 }
 
-async fn sequence_positions(
+pub async fn sequence_positions(
     session: &Session,
     tables: &[u32],
     others: &[u32],
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Position>, AppError> {
     let rows = session
         .query_typed(
             SEQUENCES,
@@ -454,8 +518,16 @@ async fn sequence_positions(
         )
         .await
         .map_err(|error| while_querying(&error))?;
-    let mut statements = Vec::new();
-    for path in collect(&rows, |row| row.try_get::<_, String>("path"))? {
+    let mut positions = Vec::new();
+    let found = collect(&rows, |row| {
+        Ok((
+            row.try_get("oid")?,
+            row.try_get::<_, String>("nspname")?,
+            row.try_get::<_, String>("relname")?,
+            row.try_get::<_, String>("path")?,
+        ))
+    })?;
+    for (oid, schema, sequence, path) in found {
         let row = session
             .query_typed(&format!("SELECT last_value, is_called FROM {path}"), &[])
             .await
@@ -464,12 +536,15 @@ async fn sequence_positions(
             Ok((row.try_get::<_, i64>(0)?, row.try_get::<_, bool>(1)?))
         })? {
             let name = path.replace('\'', "''");
-            statements.push(format!(
-                "SELECT pg_catalog.setval('{name}', {value}, {is_called});"
-            ));
+            positions.push(Position {
+                oid,
+                schema: schema.clone(),
+                name: sequence.clone(),
+                statement: format!("SELECT pg_catalog.setval('{name}', {value}, {is_called});"),
+            });
         }
     }
-    Ok(statements)
+    Ok(positions)
 }
 
 #[cfg(test)]

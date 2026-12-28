@@ -2,10 +2,13 @@ mod support;
 
 use std::{fs, path::PathBuf, sync::Arc};
 
-use ig_core::{AppError, ErrorCode, ImportNoteKind, SqlDriver, SqlImport, SqlImportReport};
+use ig_core::{
+    AppError, ErrorCode, ExportFormat, ExportRequest, ExportScope, ExportedTable, ImportNoteKind,
+    SqlDriver, SqlImport, SqlImportReport,
+};
 use support::{
     Server,
-    dump::{Chunks, assert_same_dump, dump, in_container, run_in_container},
+    dump::{Chunks, Files, assert_same_dump, dump, dump_with, in_container, run_in_container},
 };
 use tokio_postgres::Client;
 
@@ -426,4 +429,250 @@ async fn other_files_are_told_apart() {
         "1"
     );
     server.drop_database(name).await;
+}
+
+const SOURCE: &str = include_str!("support/archives/source.sql");
+const SHOP: &str = include_str!("support/shop.sql");
+const WAREHOUSE: &str = include_str!("support/warehouse.sql");
+const FACTORY: &str = include_str!("support/factory.sql");
+const WHOLE_SQL: &str = include_str!("support/whole.sql");
+
+fn whole_database() -> ExportScope {
+    ExportScope {
+        schema: "public".to_owned(),
+        whole_database: true,
+        everything: false,
+        tables: Vec::new(),
+    }
+}
+
+async fn export(driver: &Arc<dyn SqlDriver>, database: &str, scope: ExportScope) -> Vec<u8> {
+    let request = ExportRequest {
+        scope,
+        format: ExportFormat::Dump,
+        gzip: false,
+        drop_existing: false,
+        filters: Vec::new(),
+    };
+    let mut files = Files::default();
+    driver.export(database, &request, &mut files).await.unwrap();
+    assert_eq!(files.0.len(), 1);
+    files.0.remove(0).1
+}
+
+async fn dump_without_owners(database: &str) -> String {
+    let dump = dump_with(&["--no-owner", "--no-acl"], database).await;
+    let lines = dump.lines().filter(|line| !line.starts_with("-- Name: "));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+async fn copy_old_pg_restore() -> &'static str {
+    let script = r#"set -e
+        id="$(docker create postgres:12-alpine)"
+        trap 'docker rm --force --volumes "$id" > /dev/null' EXIT
+        folder="$(mktemp --directory)"
+        docker cp --quiet --follow-link "$id:/usr/local/bin/pg_restore" "$folder/pg_restore"
+        docker cp --quiet --follow-link "$id:/usr/local/lib/libpq.so.5" "$folder/libpq.so.5"
+        docker exec "$TEST_POSTGRES_CONTAINER" rm -rf /tmp/pg12
+        docker cp --quiet "$folder" "$TEST_POSTGRES_CONTAINER:/tmp/pg12"
+        docker exec "$TEST_POSTGRES_CONTAINER" chmod -R a+rX /tmp/pg12
+        rm -r "$folder""#;
+    let output = tokio::process::Command::new("bash")
+        .args(["-c", script])
+        .output()
+        .await
+        .unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+    "LD_LIBRARY_PATH=/tmp/pg12 /tmp/pg12/pg_restore"
+}
+
+async fn restore_by(program: &str, options: &str, content: &[u8]) -> String {
+    let command = format!("{program} {options} --exit-on-error");
+    let output = run_in_container(&["sh", "-c", &command], content).await;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && errors.is_empty(),
+        "{command}: {errors}"
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[tokio::test]
+async fn exports_what_pg_restore_restores() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let [source, copy] = ["ig_dump_from", "ig_dump_to"];
+    let old = copy_old_pg_restore().await;
+    let version = restore_by(old, "--version", b"").await;
+    assert!(version.contains(" 12."), "{version}");
+    for (name, script) in [
+        ("source", SOURCE),
+        ("whole", WHOLE_SQL),
+        ("shop", SHOP),
+        ("warehouse", WAREHOUSE),
+        ("factory", FACTORY),
+    ] {
+        println!("{name}");
+        let client = server.create_database(source).await;
+        client.batch_execute(script).await.unwrap();
+        let driver = server.driver(source).await;
+        let expected = dump_without_owners(source).await;
+        let content = export(&driver, source, whole_database()).await;
+        let into = format!("--no-owner --dbname {copy}");
+        for program in ["pg_restore", old] {
+            println!("{program}");
+            let list = restore_by(program, "--list", &content).await;
+            assert!(list.contains("TOC Entries: "), "{list}");
+            server.create_database(copy).await;
+            restore_by(program, &into, &content).await;
+            assert_same_dump(&dump_without_owners(copy).await, &expected);
+            server.create_database(copy).await;
+            let program = format!("cat > /tmp/ours.dump; {program}");
+            let several = format!("{into} --jobs 3 /tmp/ours.dump");
+            restore_by(&program, &several, &content).await;
+            assert_same_dump(&dump_without_owners(copy).await, &expected);
+            let replace = format!("{into} --clean --if-exists /tmp/ours.dump");
+            restore_by(&program, &replace, &content).await;
+            assert_same_dump(&dump_without_owners(copy).await, &expected);
+        }
+        for transaction in [false, true] {
+            server.create_database(copy).await;
+            let driver = server.driver(copy).await;
+            for replace in [false, true] {
+                let options = SqlImport {
+                    transaction,
+                    replace,
+                    ..CLEAN
+                };
+                restore_cleanly(&driver, copy, &content, &options).await;
+                assert_same_dump(&dump_without_owners(copy).await, &expected);
+            }
+        }
+    }
+    server.drop_database(source).await;
+    server.drop_database(copy).await;
+}
+
+#[tokio::test]
+async fn exports_a_schema_and_tells_what_is_missing() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let [source, copy] = ["ig_dump_schema", "ig_dump_schema_copy"];
+    let client = server.create_database(source).await;
+    client.batch_execute(SOURCE).await.unwrap();
+    client
+        .batch_execute(
+            r#"CREATE PUBLICATION "tin tức" FOR TABLE parts.big;
+            CREATE OPERATOR parts.=== (FUNCTION = texteq, LEFTARG = text, RIGHTARG = text);
+            CREATE CAST (parts.address AS parts.state) WITH INOUT;
+            CREATE FOREIGN DATA WRAPPER far;
+            CREATE SERVER away FOREIGN DATA WRAPPER far;
+            CREATE USER MAPPING FOR postgres SERVER away;
+            CREATE FOREIGN TABLE parts.remote (id int) SERVER away;
+            CREATE TRUSTED LANGUAGE pltoo HANDLER plpgsql_call_handler;
+            ALTER DATABASE ig_dump_schema SET work_mem = '5MB';
+            COMMENT ON DATABASE ig_dump_schema IS 'x'"#,
+        )
+        .await
+        .unwrap();
+    let driver = server.driver(source).await;
+    let told = driver.left_out(source, &whole_database()).await.unwrap();
+    assert_eq!(told.large_objects, 0);
+    assert_eq!(
+        told.objects,
+        [
+            "cast (parts.address AS parts.state)",
+            "comment on database ig_dump_schema",
+            "foreign-data wrapper far",
+            "language pltoo",
+            "operator parts.===(pg_catalog.text,pg_catalog.text)",
+            "publication \"tin tức\"",
+            "rows of foreign table parts.remote",
+            "settings of database ig_dump_schema",
+            "user mapping for postgres on server away",
+        ]
+    );
+
+    let parts = ExportScope {
+        schema: "parts".to_owned(),
+        everything: true,
+        whole_database: false,
+        tables: Vec::new(),
+    };
+    let told = driver.left_out(source, &parts).await.unwrap();
+    assert_eq!(told.large_objects, 2);
+    let publication = "publication \"tin tức\" of table parts.big".to_owned();
+    assert!(told.objects.contains(&publication), "{told:?}");
+    client
+        .batch_execute(
+            "DROP FOREIGN TABLE parts.remote; DROP CAST (parts.address AS parts.state);
+            DROP OPERATOR parts.=== (text, text); DROP VIEW parts.a_last, parts.z_first, parts.grouped CASCADE",
+        )
+        .await
+        .unwrap();
+    let content = export(&driver, source, parts).await;
+    let only = ["--no-owner", "--no-acl", "--schema=parts"];
+    let expected = dump_with(&only, source).await;
+    server.create_database(copy).await;
+    let into = format!("--no-owner --dbname {copy}");
+    restore_by("pg_restore", &into, &content).await;
+    let actual = dump_with(&only, copy).await;
+    assert_same_dump(&actual, &expected);
+    server.drop_database(copy).await;
+    server.drop_database(source).await;
+}
+
+#[tokio::test]
+async fn exports_chosen_tables() {
+    let Some(server) = Server::from_env().await else {
+        return;
+    };
+    let [source, copy] = ["ig_dump_tables", "ig_dump_tables_copy"];
+    let client = server.create_database(source).await;
+    client.batch_execute(SOURCE).await.unwrap();
+    let driver = server.driver(source).await;
+    let table = |name: &str, structure, data| ExportedTable {
+        name: name.to_owned(),
+        structure,
+        data,
+    };
+    let scope = ExportScope {
+        schema: "parts".to_owned(),
+        whole_database: false,
+        everything: false,
+        tables: vec![
+            table("sale", true, true),
+            table("quick", true, false),
+            table("big", false, true),
+        ],
+    };
+    let told = driver.left_out(source, &scope).await.unwrap();
+    assert_eq!(told.objects, Vec::<String>::new());
+    let content = export(&driver, source, scope).await;
+    let to = server.create_database(copy).await;
+    to.batch_execute("CREATE SCHEMA parts; CREATE TABLE parts.big (id int, body text)")
+        .await
+        .unwrap();
+    let driver = server.driver(copy).await;
+    let report = restore_cleanly(&driver, copy, &content, &CLEAN).await;
+    assert_eq!(report.archive.unwrap().contents.tables, 5);
+    for (table, rows) in [("sale", 2), ("quick", 0), ("big", 300)] {
+        let rows_in = format!("SELECT count(*) FROM parts.{table}");
+        assert_eq!(count(&to, &rows_in).await, rows, "{table}");
+    }
+    let missing = ExportScope {
+        tables: vec![table("nothing", true, true)],
+        ..whole_database()
+    };
+    let missing = ExportScope {
+        whole_database: false,
+        ..missing
+    };
+    let error = driver.left_out(copy, &missing).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::TableNotFound);
+    server.drop_database(copy).await;
+    server.drop_database(source).await;
 }

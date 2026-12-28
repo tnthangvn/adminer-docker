@@ -15,6 +15,7 @@ const tables = [
 
 let exported: { body: unknown; signal?: AbortSignal | null }[];
 let archive: () => Response;
+let leftOut: (scope: unknown) => Response;
 let download: () => Response | Promise<Response>;
 let connection: { system: string; server: string };
 const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -29,8 +30,14 @@ vi.stubGlobal("fetch", async (url: string, { body, signal }: RequestInit) => {
     return download();
   }
   if (url === `${DATABASE}/archive`) return archive();
+  if (url === `${DATABASE}/export/left-out`) return leftOut(JSON.parse(String(body)));
   const answers: Record<string, unknown> = {
-    [ROOT]: { id: "k1", ...connection, username: "ann", capabilities: { sql: true, keys: false } },
+    [ROOT]: {
+      id: "k1",
+      ...connection,
+      username: "ann",
+      capabilities: { sql: true, keys: false, dump: connection.system === "postgresql" },
+    },
     [`${ROOT}/databases/main/schemas/main/tables`]: tables,
     [`${DATABASE}/schemas/public/tables`]: tables,
     [`${DATABASE}/schemas/public/graph`]: { tables: [], foreignKeys: [] },
@@ -142,6 +149,28 @@ test("an export cut off halfway fails and saves nothing", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("The export stopped partway");
   expect(screen.queryByText(/^Saved/)).toBeNull();
   expect(click).not.toHaveBeenCalled();
+});
+
+test("tells what a dump will not have before it is made", async () => {
+  const other = () => ({ objects: ["publication news"], largeObjects: 0 });
+  leftOut = vi.fn(() => Response.json(other()));
+  await open("export");
+  expect(leftOut).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "DUMP" }));
+  const notes = await screen.findByRole("region", { name: "Not in this file" });
+  await waitFor(() => expect(notes.textContent).toContain("publication news"));
+  expect(notes.textContent).toContain("Owners, privileges");
+  expect(leftOut).toHaveBeenLastCalledWith({ schema: "public", wholeDatabase: true });
+
+  leftOut = () => Response.json({ objects: [], largeObjects: 2 });
+  await user.click(screen.getByRole("button", { name: "Whole schema" }));
+  await waitFor(() => expect(notes.textContent).toContain("2 large objects. Only an export"));
+  expect(notes.textContent).not.toContain("publication news");
+
+  leftOut = () => Response.json({ error: { code: "CONNECTION.LOST", message: "" } }, { status: 502 });
+  await user.click(screen.getByRole("button", { name: "Chosen tables" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not check what else is left out.");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Export" }).disabled).toBe(false);
 });
 
 test("shows why an export was refused", async () => {

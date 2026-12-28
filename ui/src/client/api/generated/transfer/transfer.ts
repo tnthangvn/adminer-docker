@@ -18,9 +18,11 @@ import type {
   ArchiveAnswer,
   ErrorBody,
   ExportRequest,
+  ExportScope,
   ImportRowsParams,
   ImportSqlParams,
   ImportedRows,
+  LeftOut,
   SqlImportReport
 } from '../model';
 
@@ -191,6 +193,76 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getExportTablesMutationOptions(options), queryClient);
+    }
+    export const getListLeftOutUrl = (connectionId: string,
+    database: string,) => {
+
+
+
+
+  return `/api/connections/${encodeURIComponent(String(connectionId))}/databases/${encodeURIComponent(String(database))}/export/left-out`
+}
+
+export const listLeftOut = async (connectionId: string,
+    database: string,
+    exportScope: ExportScope, options?: Parameters<typeof request>[1]): Promise<LeftOut> => {
+
+  return request<LeftOut>(getListLeftOutUrl(connectionId,database),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(exportScope)
+  }
+);}
+
+
+
+
+
+export const getListLeftOutMutationKey = () => ['listLeftOut'] as const;
+
+export const getListLeftOutMutationOptions = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof listLeftOut>>, TError,ListLeftOutMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+): UseMutationOptions<Awaited<ReturnType<typeof listLeftOut>>, TError,ListLeftOutMutationVariables, TContext> => {
+
+const mutationKey = getListLeftOutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof listLeftOut>>, ListLeftOutMutationVariables> = (props) => {
+          const {connectionId,database,data} = props ?? {};
+
+          return  listLeftOut(connectionId,database,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ListLeftOutMutationResult = NonNullable<Awaited<ReturnType<typeof listLeftOut>>>
+    export type ListLeftOutMutationBody = ExportScope
+    export type ListLeftOutMutationError = ErrorType<ErrorBody>
+    export type ListLeftOutMutationVariables = {connectionId: string;database: string;data: ExportScope}
+
+    export const useListLeftOut = <TError = ErrorType<ErrorBody>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof listLeftOut>>, TError,ListLeftOutMutationVariables, TContext>, request?: SecondParameter<typeof request>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof listLeftOut>>,
+        TError,
+        ListLeftOutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getListLeftOutMutationOptions(options), queryClient);
     }
     export const getImportSqlUrl = (connectionId: string,
     database: string,

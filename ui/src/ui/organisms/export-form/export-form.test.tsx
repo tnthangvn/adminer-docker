@@ -1,6 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { ExportScope } from "@/client/api/generated/model";
 import "@/client/i18n";
 import { ExportForm, type ExportFormProps } from "@/ui/organisms/export-form/export-form";
 import type { ExportTable } from "@/ui/organisms/export-form/export-request";
@@ -88,6 +89,44 @@ describe("ExportForm", () => {
         scope: { schema: "public", tables: [{ name: "vessel", structure: false, data: true }] },
       }),
     );
+  });
+
+  it("offers a dump only where one can be made, of the whole database first", async () => {
+    setup();
+    expect(screen.queryByRole("button", { name: "DUMP" })).toBeNull();
+    cleanup();
+
+    const dumpNotes = vi.fn((scope: ExportScope) => <p>notes for {JSON.stringify(scope)}</p>);
+    const { user, onExport } = setup({ dumpNotes });
+    expect(screen.queryByRole("button", { name: "Whole database" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Compress with gzip" }));
+    expect(dumpNotes).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "DUMP" }));
+    expect(screen.getByRole("button", { name: "Whole database" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(dumpNotes).toHaveBeenLastCalledWith({ schema: "public", wholeDatabase: true });
+    await user.click(start());
+    const rest = { format: "dump", gzip: false, dropExisting: false };
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", wholeDatabase: true }, ...rest });
+
+    await user.click(screen.getByRole("button", { name: "Whole schema" }));
+    await user.click(start());
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", everything: true }, ...rest });
+
+    await user.click(screen.getByRole("button", { name: "Chosen tables" }));
+    await user.click(screen.getByRole("checkbox", { name: "Data of cargo" }));
+    expect(screen.queryByRole("checkbox", { name: "Data of open_cargo" })).toBeNull();
+    await user.click(start());
+    const tables = [
+      { name: "vessel", structure: true, data: true },
+      { name: "cargo", structure: true, data: false },
+      { name: "open_cargo", structure: true, data: false },
+    ];
+    expect(onExport).toHaveBeenLastCalledWith({ scope: { schema: "public", tables }, ...rest });
+
+    await user.click(screen.getByRole("button", { name: "Whole database" }));
+    await user.click(screen.getByRole("button", { name: "SQL" }));
+    expect(screen.getByRole("button", { name: "Whole schema" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("needs at least one table", async () => {

@@ -1,10 +1,14 @@
 mod block;
+mod catalog;
+mod dump;
 mod input;
 mod restore;
 #[cfg(test)]
 mod tests;
 mod toc;
+mod write;
 
+pub use dump::{left_out, write};
 pub use restore::restore;
 pub use toc::read_contents;
 

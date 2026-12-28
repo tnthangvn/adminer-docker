@@ -83,7 +83,12 @@ pub async fn declare_inherited_columns(client: &Client) {
 }
 
 pub async fn dump(database: &str) -> String {
-    let dump = in_container(&["pg_dump", "--dbname", database], "").await;
+    dump_with(&[], database).await
+}
+
+pub async fn dump_with(options: &[&str], database: &str) -> String {
+    let command = [&["pg_dump"], options, &["--dbname", database]].concat();
+    let dump = in_container(&command, "").await;
     let lines = dump.lines().filter(|line| !line.contains("restrict "));
     let lines = lines.map(|line| match line.split_once(" CONSTRAINT ") {
         Some((column, rest)) if rest.contains("_not_null NOT NULL") => {

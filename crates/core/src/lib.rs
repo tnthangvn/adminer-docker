@@ -42,6 +42,6 @@ pub use system::{Capabilities, System};
 pub use transfer::{
     ArchiveAnswer, ArchiveContents, ArchiveReport, ByteSink, ByteSource, ExportFormat,
     ExportRequest, ExportScope, ExportedTable, ImportNote, ImportNoteKind, ImportProgress,
-    ImportedRows, RowFormat, RowImport, RowImportMode, SqlImport, SqlImportError, SqlImportReport,
-    TransferDriver,
+    ImportedRows, LeftOut, RowFormat, RowImport, RowImportMode, SqlImport, SqlImportError,
+    SqlImportReport, TransferDriver,
 };

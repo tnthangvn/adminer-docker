@@ -45,6 +45,7 @@ fn request(schema: &str, tables: &[&str], format: ExportFormat) -> ExportRequest
     ExportRequest {
         scope: ExportScope {
             schema: schema.to_owned(),
+            whole_database: false,
             everything: false,
             tables: tables.collect(),
         },

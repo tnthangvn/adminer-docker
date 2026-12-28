@@ -32,9 +32,11 @@
     "done": "Saved {{name}}, {{size}}.",
     "failed": "The export did not finish",
     "scope": "What to export",
+    "database": "Whole database",
     "everything": "Whole schema",
     "everythingDatabase": "Whole database",
     "chosen": "Chosen tables",
+    "databaseHint": "Every schema with its tables, data, views, functions, sequences, types and triggers, as well as extensions, event triggers and large objects.",
     "everythingHint": "Tables with their data, views, functions, sequences, types and triggers.",
     "everythingDatabaseHint": "All tables with their data, views, triggers and the other definitions in this database.",
     "everyTableHint": "The data of every table. Views are not included.",
@@ -42,7 +44,18 @@
     "leftOut": "Anything that cannot be exported, such as owners and permissions, is listed at the top of the file.",
     "leftOutDatabase": "Anything that cannot be exported is listed at the top of the file.",
     "cut": "The export stopped partway, so no file was saved. Please try again.",
-    "notSaved": "The file could not be saved. Check the free space and the folder, then try again."
+    "notSaved": "The file could not be saved. Check the free space and the folder, then try again.",
+    "dump": {
+      "about": "A compressed file that this app or pg_restore 12 and newer can restore.",
+      "missing": "Not in this file",
+      "always": "Owners, privileges, roles and tablespaces.",
+      "objects": "These objects in the database:",
+      "largeObjects_one": "{{value}} large object. Only an export of the whole database has it.",
+      "largeObjects_other": "{{value}} large objects. Only an export of the whole database has them.",
+      "checking": "Checking what else is left out…",
+      "nothingElse": "Nothing else is left out.",
+      "notChecked": "Could not check what else is left out. {{reason}}"
+    }
   },
   "import": {
     "menu": "Import",

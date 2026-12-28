@@ -32,9 +32,11 @@
     "done": "Đã lưu {{name}}, {{size}}.",
     "failed": "Chưa export xong",
     "scope": "Phần cần export",
+    "database": "Cả database",
     "everything": "Cả schema",
     "everythingDatabase": "Cả database",
     "chosen": "Chọn bảng",
+    "databaseHint": "Mọi schema kèm bảng, dữ liệu, view, hàm, sequence, kiểu dữ liệu và trigger, cùng extension, event trigger và large object.",
     "everythingHint": "Các bảng kèm dữ liệu, view, hàm, sequence, kiểu dữ liệu và trigger.",
     "everythingDatabaseHint": "Mọi bảng kèm dữ liệu, view, trigger và các định nghĩa khác trong database này.",
     "everyTableHint": "Dữ liệu của mọi bảng, không gồm view.",
@@ -42,7 +44,18 @@
     "leftOut": "Phần không export được, như chủ sở hữu và quyền, được liệt kê ở đầu file.",
     "leftOutDatabase": "Phần không export được sẽ được liệt kê ở đầu file.",
     "cut": "Export dừng giữa chừng nên không có file nào được lưu. Vui lòng thử lại.",
-    "notSaved": "Không lưu được file. Hãy kiểm tra dung lượng trống và thư mục rồi thử lại."
+    "notSaved": "Không lưu được file. Hãy kiểm tra dung lượng trống và thư mục rồi thử lại.",
+    "dump": {
+      "about": "File đã nén, khôi phục được bằng ứng dụng này hoặc pg_restore từ bản 12.",
+      "missing": "Không có trong file này",
+      "always": "Chủ sở hữu, quyền, role và tablespace.",
+      "objects": "Các đối tượng sau trong database:",
+      "largeObjects_one": "{{value}} large object. Chỉ khi export cả database mới có.",
+      "largeObjects_other": "{{value}} large object. Chỉ khi export cả database mới có.",
+      "checking": "Đang kiểm tra phần còn thiếu…",
+      "nothingElse": "Ngoài ra không thiếu gì.",
+      "notChecked": "Không kiểm tra được phần còn thiếu. {{reason}}"
+    }
   },
   "import": {
     "menu": "Import",
