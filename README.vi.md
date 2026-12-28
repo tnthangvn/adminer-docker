@@ -11,9 +11,9 @@ Với PostgreSQL, MySQL, MariaDB và SQLite, bạn có thể:
 - xem, lọc và sửa dữ liệu,
 - tạo bảng và sửa cấu trúc bảng,
 - xem quan hệ giữa các bảng trên sơ đồ,
-- chạy SQL,
+- chạy SQL, có chọn database hay không đều được (với SQLite thì luôn chạy trong file đang mở),
 - import và export,
-- xoá database (trừ SQLite).
+- tạo và xoá database (trừ SQLite).
 
 Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy lệnh.
 
@@ -327,7 +327,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 
 | Mục | Cần biết |
 | --- | --- |
-| Chưa có màn riêng, hãy dùng trang SQL | Tạo, đổi tên database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
+| Chưa có màn riêng, hãy dùng trang SQL | Đổi tên database. Xem và dừng tiến trình. Tạo, sửa view, trigger, CHECK, function, procedure, sequence, kiểu và event. User và quyền. Biến và trạng thái server. Chép, check, repair bảng. Gom nhóm dòng. Sửa hoặc xoá mọi dòng khớp bộ lọc |
 | Sửa cấu trúc bảng | Chưa có ô cho engine, collation, phân vùng, giá trị auto increment kế tiếp, thứ tự cột, và index FULLTEXT, SPATIAL, partial. Hãy dùng trang SQL |
 | Chưa có | Nhân bản nhiều dòng một lần. Chọn giá trị khoá ngoại từ danh sách. So sánh các dòng. Sửa nhiều ô rồi lưu một lần. Import file nằm trên server. Export nhiều database một lần, export XML hoặc bz2. Link đăng nhập điền sẵn thông tin |
 | Không hỗ trợ | Database khác, plugin, image Docker, ngôn ngữ khác ngoài tiếng Anh và tiếng Việt |
@@ -367,7 +367,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | Cửa sổ hoặc trình duyệt không tự mở | Tự mở đường link được in ra |
 | "Key của SSH host này đã thay đổi" | Hỏi người quản lý host vì sao. Nếu đúng là có thay đổi, xoá key cũ bằng `ssh-keygen -R your-host`, hoặc `ssh-keygen -R '[your-host]:2222'` khi port khác 22 |
 | "Không tải được các kết nối đã lưu" | Chép lại đúng file `master.key`, hoặc chọn **Bắt đầu lại** |
-| PostgreSQL báo database "is being accessed by other users" khi đổi tên, hoặc khi xoá ở trang SQL | Ứng dụng vẫn đang mở database đó. Để xoá, hãy dùng danh sách database: ứng dụng sẽ đóng các kết nối của chính nó trước. Để đổi tên, hãy đăng xuất, đăng nhập lại rồi chạy câu lệnh từ database khác |
+| PostgreSQL báo database "is being accessed by other users" khi đổi tên hoặc xoá ở trang SQL | Ứng dụng tự đóng các kết nối đang rảnh của mình trước khi chạy câu lệnh như vậy, nên lỗi này nghĩa là chương trình khác đang mở database đó, hoặc bạn còn câu lệnh đang chạy ở đó. Cũng không đổi tên hay xoá được chính database mà câu lệnh đang chạy trên đó: hãy mở **Chạy SQL** ở danh sách database rồi chọn database khác. Muốn xoá bằng được thì xoá từ danh sách, ở đó có thể đóng cả kết nối của người khác |
 | Script cài báo checksum sai | Chưa có gì được cài. Hãy chạy lại. Nếu vẫn bị, hãy [tạo issue](https://github.com/tnthangvn/adminer-docker/issues) |
 
 ## Chuyển từ image Docker
