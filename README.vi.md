@@ -104,13 +104,13 @@ Chạy lại lệnh cài, rồi [tắt ứng dụng](#chạy) và mở lại. N�
 Muốn cài một phiên bản cụ thể, trên Linux và macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.2.0
+curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.sh | sh -s -- --version 1.3.0
 ```
 
 Trên Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.2.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Gỡ cài đặt
