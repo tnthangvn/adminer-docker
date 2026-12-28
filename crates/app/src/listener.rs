@@ -2,11 +2,40 @@ use std::{
     error::Error,
     io::{self, ErrorKind},
     net::IpAddr,
+    time::Duration,
 };
 
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, time::sleep};
 
 const DEFAULT_PORT: u16 = 7432;
+const PAUSE: Duration = Duration::from_millis(100);
+
+pub async fn bind_again(
+    address: IpAddr,
+    kept_port: Option<u16>,
+    requested_port: Option<u16>,
+) -> Result<TcpListener, Box<dyn Error>> {
+    if let Some(port) = kept_port
+        && let Ok(listener) = TcpListener::bind((address, port)).await
+    {
+        return Ok(listener);
+    }
+    bind(address, requested_port).await
+}
+
+pub fn share(listener: TcpListener) -> io::Result<(TcpListener, TcpListener)> {
+    let listener = listener.into_std()?;
+    let copy = TcpListener::from_std(listener.try_clone()?)?;
+    Ok((TcpListener::from_std(listener)?, copy))
+}
+
+pub async fn refuse_connections(listener: &TcpListener) {
+    loop {
+        if listener.accept().await.is_err() {
+            sleep(PAUSE).await;
+        }
+    }
+}
 
 pub async fn bind(
     address: IpAddr,
@@ -70,6 +99,40 @@ mod tests {
         let error = bind(LOCALHOST, Some(port)).await.unwrap_err();
 
         assert!(error.to_string().contains("already in use"));
+    }
+
+    #[tokio::test]
+    async fn a_restart_keeps_its_port_when_it_is_still_free() {
+        let (before, port) = busy_port().await;
+        let (other, taken) = busy_port().await;
+        drop(before);
+
+        let kept = bind_again(LOCALHOST, Some(port), Some(0)).await.unwrap();
+        assert_eq!(kept.local_addr().unwrap().port(), port);
+
+        let moved = bind_again(LOCALHOST, Some(taken), Some(0)).await.unwrap();
+        assert_ne!(moved.local_addr().unwrap().port(), taken);
+        let requested = Some(other.local_addr().unwrap().port());
+        assert!(bind_again(LOCALHOST, Some(taken), requested).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_shared_port_stays_taken_and_answers_nobody() {
+        use tokio::{io::AsyncReadExt, net::TcpStream};
+
+        let (listener, port) = busy_port().await;
+        let (first, second) = share(listener).unwrap();
+        drop(first);
+
+        assert!(bind(LOCALHOST, Some(port)).await.is_err());
+        let visit = async {
+            let mut stream = TcpStream::connect((LOCALHOST, port)).await.unwrap();
+            stream.read(&mut [0]).await.unwrap_or(0)
+        };
+        tokio::select! {
+            () = refuse_connections(&second) => unreachable!(),
+            received = visit => assert_eq!(received, 0),
+        }
     }
 
     #[tokio::test]

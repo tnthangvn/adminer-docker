@@ -1,7 +1,9 @@
 mod access_token;
+mod detached;
 mod environment;
 mod listener;
 mod network;
+mod next_start;
 mod password;
 mod running;
 mod window;
@@ -10,6 +12,7 @@ use std::{
     env,
     error::Error,
     ffi::OsString,
+    future::pending,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -18,9 +21,13 @@ use std::{
 
 use clap::{Args, Parser, Subcommand};
 use ig_server::{LaunchCode, Local, NetworkAccess, ServerConfig, Store};
-use running::Running;
+use next_start::NextStart;
+use running::{Restarted, Running, Stop};
 use rust_embed::RustEmbed;
+use tokio::{net::TcpListener, sync::watch};
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const STILL_WORKING: &str = "The app that is running is still working. It changes to the new version when that work is done.";
 const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 #[derive(Parser)]
@@ -103,6 +110,8 @@ impl ServerArgs {
 enum Command {
     #[command(about = "Stop the app that is running")]
     Quit,
+    #[command(about = "Restart the app that is running, to use a new version")]
+    Restart,
     #[command(about = "Print the OpenAPI document as JSON")]
     Openapi,
 }
@@ -112,26 +121,37 @@ enum Command {
 #[allow_missing = true]
 struct UiDist;
 
-fn main() -> ExitCode {
-    let password = environment::take(password::VARIABLE);
-    let token = environment::take(access_token::VARIABLE);
-    run(Cli::parse(), password, token)
+struct Given {
+    password: Option<OsString>,
+    token: Option<OsString>,
+    kept_port: Option<OsString>,
 }
 
-#[tokio::main]
-async fn run(cli: Cli, password: Option<OsString>, token: Option<OsString>) -> ExitCode {
-    let result = match cli.command {
-        Some(Command::Quit) => quit().await,
-        Some(Command::Openapi) => print_openapi(),
-        None => serve(cli.server, password, token).await,
+fn main() -> ExitCode {
+    let given = Given {
+        password: environment::take(password::VARIABLE),
+        token: environment::take(access_token::VARIABLE),
+        kept_port: environment::take(next_start::PORT_VARIABLE),
     };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
+    match run(Cli::parse(), given) {
+        Ok(None) => ExitCode::SUCCESS,
+        Ok(Some(next)) => next.run(),
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::FAILURE
         }
     }
+}
+
+#[tokio::main]
+async fn run(cli: Cli, given: Given) -> Result<Option<NextStart>, Box<dyn Error>> {
+    match cli.command {
+        Some(Command::Quit) => quit().await?,
+        Some(Command::Restart) => restart().await?,
+        Some(Command::Openapi) => print_openapi()?,
+        None => return serve(cli.server, given).await,
+    }
+    Ok(None)
 }
 
 fn print_openapi() -> Result<(), Box<dyn Error>> {
@@ -153,20 +173,93 @@ async fn quit() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+async fn restart() -> Result<(), Box<dyn Error>> {
+    let config_dir = config_dir()?;
+    match running::restart(&config_dir).await? {
+        Restarted::NotRunning => println!("Adminer Instrument is not running."),
+        Restarted::Now(version) => {
+            println!("Adminer Instrument {version} is running now.");
+            if version != VERSION {
+                println!(
+                    "It was started from another file than this one, which is version {VERSION}."
+                );
+            }
+        }
+        Restarted::WhenWorkIsDone => println!("{STILL_WORKING}"),
+        Restarted::TooOld => replace_old_app(&config_dir).await?,
+    }
+    Ok(())
+}
+
+async fn replace_old_app(config_dir: &Path) -> Result<(), Box<dyn Error>> {
+    let program = env::current_exe()?;
+    running::quit(config_dir)
+        .await
+        .map_err(|error| format!("{error}. When it has stopped, start it again"))?;
+    detached::start(&program, &["--no-open".into()]).map_err(|error| {
+        format!("the old version has stopped, the new one cannot start: {error}")
+    })?;
+    let link = running::link(config_dir)
+        .await
+        .ok_or("the old version has stopped, but the new one did not start. Start it yourself")?;
+    println!("Adminer Instrument {VERSION} is running now, at {link}");
+    println!(
+        "The old version could not hand over its options, such as --port or --listen. If you used any, stop the app and start it with them again."
+    );
+    println!("Stop it with: adminer-instrument quit");
+    if window::is_in_front_of_the_user() {
+        open_browser(config_dir, &link);
+    } else {
+        println!("The link works once, within a minute. For a new one, run: adminer-instrument");
+        if let Some(port) = port_of(&link) {
+            println!(
+                "To open it from another machine, first run there: ssh -L {port}:127.0.0.1:{port} you@this-machine"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn port_of(link: &str) -> Option<u16> {
+    let (_, address) = link.split_once("://")?;
+    let (host, _) = address.split_once('/')?;
+    host.parse().ok().map(|address: SocketAddr| address.port())
+}
+
 async fn until_stopped(
-    running: Option<Arc<Running>>,
+    running: Option<&Running>,
     link: impl Fn() -> Result<String, Box<dyn Error>>,
-) {
-    let quit = async {
+) -> Stop {
+    let asked = async {
         match running {
-            Some(running) => running.until_quit(link).await,
-            None => std::future::pending().await,
+            Some(running) => running.until_stopped(link).await,
+            None => pending().await,
         }
     };
     tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
-        () = quit => {}
+        _ = tokio::signal::ctrl_c() => Stop::Quit,
+        stop = asked => stop,
     }
+}
+
+async fn wait_for_restart(
+    listener: TcpListener,
+    running: Option<&Running>,
+    stop: &watch::Sender<Option<Stop>>,
+) {
+    let mut first = stop.subscribe();
+    let first = first.wait_for(Option::is_some).await.map(|stop| *stop);
+    if !matches!(first, Ok(Some(Stop::Restart))) {
+        drop(listener);
+        return pending().await;
+    }
+    let change_of_mind = async {
+        loop {
+            let next = until_stopped(running, || Err("the app is restarting".into())).await;
+            stop.send_replace(Some(next));
+        }
+    };
+    tokio::join!(listener::refuse_connections(&listener), change_of_mind);
 }
 
 fn open_browser(config_dir: &Path, link: &str) {
@@ -178,35 +271,52 @@ fn open_browser(config_dir: &Path, link: &str) {
     }
 }
 
-async fn serve(
-    args: ServerArgs,
-    password: Option<OsString>,
-    token: Option<OsString>,
-) -> Result<(), Box<dyn Error>> {
-    let config_dir = config_dir()?;
-    let running = Running::claim(&config_dir)
+async fn claim(config_dir: &Path) -> Option<Arc<Running>> {
+    Running::claim(config_dir)
         .await
         .unwrap_or_else(|error| {
             eprintln!("Another start of the app will not find this one ({error}).");
             None
         })
-        .map(Arc::new);
-    let as_usual = args.is_default() && password.is_none() && token.is_none();
-    if running.is_none()
-        && as_usual
-        && let Some(link) = running::link(&config_dir).await
-    {
-        println!("Adminer Instrument is already running at {link}");
-        open_browser(&config_dir, &link);
-        return Ok(());
+        .map(Arc::new)
+}
+
+async fn link_of_running_app(config_dir: &Path) -> Option<String> {
+    let version = running::version(config_dir).await?;
+    if !version.is_empty() && version != VERSION {
+        match running::restart(config_dir).await {
+            Ok(Restarted::WhenWorkIsDone) => {
+                println!("{STILL_WORKING}");
+                return None;
+            }
+            Ok(_) => {}
+            Err(error) => eprintln!("Could not restart version {version} ({error})."),
+        }
     }
-    let network = args.network_access(password)?;
-    let token = access_token::given_or_random(token)?;
+    running::link(config_dir).await
+}
+
+async fn serve(args: ServerArgs, given: Given) -> Result<Option<NextStart>, Box<dyn Error>> {
+    let config_dir = config_dir()?;
+    let mut running = claim(&config_dir).await;
+    let as_usual = args.is_default() && given.password.is_none() && given.token.is_none();
+    if running.is_none() && as_usual {
+        if let Some(link) = link_of_running_app(&config_dir).await {
+            println!("Adminer Instrument is already running at {link}");
+            open_browser(&config_dir, &link);
+            return Ok(None);
+        }
+        running = claim(&config_dir).await;
+    }
+    let kept_port = next_start::kept_port(given.kept_port);
+    let network = args.network_access(given.password.clone())?;
+    let token = access_token::given_or_random(given.token)?;
     let home = env::home_dir().ok_or("cannot find the home folder")?;
     let code = access_token::random()?;
     let launch_code = LaunchCode::new(code.clone());
-    let listener = listener::bind(args.listen, args.port).await?;
+    let listener = listener::bind_again(args.listen, kept_port, args.port).await?;
     let port = listener.local_addr()?.port();
+    let (listener, kept_listener) = listener::share(listener)?;
     let link_host = SocketAddr::new(args.link_host(), port);
     let url = move |fragment: String| format!("http://{link_host}/#{fragment}");
     println!(
@@ -220,7 +330,7 @@ async fn serve(
     let store = Store::new(config_dir.clone());
     let router = ig_server::build_router(ServerConfig {
         port,
-        token,
+        token: token.clone(),
         launch_code: Some(launch_code.clone()),
         network,
         assets: |path| UiDist::get(path).map(|file| file.data),
@@ -228,7 +338,7 @@ async fn serve(
         ssh: Local::from_env(home),
     });
 
-    if !args.no_open {
+    if !args.no_open && kept_port.is_none() {
         open_browser(&config_dir, &url(format!("code={code}")));
     }
 
@@ -238,11 +348,32 @@ async fn serve(
         Ok(url(format!("code={code}")))
     };
 
+    let stop = watch::Sender::new(None);
+    let first_stop = {
+        let (stop, running) = (stop.clone(), running.clone());
+        async move {
+            let first = until_stopped(running.as_deref(), new_link).await;
+            stop.send_replace(Some(first));
+        }
+    };
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service)
-        .with_graceful_shutdown(until_stopped(running.clone(), new_link))
-        .await?;
-    Ok(())
+    let server = axum::serve(listener, service).with_graceful_shutdown(first_stop);
+    tokio::select! {
+        result = server.into_future() => result?,
+        () = wait_for_restart(kept_listener, running.as_deref(), &stop) => {}
+    }
+    if *stop.borrow() != Some(Stop::Restart) {
+        return Ok(None);
+    }
+    Ok(running
+        .as_deref()
+        .and_then(Running::program)
+        .map(|program| NextStart {
+            program: program.to_owned(),
+            port,
+            token,
+            password: given.password,
+        }))
 }
 
 fn print_network_notice(args: &ServerArgs, port: u16) {
@@ -307,6 +438,48 @@ mod tests {
             let cli = Cli::parse_from([&["adminer-instrument"], args].concat());
             assert!(!cli.server.is_default(), "{args:?}");
         }
+    }
+
+    #[test]
+    fn finds_the_port_in_a_link() {
+        for (link, port) in [
+            ("http://127.0.0.1:7432/#code=once", Some(7432)),
+            ("http://[::1]:7511/#code=once", Some(7511)),
+            ("http://127.0.0.1/", None),
+            ("", None),
+        ] {
+            assert_eq!(port_of(link), port, "{link}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_restart_can_still_become_a_quit() {
+        let dir = tempfile::tempdir().unwrap();
+        let running = Running::claim(dir.path()).await.unwrap().unwrap();
+        let listener = TcpListener::bind((LOCALHOST, 0)).await.unwrap();
+        let stop = watch::Sender::new(Some(Stop::Restart));
+        let mut changes = stop.subscribe();
+
+        tokio::select! {
+            () = wait_for_restart(listener, Some(&running), &stop) => unreachable!(),
+            _ = running::quit(dir.path()) => panic!("the app still runs"),
+            stop = changes.wait_for(|stop| *stop == Some(Stop::Quit)) => assert!(stop.is_ok()),
+        }
+    }
+
+    #[tokio::test]
+    async fn quit_gives_the_port_back_at_once() {
+        let listener = TcpListener::bind((LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let stop = watch::Sender::new(Some(Stop::Quit));
+
+        tokio::select! {
+            biased;
+            () = wait_for_restart(listener, None, &stop) => unreachable!(),
+            () = tokio::task::yield_now() => {}
+        }
+
+        assert!(TcpListener::bind(address).await.is_ok());
     }
 
     #[test]

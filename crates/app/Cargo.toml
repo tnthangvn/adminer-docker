@@ -14,7 +14,7 @@ ig-server.workspace = true
 open.workspace = true
 rust-embed.workspace = true
 subtle.workspace = true
-tokio = { workspace = true, features = ["io-util", "time"] }
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
 
 [dev-dependencies]
 tempfile.workspace = true

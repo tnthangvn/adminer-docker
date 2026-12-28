@@ -4,11 +4,11 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
-    thread,
 };
 
 use ig_server::folder;
+
+use crate::detached;
 
 const FOLDER: &str = "window";
 const LINUX_NAMES: [&str; 10] = [
@@ -66,6 +66,19 @@ pub fn open(config_dir: &Path, link: &str) -> bool {
     )
 }
 
+pub fn is_in_front_of_the_user() -> bool {
+    is_local_screen(Platform::current(), |name| env::var_os(name))
+}
+
+fn is_local_screen(platform: Platform, variable: impl Fn(&str) -> Option<OsString>) -> bool {
+    let set = |name: &str| variable(name).filter(|value| !value.is_empty());
+    set("SSH_CONNECTION").is_none() && has_display(platform, set)
+}
+
+fn has_display(platform: Platform, set: impl Fn(&str) -> Option<OsString>) -> bool {
+    platform != Platform::Linux || set("DISPLAY").is_some() || set("WAYLAND_DISPLAY").is_some()
+}
+
 fn open_on(
     platform: Platform,
     variable: impl Fn(&str) -> Option<OsString>,
@@ -78,7 +91,7 @@ fn open_on(
     let Some(profile) = prepare_profile(config_dir) else {
         return false;
     };
-    start(&browser, &arguments(platform, &profile, link)).is_ok()
+    detached::start(&browser, &arguments(platform, &profile, link)).is_ok()
 }
 
 fn find(
@@ -95,7 +108,7 @@ fn candidates(platform: Platform, variable: impl Fn(&str) -> Option<OsString>) -
     let set = |name: &str| variable(name).filter(|value| !value.is_empty());
     match platform {
         Platform::Linux => {
-            if set("DISPLAY").is_none() && set("WAYLAND_DISPLAY").is_none() {
+            if !has_display(platform, set) {
                 return Vec::new();
             }
             let path = set("PATH").unwrap_or_default();
@@ -199,22 +212,6 @@ fn arguments(platform: Platform, profile: &Path, link: &str) -> Vec<OsString> {
     arguments
 }
 
-fn start(browser: &Path, arguments: &[OsString]) -> io::Result<()> {
-    let mut command = Command::new(browser);
-    command
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0000_0208);
-    let mut child = command.spawn()?;
-    thread::spawn(move || child.wait());
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use std::env::join_paths;
@@ -240,6 +237,27 @@ mod tests {
         find(platform, variables(values), |path| {
             there.iter().any(|one| one == path)
         })
+    }
+
+    #[test]
+    fn knows_when_nobody_would_see_a_window() {
+        let screen =
+            |platform, values: &[(&str, OsString)]| is_local_screen(platform, variables(values));
+        let display = ("DISPLAY", OsString::from(":0"));
+        let remote = (
+            "SSH_CONNECTION",
+            OsString::from("192.0.2.1 50000 192.0.2.2 22"),
+        );
+
+        assert!(screen(Platform::Linux, std::slice::from_ref(&display)));
+        assert!(screen(
+            Platform::Linux,
+            &[("WAYLAND_DISPLAY", "wayland-0".into())]
+        ));
+        assert!(!screen(Platform::Linux, &[("DISPLAY", OsString::new())]));
+        assert!(!screen(Platform::Linux, &[display, remote.clone()]));
+        assert!(screen(Platform::MacOs, &[]));
+        assert!(!screen(Platform::MacOs, std::slice::from_ref(&remote)));
     }
 
     #[test]

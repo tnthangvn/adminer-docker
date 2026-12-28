@@ -1,9 +1,10 @@
 use std::{
+    env,
     error::Error,
     fs::File,
     io::{self, ErrorKind},
     net::Ipv4Addr,
-    path::Path,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -21,15 +22,33 @@ const LOCK: &str = "running.lock";
 const NOTE: &str = "running";
 const OPEN: &str = "open";
 const QUIT: &str = "quit";
+const RESTART: &str = "restart";
+const VERSION: &str = "version";
+const RESTARTING: &str = "restarting";
 const LONGEST_REQUEST: u64 = 256;
 const ANSWER_TIME: Duration = Duration::from_secs(2);
 const START_TIME: Duration = Duration::from_secs(3);
 const STOP_TIME: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_millis(100);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stop {
+    Quit,
+    Restart,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Restarted {
+    NotRunning,
+    Now(String),
+    WhenWorkIsDone,
+    TooOld,
+}
+
 pub struct Running {
     listener: TcpListener,
     secret: String,
+    program: Option<PathBuf>,
     _lock: File,
 }
 
@@ -46,18 +65,23 @@ impl Running {
         Ok(Some(Self {
             listener,
             secret,
+            program: env::current_exe().ok(),
             _lock: lock,
         }))
     }
 
-    pub async fn until_quit(&self, link: impl Fn() -> Result<String, Box<dyn Error>>) {
+    pub fn program(&self) -> Option<&Path> {
+        self.program.as_deref()
+    }
+
+    pub async fn until_stopped(&self, link: impl Fn() -> Result<String, Box<dyn Error>>) -> Stop {
         loop {
             let Ok((stream, _)) = self.listener.accept().await else {
                 sleep(PAUSE).await;
                 continue;
             };
-            if let Ok(Ok(true)) = timeout(ANSWER_TIME, self.answer(stream, &link)).await {
-                return;
+            if let Ok(Ok(Some(stop))) = timeout(ANSWER_TIME, self.answer(stream, &link)).await {
+                return stop;
             }
         }
     }
@@ -66,36 +90,95 @@ impl Running {
         &self,
         mut stream: TcpStream,
         link: impl Fn() -> Result<String, Box<dyn Error>>,
-    ) -> Result<bool, Box<dyn Error>> {
+    ) -> Result<Option<Stop>, Box<dyn Error>> {
         let mut request = String::new();
         BufReader::new((&mut stream).take(LONGEST_REQUEST))
             .read_line(&mut request)
             .await?;
         let (secret, wish) = request.trim_end().split_once(' ').unwrap_or_default();
         if !bool::from(secret.as_bytes().ct_eq(self.secret.as_bytes())) {
-            return Ok(false);
+            return Ok(None);
         }
         match wish {
             OPEN => {
                 let link = link().map_err(|error| error.to_string())?;
                 stream.write_all(link.as_bytes()).await?;
             }
-            QUIT => return Ok(true),
+            QUIT => return Ok(Some(Stop::Quit)),
+            RESTART if self.program().is_some_and(Path::is_file) => {
+                stream.write_all(RESTARTING.as_bytes()).await?;
+                return Ok(Some(Stop::Restart));
+            }
+            RESTART => {
+                stream
+                    .write_all(b"the file of the app that is running is gone")
+                    .await?;
+            }
+            VERSION => {
+                stream
+                    .write_all(env!("CARGO_PKG_VERSION").as_bytes())
+                    .await?;
+            }
             _ => {}
         }
-        Ok(false)
+        Ok(None)
     }
 }
 
 pub async fn link(dir: &Path) -> Option<String> {
+    first_answer(dir, OPEN, |link| !link.is_empty()).await
+}
+
+pub async fn version(dir: &Path) -> Option<String> {
+    first_answer(dir, VERSION, |_| true).await
+}
+
+async fn first_answer(dir: &Path, wish: &str, is_enough: impl Fn(&str) -> bool) -> Option<String> {
     let deadline = Instant::now() + START_TIME;
     loop {
-        match ask(dir, OPEN).await {
-            Ok(link) if !link.is_empty() => return Some(link),
+        match ask(dir, wish).await {
+            Ok(answer) if is_enough(&answer) => return Some(answer),
             _ if Instant::now() >= deadline => return None,
             _ => sleep(PAUSE).await,
         }
     }
+}
+
+pub async fn restart(dir: &Path) -> Result<Restarted, Box<dyn Error>> {
+    restart_within(dir, STOP_TIME).await
+}
+
+async fn restart_within(dir: &Path, limit: Duration) -> Result<Restarted, Box<dyn Error>> {
+    let deadline = Instant::now() + limit;
+    let before = loop {
+        if is_free(dir)? {
+            return Ok(Restarted::NotRunning);
+        }
+        let note = folder::read(&dir.join(NOTE))?;
+        match ask(dir, RESTART).await {
+            Ok(answer) if answer == RESTARTING => break note,
+            Ok(answer) if answer.is_empty() => return Ok(Restarted::TooOld),
+            Ok(answer) => return Err(answer.into()),
+            Err(_) if Instant::now() >= deadline => {
+                return Err(
+                    "the app that is running does not answer, it may still be working".into(),
+                );
+            }
+            Err(_) => sleep(PAUSE).await,
+        }
+    };
+    while Instant::now() < deadline {
+        sleep(PAUSE).await;
+        if folder::read(&dir.join(NOTE))? != before
+            && let Ok(version) = ask(dir, VERSION).await
+        {
+            return Ok(Restarted::Now(version));
+        }
+    }
+    if is_free(dir)? {
+        return Err("the app has stopped, but it did not start again".into());
+    }
+    Ok(Restarted::WhenWorkIsDone)
 }
 
 pub async fn quit(dir: &Path) -> Result<bool, Box<dyn Error>> {
@@ -158,7 +241,7 @@ mod tests {
 
         assert!(Running::claim(dir.path()).await.unwrap().is_none());
         tokio::select! {
-            () = first.until_quit(give_link) => panic!("nobody asked to quit"),
+            _ = first.until_stopped(give_link) => panic!("nobody asked to quit"),
             link = link(dir.path()) => assert_eq!(link.as_deref(), Some(LINK)),
         }
     }
@@ -169,9 +252,10 @@ mod tests {
         assert!(!quit(dir.path()).await.unwrap());
         let app = Running::claim(dir.path()).await.unwrap().unwrap();
 
-        let stop = async move { app.until_quit(give_link).await };
-        let ((), stopped) = tokio::join!(stop, quit(dir.path()));
+        let stop = async move { app.until_stopped(give_link).await };
+        let (stop, stopped) = tokio::join!(stop, quit(dir.path()));
 
+        assert_eq!(stop, Stop::Quit);
         assert!(stopped.unwrap());
         assert!(!quit(dir.path()).await.unwrap());
         assert!(Running::claim(dir.path()).await.unwrap().is_some());
@@ -187,6 +271,8 @@ mod tests {
                 "quit\n",
                 " quit\n",
                 "wrong quit\n",
+                "wrong restart\n",
+                "wrong version\n",
                 "GET / HTTP/1.1\r\n",
                 "\n",
             ] {
@@ -201,8 +287,136 @@ mod tests {
         };
 
         tokio::select! {
-            () = app.until_quit(give_link) => panic!("a stranger stopped the app"),
+            _ = app.until_stopped(give_link) => panic!("a stranger stopped the app"),
             () = strangers => {}
+        }
+    }
+
+    const LIMIT: Duration = Duration::from_millis(1500);
+
+    async fn claimed(dir: &Path) -> Running {
+        Running::claim(dir).await.unwrap().unwrap()
+    }
+
+    #[tokio::test]
+    async fn tells_its_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = claimed(dir.path()).await;
+
+        tokio::select! {
+            _ = app.until_stopped(give_link) => panic!("nobody asked to stop"),
+            version = version(dir.path()) => {
+                assert_eq!(version.as_deref(), Some(env!("CARGO_PKG_VERSION")));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn restart_waits_until_the_next_app_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = claimed(dir.path()).await;
+        let apps = async {
+            assert_eq!(app.until_stopped(give_link).await, Stop::Restart);
+            assert_eq!(app.program(), env::current_exe().ok().as_deref());
+            drop(app);
+            claimed(dir.path()).await.until_stopped(give_link).await
+        };
+
+        let restarted = tokio::select! {
+            _ = apps => panic!("nobody asked the next app to stop"),
+            restarted = restart_within(dir.path(), LIMIT) => restarted.unwrap(),
+        };
+
+        assert_eq!(
+            restarted,
+            Restarted::Now(env!("CARGO_PKG_VERSION").to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn restart_starts_nothing_when_nothing_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let restarted = restart_within(dir.path(), LIMIT).await.unwrap();
+        assert_eq!(restarted, Restarted::NotRunning);
+        assert!(!dir.path().join(NOTE).exists());
+
+        drop(claimed(dir.path()).await);
+        let restarted = restart_within(dir.path(), LIMIT).await.unwrap();
+        assert_eq!(restarted, Restarted::NotRunning);
+    }
+
+    #[tokio::test]
+    async fn an_app_that_is_working_is_left_alone_and_can_still_be_told_to_quit() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = claimed(dir.path()).await;
+        let (work_is_done, work) = tokio::sync::oneshot::channel();
+        let working = async move {
+            assert_eq!(app.until_stopped(give_link).await, Stop::Restart);
+            assert_eq!(app.until_stopped(give_link).await, Stop::Restart);
+            assert_eq!(app.until_stopped(give_link).await, Stop::Quit);
+            work.await.unwrap();
+        };
+        let user = async {
+            for _ in 0..2 {
+                let restarted = restart_within(dir.path(), LIMIT).await.unwrap();
+                assert_eq!(restarted, Restarted::WhenWorkIsDone);
+            }
+            assert!(ask(dir.path(), QUIT).await.is_ok());
+            work_is_done.send(()).unwrap();
+        };
+
+        tokio::join!(working, user);
+        assert!(is_free(dir.path()).unwrap());
+    }
+
+    #[tokio::test]
+    async fn restart_tells_when_the_app_does_not_come_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = claimed(dir.path()).await;
+        let stop = async move { app.until_stopped(give_link).await };
+
+        let (_, restarted) = tokio::join!(stop, restart_within(dir.path(), LIMIT));
+
+        assert!(restarted.unwrap_err().to_string().contains("did not start"));
+    }
+
+    #[tokio::test]
+    async fn an_app_without_its_file_refuses_to_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = claimed(dir.path()).await;
+        app.program = Some(dir.path().join("deleted"));
+
+        tokio::select! {
+            _ = app.until_stopped(give_link) => panic!("the app must keep running"),
+            restarted = restart_within(dir.path(), LIMIT) => {
+                assert!(restarted.unwrap_err().to_string().contains("is gone"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_app_that_does_not_know_restart_is_too_old() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = claimed(dir.path()).await;
+        let old_app = async {
+            loop {
+                let (mut stream, _) = app.listener.accept().await.unwrap();
+                let mut request = String::new();
+                BufReader::new(&mut stream)
+                    .read_line(&mut request)
+                    .await
+                    .unwrap();
+            }
+        };
+
+        tokio::select! {
+            () = old_app => {}
+            (restarted, version) = async {
+                (restart_within(dir.path(), LIMIT).await, version(dir.path()).await)
+            } => {
+                assert_eq!(restarted.unwrap(), Restarted::TooOld);
+                assert_eq!(version.as_deref(), Some(""));
+            }
         }
     }
 
