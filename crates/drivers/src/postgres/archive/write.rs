@@ -1,3 +1,4 @@
+use chrono::{Datelike, NaiveDateTime, Timelike};
 use flate2::{Compress, Compression as Level, FlushCompress, Status};
 use ig_core::{AppError, ErrorCode};
 
@@ -7,13 +8,14 @@ const VERSION: [u8; 3] = [1, 14, 0];
 const INTEGER_SIZE: u8 = 4;
 const OFFSET_SIZE: u8 = 8;
 const CUSTOM_FORMAT: u8 = 1;
+const DAYLIGHT_SAVING_UNKNOWN: i32 = -1;
 const LEVEL: u32 = 6;
 const PART_BYTES: usize = 64 * 1024;
 const OFFSET_NOT_SET: u8 = 1;
 const OFFSET_NO_DATA: u8 = 3;
 
 pub struct Start<'a> {
-    pub time: [i32; 6],
+    pub time: NaiveDateTime,
     pub database: &'a str,
     pub server_version: &'a str,
     pub entries: usize,
@@ -72,10 +74,19 @@ pub async fn write_start(start: &Start<'_>, output: &mut Output<'_>) -> Result<(
     bytes.extend(VERSION);
     bytes.extend([INTEGER_SIZE, OFFSET_SIZE, CUSTOM_FORMAT]);
     bytes.extend(integer(LEVEL as i32));
-    let [year, month, day, hour, minute, second] = start.time;
-    for part in [second, minute, hour, day, month - 1, year - 1900, 0] {
-        bytes.extend(integer(part));
+    let time = start.time;
+    let parts = [
+        time.second(),
+        time.minute(),
+        time.hour(),
+        time.day(),
+        time.month0(),
+    ];
+    for part in parts {
+        bytes.extend(integer(part as i32));
     }
+    bytes.extend(integer(time.year() - 1900));
+    bytes.extend(integer(DAYLIGHT_SAVING_UNKNOWN));
     push_text(&mut bytes, Some(start.database))?;
     push_text(&mut bytes, Some(start.server_version))?;
     let program = concat!("Adminer Instrument ", env!("CARGO_PKG_VERSION"));

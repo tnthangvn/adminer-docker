@@ -658,7 +658,11 @@ async fn exports_chosen_tables() {
         .unwrap();
     let driver = server.driver(copy).await;
     let report = restore_cleanly(&driver, copy, &content, &CLEAN).await;
-    assert_eq!(report.archive.unwrap().contents.tables, 5);
+    let contents = report.archive.unwrap().contents;
+    assert_eq!(contents.tables, 5);
+    let created: chrono::NaiveDateTime = contents.created.unwrap().parse().unwrap();
+    let age = chrono::Local::now().naive_local() - created;
+    assert!((0..60).contains(&age.num_seconds()), "{created}");
     for (table, rows) in [("sale", 2), ("quick", 0), ("big", 300)] {
         let rows_in = format!("SELECT count(*) FROM parts.{table}");
         assert_eq!(count(&to, &rows_in).await, rows, "{table}");

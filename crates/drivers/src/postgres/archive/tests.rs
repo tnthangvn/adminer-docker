@@ -361,7 +361,7 @@ async fn reads_back_what_was_written() {
     let mut written = Written::default();
     let mut output = Output::new(&mut written);
     let start = Start {
-        time: [2026, 12, 31, 23, 59, 58],
+        time: "2026-12-31T23:59:58".parse().unwrap(),
         database: "Cửa \"hàng\"",
         server_version: "17.2",
         entries: 3,

@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 
+use chrono::Local;
 use ig_core::{AppError, ErrorCode, ExportScope, LeftOut};
 use tokio_postgres::types::Type;
 
@@ -27,11 +28,7 @@ const LARGE_OBJECT_PART: i32 = 1024 * 1024;
 const USUAL_ACCESS_METHOD: &str = "heap";
 const END_OF_ROWS: &[u8] = b"\\.\n\n\n";
 const START: &str = "\
-SELECT current_database()::text, current_setting('server_version'), ARRAY[
-    date_part('year', localtimestamp), date_part('month', localtimestamp),
-    date_part('day', localtimestamp), date_part('hour', localtimestamp),
-    date_part('minute', localtimestamp), floor(date_part('second', localtimestamp))
-]::integer[]";
+SELECT current_database()::text, current_setting('server_version')";
 
 const DATABASE: &str = "\
 SELECT oid, format('CREATE DATABASE %I WITH TEMPLATE = template0 ENCODING = %L%s;', datname,
@@ -683,16 +680,12 @@ impl Archive {
         output: &mut Output<'_>,
     ) -> Result<(), AppError> {
         let found = select(session, START, &[], |row| {
-            Ok((
-                row.try_get::<_, String>(0)?,
-                row.try_get::<_, String>(1)?,
-                row.try_get::<_, Vec<i32>>(2)?,
-            ))
+            Ok((row.try_get::<_, String>(0)?, row.try_get::<_, String>(1)?))
         });
-        let (database, server_version, time) = found.await?.pop().ok_or(ErrorCode::Unexpected)?;
+        let (database, server_version) = found.await?.pop().ok_or(ErrorCode::Unexpected)?;
         let extra = large_objects.count + large_objects.comments;
         let start = Start {
-            time: time.try_into().map_err(|_| ErrorCode::Unexpected)?,
+            time: Local::now().naive_local(),
             database: &database,
             server_version: &server_version,
             entries: self.items.len() + extra.unsigned_abs() as usize,
