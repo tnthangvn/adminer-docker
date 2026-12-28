@@ -153,7 +153,7 @@ fn sessions_of_cut() -> String {
 }
 
 fn only_postgres() -> Value {
-    json!([{ "name": "postgres" }])
+    json!([{ "name": "postgres", "isProtected": true }])
 }
 
 #[tokio::test]
