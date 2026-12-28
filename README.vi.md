@@ -10,7 +10,7 @@ Với PostgreSQL, MySQL, MariaDB và SQLite, bạn có thể:
 
 - xem, lọc và sửa dữ liệu,
 - tạo bảng và sửa cấu trúc bảng,
-- xem quan hệ giữa các bảng trên sơ đồ,
+- xem quan hệ giữa các bảng trên sơ đồ: mỗi quan hệ một màu, trỏ vào đường nối để dò theo, bấm vào bảng để chỉ xem các bảng liên quan tới nó,
 - chạy SQL,
 - import và export,
 - xoá database (trừ SQLite).
