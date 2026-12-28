@@ -83,6 +83,15 @@ test("a click chooses, closes the list and returns to the field", async () => {
   await waitFor(() => expect(document.activeElement).toBe(trigger()));
 });
 
+test("a second click on the field closes the list", async () => {
+  render(<Rule />);
+  await user.click(trigger());
+  expect(document.getElementById(trigger().getAttribute("aria-controls")!)?.contains(search())).toBe(true);
+  await user.click(trigger());
+  await closed();
+  expect(trigger().getAttribute("aria-expanded")).toBe("false");
+});
+
 test("an empty choice can be chosen again", async () => {
   render(<Rule />);
   await user.click(trigger());
