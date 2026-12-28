@@ -21,6 +21,8 @@ Với Redis, bạn có thể xem và sửa key, đặt thời hạn và chạy l
 
 Có bản cho Linux x64 và arm64, macOS chạy chip Apple, và Windows x64. File cho Linux nặng khoảng 15 MB, không cần thư viện nào của hệ thống, lúc rảnh dùng khoảng 11 MB RAM.
 
+Bản phát hành được build trên máy Linux x64, nên từ 1.4.0 chỉ có file cho Linux x64. Trên các hệ khác, hãy cài [bản 1.3.0](#nâng-cấp).
+
 ### Linux và macOS
 
 ```sh
@@ -122,7 +124,7 @@ curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packa
 Trên Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.4.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Gỡ cài đặt
@@ -358,7 +360,7 @@ Các phiên bản khác có thể vẫn dùng được, nhưng chưa được th
 | SQLite | Không có chế độ chỉ đọc. Ứng dụng không tạo file mới, và chỉ mở file trên máy đang chạy ứng dụng, không mở qua SSH |
 | Redis | Không sửa được giá trị dài hơn 64 KB. Message trong stream chỉ thêm và xoá được, không sửa được. Ứng dụng không đi theo key sang server khác của Redis Cluster |
 | SSH | Không hỗ trợ `Match exec` trong `~/.ssh/config`: ứng dụng bỏ qua khối đó và báo trong terminal. Không dùng được với host hỏi mã dùng một lần |
-| Windows và macOS | GitHub build các file này, chạy thử và chạy các test không cần server database, có cả SQLite. Chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
+| Linux arm64, Windows và macOS | File mới nhất là của bản 1.3.0. File cho Windows và macOS chưa có người dùng thử. Gặp lỗi thì [báo giúp](https://github.com/tnthangvn/adminer-docker/issues) |
 | Biểu tượng trên macOS | Chưa có. Hãy chạy ứng dụng trong terminal |
 | Trình duyệt | Đã thử với Chromium. Firefox, Safari và điện thoại thật thì chưa thử |
 

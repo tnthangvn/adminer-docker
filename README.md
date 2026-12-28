@@ -21,6 +21,8 @@ With Redis you can browse and edit keys, set when they expire, and run commands.
 
 There are builds for Linux x64 and arm64, macOS on Apple silicon, and Windows x64. The Linux file is about 15 MB, needs no library from the system, and uses about 11 MB of memory when idle.
 
+Releases are built on a Linux x64 machine, so from 1.4.0 on they have the Linux x64 file only. On the other systems, install [version 1.3.0](#upgrade).
+
 ### Linux and macOS
 
 ```sh
@@ -122,7 +124,7 @@ curl -fsSL https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packa
 On Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.4.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/tnthangvn/adminer-docker/main/packaging/install.ps1))) -Version 1.3.0
 ```
 
 ## Uninstall
@@ -358,7 +360,7 @@ Other versions may work, but have not been tried.
 | SQLite | There is no read-only mode. The app does not create new files, and opens files only on the machine it runs on, not through SSH |
 | Redis | Values longer than 64 KB cannot be edited. Messages in a stream can be added and removed, not changed. The app does not follow keys to other servers of a Redis Cluster |
 | SSH | `Match exec` in `~/.ssh/config` is not supported: the app skips that block and says so in the terminal. Hosts that ask for a one-time code do not work |
-| Windows and macOS | GitHub builds these files, starts them and runs the tests that need no database server, SQLite included. No person has used them yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
+| Linux arm64, Windows and macOS | The last files are those of 1.3.0. No person has used the Windows and macOS files yet. Please [report problems](https://github.com/tnthangvn/adminer-docker/issues) |
 | Icon on macOS | There is none yet. Start the app in the terminal |
 | Browsers | Tested in Chromium. Firefox, Safari and real phones have not been tried |
 

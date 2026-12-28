@@ -109,7 +109,7 @@ test-db: ## Run the database and SSH tests against temporary containers
 	@crates/tunnel/tests/with-ssh.sh cargo test --locked --package ig-tunnel --package ig-server --test ssh
 
 .PHONY: check
-check: fmt-check lint test api-check ## Run everything CI runs
+check: fmt-check lint test api-check ## Run the format, lint, test and API checks
 
 .PHONY: precommit
 precommit: ## Run check when the staged files belong to the Rust app
