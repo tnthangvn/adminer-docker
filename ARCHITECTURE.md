@@ -6,7 +6,7 @@ One Rust program serves a JSON API and the built React interface. It listens on 
 
 | Path | What is there |
 | --- | --- |
-| `crates/app` | The program: options, address and port, access token and password, opening the app in a browser window of its own (`window.rs`), finding the app that is already running, the embedded `ui/dist` |
+| `crates/app` | The program: options, address and port, access token and password, opening the app in a browser window of its own (`window.rs`), finding the app that is already running (`running.rs`), restarting it as a new version (`next_start.rs`), the embedded `ui/dist` |
 | `crates/server/src/engine` | Router, access check, password sessions and the limit on wrong passwords, `Host` and `Origin` check, errors to JSON, OpenAPI document |
 | `crates/server/src/containers` | One folder per feature: `routes.rs` for the API, `actions/` with one use case per file, `tasks/` for shared steps |
 | `crates/drivers` | One module and one Cargo feature per database: `postgres`, `mysql` (also MariaDB), `sqlite`, `redis` (also Valkey). Shared parts are next to them: `transfer.rs` for import and export, `tls.rs`, `address.rs`, `common.rs` |
@@ -42,4 +42,4 @@ One Rust program serves a JSON API and the built React interface. It listens on 
 | `make test-db` | Tests with real databases and SSH in temporary containers, needs Docker |
 | `make build` | The static Linux file in `dist/` |
 | `make licenses` | The licences of the parts from others, in `dist/THIRD-PARTY-LICENSES.txt` |
-| `python3 packaging/test_install.py` | Test the install script with a temporary home folder |
+| `python3 packaging/test_install.py` | Test the install script with a temporary home folder. With `--binary target/debug/adminer-instrument` on Linux also that a running app is switched |

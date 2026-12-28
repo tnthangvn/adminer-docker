@@ -99,7 +99,19 @@ The files are not signed with a paid certificate, so your system may warn you ab
 
 ## Upgrade
 
-Run the install command again, then [stop the app](#run) and start it again. If you installed by hand, download the new file and do the same steps again. Your saved profiles stay.
+Run the install command again. Your saved profiles stay.
+
+If the app is running, the script switches it to the new version. The app first finishes what it is doing, such as an import. Then it starts again with the same options, on the same port and with the same link, so an open window keeps working. If the work takes long, the script does not wait for it: the app changes when the work is done.
+
+Version 1.3.0 and older cannot do this. The script stops such an app and starts the new version without the options you gave, such as `--port`. If you used any, [stop the app](#run) and start it with them again. A [service](#as-a-service-on-linux) keeps its options.
+
+If you installed by hand, download the new file, do the same steps again, and run:
+
+```sh
+adminer-instrument restart
+```
+
+On Windows, stop the app before you replace its file, then start it again.
 
 To install a chosen version, on Linux and macOS:
 
@@ -154,13 +166,14 @@ With Chrome, Chromium, Edge, Brave or Vivaldi installed, the app opens in a wind
 
 Without one of them, the app opens in your default browser. That is also what happens with Firefox or Safari only, with a browser installed as a snap or a flatpak (which cannot use a hidden folder such as this one), and on Linux without a display. To use your usual browser anyway, open the link printed in the terminal.
 
-If the app is already running, also [as a service](#as-a-service-on-linux), the icon and `adminer-instrument` without options open that one instead of starting a second one. With any of the options for starting the app, such as `--port`, a new one starts.
+If the app is already running, also [as a service](#as-a-service-on-linux), the icon and `adminer-instrument` without options open that one instead of starting a second one. If it is another version, it restarts first, so that a new file is used. With any of the options for starting the app, such as `--port`, a new one starts.
 
-The link contains an access token, which is new each time the app starts. Do not share it.
+The link contains an access token, which is new each time you start the app. Do not share it.
 
 | Option | What it does |
 | --- | --- |
 | `quit` | Stop the app that is running |
+| `restart` | Restart the app that is running, to use a new version. It keeps its options, port and link |
 | `--port 8000` | Use this port. Without it the app uses 7432, or a free port when 7432 is busy |
 | `--no-open` | Do not open the browser, only print the link |
 | `--listen 0.0.0.0` | Let [other machines](#use-it-from-other-machines) open the app. Without it the app uses 127.0.0.1 |
@@ -284,7 +297,7 @@ sudo loginctl enable-linger "$USER"
 ```
 
 - See its messages: `journalctl --user -u adminer-instrument`
-- After an upgrade: `systemctl --user restart adminer-instrument`
+- After an upgrade: the install script restarts the service. If you installed by hand, run `systemctl --user restart adminer-instrument`. This does not wait for running work, so do it when no import or long query is running.
 - Before you uninstall: `systemctl --user disable --now adminer-instrument`, then delete the service file and the password file.
 
 ### Behind a reverse proxy

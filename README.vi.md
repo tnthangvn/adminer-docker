@@ -99,7 +99,19 @@ Các file chưa được ký bằng chứng chỉ trả phí, nên hệ điều 
 
 ## Nâng cấp
 
-Chạy lại lệnh cài, rồi [tắt ứng dụng](#chạy) và mở lại. Nếu bạn cài bằng tay thì tải file mới và làm lại các bước đó. Các profile đã lưu vẫn còn.
+Chạy lại lệnh cài. Các profile đã lưu vẫn còn.
+
+Nếu ứng dụng đang chạy, script chuyển nó sang phiên bản mới. Ứng dụng làm xong việc đang làm trước, ví dụ một lần import. Sau đó nó chạy lại với cùng các tuỳ chọn, cùng port và cùng đường link, nên cửa sổ đang mở vẫn dùng được. Nếu việc đó lâu thì script không chờ: ứng dụng tự chuyển khi làm xong.
+
+Phiên bản 1.3.0 trở về trước chưa làm được như vậy. Script tắt ứng dụng cũ và chạy phiên bản mới mà không có các tuỳ chọn bạn đã đặt, ví dụ `--port`. Nếu có dùng tuỳ chọn, hãy [tắt ứng dụng](#chạy) rồi chạy lại kèm các tuỳ chọn đó. [Dịch vụ](#chạy-như-dịch-vụ-trên-linux) thì vẫn giữ tuỳ chọn.
+
+Nếu bạn cài bằng tay thì tải file mới, làm lại các bước đó, rồi chạy:
+
+```sh
+adminer-instrument restart
+```
+
+Trên Windows, hãy tắt ứng dụng trước khi thay file, rồi mở lại.
 
 Muốn cài một phiên bản cụ thể, trên Linux và macOS:
 
@@ -154,13 +166,14 @@ Máy có Chrome, Chromium, Edge, Brave hoặc Vivaldi thì ứng dụng mở tro
 
 Không có trình duyệt nào trong số đó thì ứng dụng mở trong trình duyệt mặc định. Máy chỉ có Firefox hoặc Safari, trình duyệt cài bằng snap hoặc flatpak (không dùng được thư mục ẩn như thư mục này), hay Linux không có màn hình cũng vậy. Muốn dùng trình duyệt thường ngày thì mở đường link được in ra terminal.
 
-Nếu ứng dụng đang chạy sẵn, kể cả [như dịch vụ](#chạy-như-dịch-vụ-trên-linux), thì biểu tượng và lệnh `adminer-instrument` không kèm tuỳ chọn sẽ mở ứng dụng đó, không chạy thêm cái thứ hai. Kèm bất kỳ tuỳ chọn nào để chạy ứng dụng, ví dụ `--port`, thì một ứng dụng mới được chạy.
+Nếu ứng dụng đang chạy sẵn, kể cả [như dịch vụ](#chạy-như-dịch-vụ-trên-linux), thì biểu tượng và lệnh `adminer-instrument` không kèm tuỳ chọn sẽ mở ứng dụng đó, không chạy thêm cái thứ hai. Nếu nó là phiên bản khác thì nó chạy lại trước, để dùng file mới. Kèm bất kỳ tuỳ chọn nào để chạy ứng dụng, ví dụ `--port`, thì một ứng dụng mới được chạy.
 
-Đường link có mã truy cập, mỗi lần chạy là một mã mới. Đừng gửi link này cho người khác.
+Đường link có mã truy cập, mỗi lần bạn mở ứng dụng là một mã mới. Đừng gửi link này cho người khác.
 
 | Tuỳ chọn | Tác dụng |
 | --- | --- |
 | `quit` | Tắt ứng dụng đang chạy |
+| `restart` | Chạy lại ứng dụng đang chạy để dùng phiên bản mới. Giữ nguyên tuỳ chọn, port và đường link |
 | `--port 8000` | Dùng port này. Không đặt thì dùng 7432, nếu 7432 đang bận thì dùng một port trống |
 | `--no-open` | Không mở trình duyệt, chỉ in đường link |
 | `--listen 0.0.0.0` | Cho [máy khác](#dùng-từ-máy-khác) mở ứng dụng. Không đặt thì dùng 127.0.0.1 |
@@ -284,7 +297,7 @@ sudo loginctl enable-linger "$USER"
 ```
 
 - Xem thông báo của ứng dụng: `journalctl --user -u adminer-instrument`
-- Sau khi nâng cấp: `systemctl --user restart adminer-instrument`
+- Sau khi nâng cấp: script cài đặt tự chạy lại dịch vụ. Nếu cài bằng tay thì chạy `systemctl --user restart adminer-instrument`. Lệnh này không chờ việc đang chạy, nên hãy chạy khi không có lần import hay truy vấn dài nào.
 - Trước khi gỡ cài đặt: `systemctl --user disable --now adminer-instrument`, rồi xoá file dịch vụ và file mật khẩu.
 
 ### Sau reverse proxy
