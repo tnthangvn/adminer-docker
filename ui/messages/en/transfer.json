@@ -115,7 +115,7 @@
     "largeObjects": "Large objects",
     "included": "Included",
     "partial": "Only the start of this file was read, so it may hold more.",
-    "target": "This restores into the database {{name}}. The schemas come from the file, not from the page you are on.",
+    "target": "Goes into the database {{name}}, into the schemas in the file, not only the one that is open.",
     "ignored": "Owners, privileges and tablespaces in the file are not restored.",
     "replace": "Replace objects with the same name",
     "replaceHint": "Deletes them first, then creates them again from the file.",

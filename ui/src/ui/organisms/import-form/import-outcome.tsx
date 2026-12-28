@@ -51,7 +51,7 @@ export function ImportOutcome({ result, isUndone, commitsItself }: ImportOutcome
                   <HeaderCell className="w-20 text-right">{t("transfer.import.line")}</HeaderCell>
                 )}
                 <HeaderCell className="w-24 text-right max-tablet:hidden">{t("transfer.import.statement")}</HeaderCell>
-                <HeaderCell>{t("transfer.import.message")}</HeaderCell>
+                <HeaderCell className="whitespace-normal">{t("transfer.import.message")}</HeaderCell>
               </tr>
             </thead>
             <tbody>

@@ -115,7 +115,7 @@
     "largeObjects": "Large object",
     "included": "Có",
     "partial": "Mới đọc phần đầu của file nên có thể còn nữa.",
-    "target": "File này được khôi phục vào database {{name}}. Schema lấy theo file, không theo trang bạn đang mở.",
+    "target": "File được đưa vào database {{name}}, vào các schema có trong file, không chỉ schema đang mở.",
     "ignored": "Không khôi phục chủ sở hữu, quyền và tablespace có trong file.",
     "replace": "Xoá đối tượng trùng tên trước khi tạo",
     "replaceHint": "Xoá trước, rồi tạo lại từ file.",

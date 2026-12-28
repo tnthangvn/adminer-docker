@@ -335,7 +335,7 @@ Other versions may work, but have not been tried.
 | Access password | A session ends after 12 hours without use. What you were typing is then lost |
 | Export | The `.sql` file has no owners, privileges or definers. The top of the file lists what was left out. PostgreSQL data is written as `COPY`, not `INSERT` |
 | Export a `.dump` file | From PostgreSQL only: one or more tables, a schema or the whole database, restored by this app or by `pg_restore` 12 and newer. It has no owners, privileges, roles, tablespaces, user mappings, publications, subscriptions, custom languages and foreign data wrappers, database settings and rows of foreign tables. Large objects are only in an export of the whole database. The form lists what is left out before you start |
-| Import a `.dump` file | Files of `pg_dump -Fc` from PostgreSQL 9.0 to 18, into PostgreSQL. It restores into the open database, without owners, privileges, tablespaces and planner statistics. Not supported: `.tar` files and folders of `pg_dump` |
+| Import a `.dump` file | Files of `pg_dump -Fc`, into PostgreSQL. Tested with files from PostgreSQL 9.6, 10, 11, 12, 14, 16, 17 and 18. It restores into the open database, without owners, privileges, tablespaces and planner statistics. Not supported: `.tar` files and folders of `pg_dump` |
 | Results of the SQL page | At most 10,000 rows for each statement |
 | Files in a cell | At most 64 MB |
 | MySQL and MariaDB: undo | The server saves changes to the structure at once, such as `CREATE TABLE`. They stay, even when you run everything in one transaction and it fails. Tables without transactions, such as MyISAM and MEMORY, keep every change |

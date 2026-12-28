@@ -125,6 +125,8 @@ test("saves the whole schema as a file", async () => {
   expect(exported[0]?.body).toMatchObject({ scope: { schema: "public", everything: true }, format: "sql" });
   expect(click).toHaveBeenCalledOnce();
   expect(vi.mocked(URL.createObjectURL)).toHaveBeenCalledWith(expect.objectContaining({ size: 12 }));
+  await user.click(screen.getByRole("button", { name: "Chosen tables" }));
+  expect(screen.queryByText(/^Saved/)).toBeNull();
 });
 
 test.each([
@@ -222,6 +224,9 @@ test("sends an SQL file with its progress and lists what failed", async () => {
   );
   expect(await screen.findByText("Nothing was changed, because the import ran in one transaction.")).toBeTruthy();
   expect(screen.getByText("no box")).toBeTruthy();
+  await user.click(screen.getByRole("checkbox", { name: /In one transaction/ }));
+  expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+  expect(screen.queryByText("no box")).toBeNull();
 });
 
 test("sends a CSV file to one table, never to a view", async () => {

@@ -2,11 +2,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ArchiveContents, ImportNote } from "@/client/api/generated/model";
-import "@/client/i18n";
+import { changeLocale } from "@/client/i18n";
 import { ImportForm, type ImportFormProps } from "@/ui/organisms/import-form/import-form";
 
 function setup(props: Partial<ImportFormProps> = {}) {
-  const handlers = { onImport: vi.fn(), onCancel: vi.fn(), onChoose: vi.fn() };
+  const handlers = { onImport: vi.fn(), onCancel: vi.fn(), onChoose: vi.fn(), onEdit: vi.fn() };
   render(
     <ImportForm
       place="public"
@@ -55,6 +55,48 @@ describe("ImportForm", () => {
     await user.click(screen.getByRole("checkbox", { name: "Stop on error" }));
     await user.click(start());
     expect(onImport).toHaveBeenLastCalledWith(expect.objectContaining({ stopOnError: false, transaction: false }));
+  });
+
+  it.each([
+    ["en", "Import into", "Goes into the database shop"],
+    ["vi", "Import vào", "File được đưa vào database shop"],
+  ] as const)("names the database once a dump is chosen, in %s", async (locale, title, target) => {
+    await changeLocale(locale);
+    const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+    const input = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const { user } = setup({ archive: { state: "reading" } });
+    expect(heading()).toBe(`${title} public`);
+    await user.upload(input(), new File(["PGDMP"], "Yard.dump.gz"));
+    expect(heading()).toBe(`${title} shop`);
+    await user.upload(input(), new File(["select 1"], "yard.sql"));
+    expect(heading()).toBe(`${title} public`);
+    cleanup();
+
+    const read = setup({ archive: { state: "read", contents } });
+    await read.user.upload(input(), new File(["PGDMP"], "yard.sql"));
+    expect(heading()).toBe(`${title} shop`);
+    expect(screen.getByText(new RegExp(target))).toBeTruthy();
+    cleanup();
+
+    const text = setup({ archive: { state: "none" } });
+    await text.user.upload(input(), new File(["select 1"], "yard.dump"));
+    expect(heading()).toBe(`${title} public`);
+    expect(screen.queryByText(new RegExp(target))).toBeNull();
+    await changeLocale("en");
+  });
+
+  it("tells when a choice changes", async () => {
+    const { user, onEdit } = setup({ archive: { state: "read", contents } });
+    await user.upload(picker(), new File(["PGDMP"], "yard.dump"));
+    expect(onEdit).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("checkbox", { name: /In one transaction/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Stop on error" }));
+    await user.click(screen.getByRole("checkbox", { name: /Replace objects/ }));
+    expect(onEdit).toHaveBeenCalledTimes(3);
+    await user.upload(picker(), new File(["a"], "cargo.csv"));
+    await user.click(screen.getByRole("checkbox", { name: /first line/ }));
+    await user.click(screen.getByRole("button", { name: "Update them" }));
+    expect(onEdit).toHaveBeenCalledTimes(5);
   });
 
   it("needs a table for a CSV file and suggests the one with the same name", async () => {
@@ -146,7 +188,7 @@ describe("ImportForm", () => {
       .getAllByRole("definition")
       .map(({ textContent }) => textContent);
     expect(facts).toEqual(["Cửa hàng", "17.2", "Dec 28, 2026, 9:05 AM", "1,234", "parts, public", "Included"]);
-    expect(screen.getByText(/restores into the database shop\. The schemas come from the file/)).toBeTruthy();
+    expect(screen.getByText(/Goes into the database shop, into the schemas in the file/)).toBeTruthy();
     expect(screen.getByText(/Owners, privileges and tablespaces .* are not restored/)).toBeTruthy();
     expect(screen.queryByText(/Only the start/)).toBeNull();
   });

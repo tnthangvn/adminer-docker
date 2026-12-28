@@ -25,7 +25,7 @@ export function RowsExport({ address, kind, filters, total }: RowsExportProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [gzip, setGzip] = useState(false);
-  const { isPending, bytes, saved, error, start, cancel } = useExport(connectionId, database);
+  const { isPending, bytes, saved, error, start, cancel, reset } = useExport(connectionId, database);
   const formats = EXPORT_FORMATS.filter((option) => hasDataIn(option, kind));
   const amount = total && { count: total.count, value: formatNumber(total.count, locale) };
 
@@ -75,9 +75,19 @@ export function RowsExport({ address, kind, filters, total }: RowsExportProps) {
             label={t("transfer.export.format")}
             value={format}
             options={formats.map((value) => ({ value, label: value.toUpperCase() }))}
-            onChange={setFormat}
+            onChange={(value) => {
+              setFormat(value);
+              reset();
+            }}
           />
-          <CheckboxField label={t("transfer.export.gzip")} checked={gzip} onChange={setGzip} />
+          <CheckboxField
+            label={t("transfer.export.gzip")}
+            checked={gzip}
+            onChange={(value) => {
+              setGzip(value);
+              reset();
+            }}
+          />
         </fieldset>
         {bytes !== undefined ? (
           <TransferProgress label={t("transfer.export.running")} bytes={bytes} onCancel={cancel} />

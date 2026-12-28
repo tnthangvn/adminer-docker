@@ -16,3 +16,5 @@ export function tableNamedLike(fileName: string, tables: string[]): string {
   const base = fileName.replace(/\.[^.]+(?:\.gz)?$/i, "").toLowerCase();
   return tables.find((name) => name.toLowerCase() === base) ?? "";
 }
+
+export const isNamedLikeDump = (name: string) => /\.(dump|backup|pgdump)(\.gz)?$/i.test(name);

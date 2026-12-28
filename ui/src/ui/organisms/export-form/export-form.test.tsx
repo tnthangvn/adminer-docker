@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ExportScope } from "@/client/api/generated/model";
-import "@/client/i18n";
+import { changeLocale } from "@/client/i18n";
 import { ExportForm, type ExportFormProps } from "@/ui/organisms/export-form/export-form";
 import type { ExportTable } from "@/ui/organisms/export-form/export-request";
 
@@ -15,19 +15,22 @@ const TABLES: ExportTable[] = [
 function setup(props: Partial<ExportFormProps> = {}) {
   const onExport = vi.fn();
   const onCancel = vi.fn();
+  const onEdit = vi.fn();
   render(
     <ExportForm
       schema="public"
       place="public"
+      database="shop"
       hasSchemas
       tables={TABLES}
       status={{ state: "idle" }}
       onExport={onExport}
       onCancel={onCancel}
+      onEdit={onEdit}
       {...props}
     />,
   );
-  return { user: userEvent.setup(), onExport, onCancel };
+  return { user: userEvent.setup(), onExport, onCancel, onEdit };
 }
 
 const start = () => screen.getByRole<HTMLButtonElement>("button", { name: "Export" });
@@ -127,6 +130,24 @@ describe("ExportForm", () => {
     await user.click(screen.getByRole("button", { name: "Whole database" }));
     await user.click(screen.getByRole("button", { name: "SQL" }));
     expect(screen.getByRole("button", { name: "Whole schema" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["en", "Whole database", "Whole schema"],
+    ["vi", "Cả database", "Cả schema"],
+  ] as const)("names what is exported, in %s", async (locale, database, schema) => {
+    await changeLocale(locale);
+    const { user, onEdit } = setup({ dumpNotes: () => null });
+    const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+    expect(heading()).toBe("Export public");
+    await user.click(screen.getByRole("button", { name: "DUMP" }));
+    expect(heading()).toBe("Export shop");
+    await user.click(screen.getByRole("button", { name: schema }));
+    expect(heading()).toBe("Export public");
+    await user.click(screen.getByRole("button", { name: database }));
+    expect(heading()).toBe("Export shop");
+    expect(onEdit).toHaveBeenCalledTimes(3);
+    await changeLocale("en");
   });
 
   it("needs at least one table", async () => {

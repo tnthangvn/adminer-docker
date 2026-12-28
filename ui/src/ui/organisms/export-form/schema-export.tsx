@@ -25,7 +25,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
   const canDump = useGetConnection(connectionId).data?.capabilities?.dump === true;
   const place = usePlaceName(address);
   const databaseName = useDatabaseName(address);
-  const { bytes, saved, error, start, cancel } = useExport(connectionId, database);
+  const { bytes, saved, error, start, cancel, reset } = useExport(connectionId, database);
 
   if (tables.error) {
     return (
@@ -60,6 +60,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
     <ExportForm
       schema={schema}
       place={place}
+      database={databaseName}
       hasSchemas={hasSchemas}
       tables={tables.data}
       initialTables={state?.tables}
@@ -69,6 +70,7 @@ export function SchemaExport({ address }: { address: SchemaAddress }) {
       }
       onExport={(request) => start(request, datedExportFileName(request, databaseName, new Date()))}
       onCancel={cancel}
+      onEdit={reset}
     />
   );
 }

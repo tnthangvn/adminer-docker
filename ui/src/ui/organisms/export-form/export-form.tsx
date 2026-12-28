@@ -33,6 +33,7 @@ export type ExportStatus =
 export type ExportFormProps = {
   schema: string;
   place: string;
+  database: string;
   hasSchemas: boolean;
   tables: ExportTable[];
   initialTables?: string[];
@@ -40,11 +41,13 @@ export type ExportFormProps = {
   dumpNotes?: (scope: ExportScope) => ReactNode;
   onExport: (request: ExportRequest) => void;
   onCancel: () => void;
+  onEdit: () => void;
 };
 
 export function ExportForm({
   schema,
   place,
+  database,
   hasSchemas,
   tables,
   initialTables,
@@ -52,6 +55,7 @@ export function ExportForm({
   dumpNotes,
   onExport,
   onCancel,
+  onEdit,
 }: ExportFormProps) {
   const { t } = useTranslation();
   const { locale } = useLocale();
@@ -75,13 +79,17 @@ export function ExportForm({
   const zip = isZip(choice, count);
   const running = status.state === "running";
 
+  const change = (next: ExportChoice) => {
+    setChoice(next);
+    onEdit();
+  };
   const choose = (column: "structure" | "data", names: string[], isChosen: boolean) => {
     const next = new Set(choice[column]);
     for (const name of names) {
       if (isChosen) next.add(name);
       else next.delete(name);
     }
-    setChoice({ ...choice, [column]: next });
+    change({ ...choice, [column]: next });
   };
 
   return (
@@ -93,7 +101,9 @@ export function ExportForm({
       }}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <h1 className="text-lg font-semibold wrap-anywhere">{t("transfer.export.title", { name: place })}</h1>
+        <h1 className="text-lg font-semibold wrap-anywhere">
+          {t("transfer.export.title", { name: reach === "database" ? database : place })}
+        </h1>
         <fieldset disabled={running} className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
           <legend className="sr-only">{t("transfer.export.scope")}</legend>
           <div className={reaches.length > 2 ? "tablet:w-[440px]" : "tablet:w-[320px]"}>
@@ -108,7 +118,7 @@ export function ExportForm({
                     : `transfer.export.${value}`,
                 ),
               }))}
-              onChange={(value) => setChoice({ ...choice, reach: value })}
+              onChange={(value) => change({ ...choice, reach: value })}
             />
           </div>
           {reach !== "chosen" ? (
@@ -144,7 +154,7 @@ export function ExportForm({
                 value,
                 label: value.toUpperCase(),
               }))}
-              onChange={(value) => setChoice(withFormat(choice, value))}
+              onChange={(value) => change(withFormat(choice, value))}
             />
           </div>
           {zip && (
@@ -157,7 +167,7 @@ export function ExportForm({
             <CheckboxField
               label={t("transfer.export.gzip")}
               checked={choice.gzip}
-              onChange={(gzip) => setChoice({ ...choice, gzip })}
+              onChange={(gzip) => change({ ...choice, gzip })}
             />
           )}
           {format === "sql" && (
@@ -166,7 +176,7 @@ export function ExportForm({
                 label={t("transfer.export.dropExisting")}
                 hint={t("transfer.export.dropExistingHint")}
                 checked={choice.dropExisting}
-                onChange={(dropExisting) => setChoice({ ...choice, dropExisting })}
+                onChange={(dropExisting) => change({ ...choice, dropExisting })}
               />
               <p className="text-xs text-muted">
                 {t(hasSchemas ? "transfer.export.leftOut" : "transfer.export.leftOutDatabase")}

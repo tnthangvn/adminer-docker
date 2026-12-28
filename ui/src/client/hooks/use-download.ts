@@ -50,7 +50,7 @@ export function useDownload() {
     }
   };
 
-  const { mutate, isPending, error, data } = useMutation<SavedFile | null, DownloadError, Download>({
+  const { mutate, reset, isPending, error, data } = useMutation<SavedFile | null, DownloadError, Download>({
     mutationFn: save,
   });
 
@@ -60,6 +60,7 @@ export function useDownload() {
     saved: data ?? undefined,
     error,
     start: (download: Download) => !isPending && mutate(download),
+    reset,
     cancel: () => running.current?.abort(),
   };
 }

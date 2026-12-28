@@ -58,6 +58,7 @@ export function SchemaImport({ address }: { address: SchemaAddress }) {
       status={status}
       onImport={start}
       onCancel={cancel}
+      onEdit={reset}
       onChoose={(next) => {
         reset();
         setFile(next);
