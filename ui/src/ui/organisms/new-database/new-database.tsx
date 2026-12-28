@@ -105,7 +105,7 @@ export function NewDatabase({ connection, onCreated, onClose }: NewDatabaseProps
       {statement ? (
         <SqlBlock title={t("browse.databases.create.statement")} sql={statement} />
       ) : (
-        <p className="text-xs text-muted">{t("browse.databases.create.statementHint")}</p>
+        form.name === "" && <p className="text-xs text-muted">{t("browse.databases.create.statementHint")}</p>
       )}
     </ConfirmDialog>
   );

@@ -16,7 +16,7 @@ export function CreatedDatabase({ name, path, onClose }: CreatedDatabaseProps) {
       <p role="status" className="min-w-0 flex-1 basis-40 wrap-anywhere whitespace-pre-wrap text-ok">
         {t("browse.databases.create.done", { name })}
       </p>
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 items-center justify-between gap-1 max-tablet:w-full">
         <Link ref={linkRef} to={path} className={buttonLook("primary", "min-w-0 max-w-[260px] px-4")}>
           <span className="truncate whitespace-pre">{t("browse.databases.create.open", { name })}</span>
         </Link>

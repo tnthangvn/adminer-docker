@@ -159,6 +159,7 @@ test("checks the name while it is typed", async () => {
   await user.type(nameField(), "hidden");
   expect((await dialog.findByRole("alert")).textContent).toBe("There is already a database with this name.");
   expect(nameField().getAttribute("aria-invalid")).toBe("true");
+  expect(dialog.queryByText("Enter a name to see the statement.")).toBeNull();
   await user.clear(nameField());
   await user.paste("đ".repeat(32));
   expect(dialog.getByRole("alert").textContent).toBe("This name is too long: 64 bytes, at most 63.");
