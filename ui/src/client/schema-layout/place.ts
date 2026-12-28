@@ -1,5 +1,5 @@
 import { type TableGroup, UNLINKED_GROUP } from "@/client/schema-layout/groups";
-import type { SchemaModel, TableNode } from "@/client/schema-layout/model";
+import type { SchemaColumn, SchemaModel, TableNode } from "@/client/schema-layout/model";
 
 export const ROW_HEIGHT = 20;
 export const HEAD_HEIGHT = 36;
@@ -9,7 +9,7 @@ export const GROUP_PADDING = 26;
 export const CARD_GAP = 40;
 export const GUTTER = 96;
 
-const BAND = 80;
+export const BAND = 80;
 const GROUP_BOTTOM = 30;
 const MIN_ROWS = 3;
 const STAGGER = 5;
@@ -29,18 +29,39 @@ export type PlacedGroup = {
 export type Placement = {
   cardWidth: number;
   groupGap: number;
+  gutterRoom?: number[];
   columns: number;
   cards: PlacedCard[];
   groups: PlacedGroup[];
 };
 
-type Box = { group: TableGroup; columns: number; height: number; cards: { name: string; column: number; y: number }[] };
-type Spot = { box: Box; column: number; y: number };
+export type RowsOf = (table: TableNode) => SchemaColumn[];
+
+type Stack = {
+  group: TableGroup;
+  columns: number;
+  height: number;
+  cards: { name: string; column: number; y: number }[];
+};
+type Spot = { box: Stack; column: number; y: number };
 
 export function shownColumns(table: TableNode, allColumns: boolean) {
   if (allColumns) return table.columns;
-  const keyColumns = new Set(table.foreignKeys.flatMap((key) => key.columns));
+  const keyColumns = new Set([
+    ...table.foreignKeys.flatMap((key) => key.columns),
+    ...table.incoming.flatMap((link) => link.key.referencedColumns),
+  ]);
   return table.columns.filter((column) => column.primaryKey || keyColumns.has(column.name));
+}
+
+export function cardHeights(model: SchemaModel, rowsOf: RowsOf): Map<string, number> {
+  return new Map(
+    [...model.tables.values()].map((table) => {
+      const rows = rowsOf(table).length;
+      const more = rows < table.columns.length ? 1 : 0;
+      return [table.name, HEAD_HEIGHT + ROWS_PADDING * 2 + ROW_HEIGHT * Math.max(MIN_ROWS, rows + more)];
+    }),
+  );
 }
 
 export function placeGroups(
@@ -50,12 +71,7 @@ export function placeGroups(
 ): Placement {
   const cardWidth = allColumns ? 300 : 256;
   const pitch = cardWidth + GUTTER;
-  const heights = new Map<string, number>();
-  for (const table of model.tables.values()) {
-    const rows = shownColumns(table, allColumns).length;
-    const more = !allColumns && rows < table.columns.length ? 1 : 0;
-    heights.set(table.name, HEAD_HEIGHT + ROWS_PADDING * 2 + ROW_HEIGHT * Math.max(MIN_ROWS, rows + more));
-  }
+  const heights = cardHeights(model, (table) => shownColumns(table, allColumns));
 
   const linked = groups.filter((group) => group.key !== UNLINKED_GROUP);
   const unlinked = groups.find((group) => group.key === UNLINKED_GROUP);
@@ -109,7 +125,7 @@ function columnsFor(group: TableGroup, heights: Map<string, number>, ratio: numb
   return Math.min(group.tables.length, Math.max(2, Math.round(Math.sqrt((total * ratio) / pitch))));
 }
 
-function stack(group: TableGroup, columns: number, heights: Map<string, number>): Box {
+export function stack(group: TableGroup, columns: number, heights: Map<string, number>): Stack {
   const bottoms = Array<number>(columns).fill(0);
   const cards = group.tables.map((name) => {
     const y = Math.min(...bottoms);
@@ -133,7 +149,7 @@ function countTies(model: SchemaModel, groups: TableGroup[]): Map<string, Map<st
   return ties;
 }
 
-function pack(boxes: Box[], columns: number, ties: Map<string, Map<string, number>>, groupGap: number): Spot[] {
+function pack(boxes: Stack[], columns: number, ties: Map<string, Map<string, number>>, groupGap: number): Spot[] {
   const skyline = Array<number>(columns).fill(0);
   const pitch = 300;
   const spots = new Map<string, Spot>();

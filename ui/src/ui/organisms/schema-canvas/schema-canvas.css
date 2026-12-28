@@ -1,18 +1,48 @@
-.schema-canvas {
+:root {
+  --line-1: #ce505b;
+  --line-2: #0850ab;
+  --line-3: #648420;
+  --line-4: #b54fbf;
+  --line-5: #008a80;
+  --line-6: #7e37ed;
+  --line-7: #695f01;
+  --line-8: #007093;
+  --line-9: #821865;
+  --line-10: #045d35;
+  --line-11: #954c5d;
+  --line-12: #4801cd;
+}
+
+.dark {
+  --line-1: #fd4a3a;
+  --line-2: #3086c9;
+  --line-3: #90c88f;
+  --line-4: #db40ad;
+  --line-5: #50efea;
+  --line-6: #af4dfd;
+  --line-7: #d4e11f;
+  --line-8: #4eb4cc;
+  --line-9: #f39bfb;
+  --line-10: #718b46;
+  --line-11: #d1818b;
+  --line-12: #8d8cfb;
+}
+
+:root {
   --tint-light: 0.56;
   --tint-fill: 10%;
   --tint-head: 14%;
   --tint-line: 38%;
-  --flow: #ffdca6;
+  --calm: 62%;
   --shadow: rgb(29 37 47 / 0.22);
 }
 
-.dark .schema-canvas {
+.dark {
   --tint-light: 0.74;
   --tint-fill: 15%;
   --tint-head: 20%;
   --tint-line: 34%;
-  --flow: #ffe0a8;
+  --calm: 52%;
   --shadow: rgb(0 0 0 / 0.5);
 }
 
@@ -27,6 +57,10 @@
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+
+.schema-stage[data-line] {
+  cursor: pointer;
 }
 
 .schema-stage[data-dragging] {
@@ -73,6 +107,14 @@
 
 .schema-group-name[data-unlinked] {
   max-width: none;
+}
+
+.schema-group-name[data-still] {
+  cursor: inherit;
+}
+
+.schema-group-name[data-still]:hover {
+  color: inherit;
 }
 
 .schema-group-name span {
@@ -145,6 +187,18 @@
   border-color: var(--tint);
 }
 
+.schema-card[data-lit] {
+  border-color: var(--tint);
+}
+
+.schema-stage[data-dimming="all"] .schema-card {
+  opacity: 0.22;
+}
+
+.schema-stage[data-dimming="all"] .schema-card:is([data-lit], [data-emphasis="selected"]) {
+  opacity: 1;
+}
+
 .schema-card:hover {
   border-color: var(--tint);
   box-shadow: 0 0 0 calc(2px / var(--k)) color-mix(in srgb, var(--tint) 35%, transparent);
@@ -182,42 +236,79 @@
   background: color-mix(in srgb, var(--tint) var(--tint-head), var(--panel));
 }
 
+.schema-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  padding: 0 12px;
+}
+
+.schema-row[data-lit] {
+  background: color-mix(in srgb, var(--line, var(--muted)) 13%, transparent);
+}
+
+.schema-marks {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.schema-mark {
+  width: 4px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.schema-swatch {
+  display: block;
+  flex-shrink: 0;
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.schema-swatch-line {
+  stroke: var(--line);
+  stroke-width: 2px;
+}
+
 .schema-wire {
   fill: none;
-  stroke: var(--wire);
-  stroke-opacity: 0.85;
+  stroke: color-mix(in oklab, var(--line, var(--wire)) var(--calm), var(--wire));
+  stroke-opacity: 0.8;
   stroke-width: calc(1px / var(--k));
 }
 
-.schema-wire[data-join] {
-  stroke: var(--link);
+.schema-trunk {
+  stroke: var(--wire);
 }
 
-.schema-wires[data-dim] .schema-wire {
-  stroke-opacity: 0.12;
+.schema-wires[data-dim] .schema-wire,
+.schema-stage[data-dimming] .schema-wire {
+  stroke: var(--wire);
+  stroke-opacity: 0.16;
 }
 
 .schema-lit {
   fill: none;
-  stroke: var(--amber);
-  stroke-width: calc(2px / var(--k));
-}
-
-.schema-lit[data-join] {
-  stroke: var(--link);
+  stroke: var(--line);
+  stroke-width: min(calc(2.4px / var(--k)), calc(var(--room) * 0.5px));
 }
 
 .schema-flow {
   fill: none;
-  stroke: var(--flow);
-  stroke-width: calc(1.3px / var(--k));
+  stroke: color-mix(in srgb, var(--line) 35%, white);
+  stroke-width: min(calc(1.2px / var(--k)), calc(var(--room) * 0.3px));
   stroke-linecap: round;
   stroke-dasharray: calc(5px / var(--k)) calc(19px / var(--k));
   animation: schema-flow 1s linear infinite;
 }
 
 .schema-end-label {
-  fill: var(--here);
+  fill: var(--line, var(--muted));
   stroke: var(--ink);
   stroke-width: 4px;
   paint-order: stroke;
@@ -234,15 +325,13 @@
   }
 
   .schema-wire {
-    transition: stroke-opacity 0.18s;
+    transition:
+      stroke 0.18s,
+      stroke-opacity 0.18s;
   }
 
-  .schema-draw {
-    animation: schema-draw 0.7s cubic-bezier(0.3, 0.7, 0.3, 1) backwards;
-  }
-
-  .schema-appear {
-    animation: schema-appear 0.2s backwards;
+  .schema-wires {
+    animation: schema-appear 0.3s backwards;
   }
 }
 
@@ -255,18 +344,6 @@
 @keyframes schema-flow {
   to {
     stroke-dashoffset: calc(-24px / var(--k));
-  }
-}
-
-@keyframes schema-draw {
-  from {
-    stroke-dasharray: 1 1;
-    stroke-dashoffset: 1;
-  }
-
-  to {
-    stroke-dasharray: 1 1;
-    stroke-dashoffset: 0;
   }
 }
 

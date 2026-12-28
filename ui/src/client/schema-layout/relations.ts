@@ -1,4 +1,4 @@
-import { compareNames, type SchemaModel } from "@/client/schema-layout/model";
+import { compareNames, type SchemaLink, type SchemaModel } from "@/client/schema-layout/model";
 
 export type Relation = { id: string; table: string; kind: "1-1" | "1-n" | "n-1" | "n-n"; via: string };
 export type OutsideRelation = { id: string; schema: string; table: string; via: string };
@@ -46,14 +46,26 @@ export function describeRelations(model: SchemaModel, name: string): TableRelati
   };
 }
 
-export function relatedTables(model: SchemaModel, names: (string | null)[]): Set<string> {
-  const related = new Set<string>();
-  for (const name of names) {
-    const table = name === null ? undefined : model.tables.get(name);
-    if (!table) continue;
-    related.add(table.name);
-    for (const link of table.outgoing) related.add(link.to);
-    for (const link of table.incoming) related.add(link.from);
-  }
-  return related;
+export type LinkDescription = {
+  kind: "1-1" | "n-1";
+  joins: [string, string] | null;
+  pairs: { from: string; to: string }[];
+  optional: string[];
+};
+
+export function describeLink(model: SchemaModel, link: SchemaLink): LinkDescription {
+  const table = model.tables.get(link.from)!;
+  const nullable = new Set(table.columns.filter((column) => column.nullable).map((column) => column.name));
+  return {
+    kind: link.unique ? "1-1" : "n-1",
+    joins: link.viaJoinTable ? table.joins : null,
+    pairs: link.columns.map((from, i) => ({ from, to: link.key.referencedColumns[i] ?? "" })),
+    optional: link.columns.filter((column) => nullable.has(column)),
+  };
+}
+
+export function linkLabel({ from, to, columns, key }: SchemaLink): string {
+  const end = (table: string, names: string[]) =>
+    names.length > 1 ? `${table}.(${names.join(", ")})` : [table, ...names].join(".");
+  return `${end(from, columns)} → ${end(to, key.referencedColumns)}`;
 }
