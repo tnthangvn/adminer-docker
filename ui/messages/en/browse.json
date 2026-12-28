@@ -1,6 +1,7 @@
 {
   "location": "Current location",
   "menu": "Database",
+  "chooseConnection": "Choose another connection",
   "changeDatabase": "Change database, now {{name}}",
   "changeSchema": "Change schema, now {{name}}",
   "databases": {

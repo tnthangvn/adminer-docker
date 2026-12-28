@@ -1,5 +1,7 @@
+import { ArrowLeftRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { useListDatabases, useListSchemas } from "@/client/api/generated/browse/browse";
 import { useGetConnection } from "@/client/api/generated/connection/connection";
 import { System } from "@/client/api/generated/model";
@@ -36,20 +38,29 @@ export function LocationBar({ connectionId, server, database, schema, isRedis }:
     query: { enabled: schemasOpen && database !== undefined },
   });
 
+  const isServerHidden = !isFile && database !== undefined;
+  const place = isFile ? fileNameOf(connection.server) : server;
+  const chooseConnection = t("browse.chooseConnection");
+
   return (
     <div
       role="group"
       aria-label={t("browse.location")}
       className="flex min-w-0 flex-1 items-center gap-1.5 font-mono text-[13px] text-muted tablet:gap-2 desktop:flex-initial desktop:text-xs"
     >
-      <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" />
-      {isFile ? (
-        <span title={connection.server} className="truncate text-fg">
-          {fileNameOf(connection.server)}
-        </span>
-      ) : (
-        <span className={cn("truncate", database && "max-desktop:hidden")}>{server}</span>
-      )}
+      <Link
+        to="/"
+        aria-label={place ? `${chooseConnection}: ${place}` : chooseConnection}
+        title={isFile ? `${chooseConnection}\n${connection.server}` : chooseConnection}
+        className={cn(
+          "flex h-11 min-w-0 items-center gap-1.5 rounded-[5px] hover:text-here desktop:h-[30px]",
+          isServerHidden && "max-desktop:min-w-8 max-desktop:shrink-0 max-desktop:justify-center",
+        )}
+      >
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" />
+        <span className={cn("truncate", isFile && "text-fg", isServerHidden && "max-desktop:hidden")}>{place}</span>
+        <ArrowLeftRight aria-hidden className="size-3 shrink-0 text-muted" />
+      </Link>
       {database && connection && !isFile && (
         <>
           <span aria-hidden className="max-desktop:hidden">

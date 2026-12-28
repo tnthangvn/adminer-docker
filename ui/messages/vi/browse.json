@@ -1,6 +1,7 @@
 {
   "location": "Vị trí hiện tại",
   "menu": "Database",
+  "chooseConnection": "Chọn kết nối khác",
   "changeDatabase": "Đổi database, đang mở {{name}}",
   "changeSchema": "Đổi schema, đang mở {{name}}",
   "databases": {

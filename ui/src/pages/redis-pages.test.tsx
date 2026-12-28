@@ -616,6 +616,7 @@ test("asks before what was typed is lost", async () => {
     () => click("New key"),
     () => userEvent.click(screen.getByRole("link", { name: "Command" })),
     () => userEvent.click(screen.getByRole("link", { name: "All databases" })),
+    () => userEvent.click(screen.getByRole("link", { name: /^Choose another connection/ })),
   ];
   for (const leave of leaving) {
     await leave();

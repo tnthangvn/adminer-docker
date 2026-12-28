@@ -566,6 +566,7 @@ test.each([
   ["another table", () => user.click(screen.getByRole("link", { name: "events" })), "/c/k1/shop/public/events"],
   ["another screen", () => user.click(screen.getAllByRole("link", { name: "Tables" })[0]!), "/c/k1/shop/public"],
   ["the structure", () => user.click(screen.getByRole("link", { name: "Structure" })), `${PAGE}/structure`],
+  ["another connection", () => user.click(screen.getByRole("link", { name: /^Choose another connection/ })), "/"],
   ["Back", async () => history.back(), PAGE],
   ["another order", () => press("due"), `${PAGE}?sort=asc:due`],
 ])("asks before unsaved changes are lost to %s", async (_, leave, path) => {
