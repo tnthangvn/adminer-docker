@@ -27,7 +27,7 @@ pub fn start(program: &Path, arguments: &[OsString]) -> io::Result<()> {
 
 #[cfg(windows)]
 pub mod windows {
-    use std::{ffi::c_void, io, os::windows::io::AsRawHandle, ptr};
+    use std::{ffi::c_void, io, os::windows::io::AsRawHandle};
 
     const HANDLE_FLAG_INHERIT: u32 = 1;
 
@@ -39,7 +39,7 @@ pub mod windows {
 
     pub fn keep_output_to_this_process() {
         for handle in [io::stdout().as_raw_handle(), io::stderr().as_raw_handle()] {
-            if handle != ptr::null_mut() {
+            if !handle.is_null() {
                 // SAFETY: the handle belongs to this process and stays open while it runs.
                 unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
             }
@@ -48,6 +48,6 @@ pub mod windows {
 
     pub fn has_console() -> bool {
         // SAFETY: the function takes nothing and only reads the state of this process.
-        unsafe { GetConsoleWindow() != ptr::null_mut() }
+        unsafe { !GetConsoleWindow().is_null() }
     }
 }
