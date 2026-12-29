@@ -1,0 +1,36 @@
+services:
+  minio:
+    container_name: minio
+    image: minio/minio
+    restart: always
+    ports:
+      - ${MINIO_PORT}:9000
+      - 9001:9001
+    volumes:
+      - ${MINIO_DATA}:/data:rw
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_REGION_NAME: ${MINIO_REGION_NAME}
+    command: server /data --console-address :9001
+
+  mailpit:
+    container_name: mailpit
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:1025:1025
+      - 127.0.0.1:8025:8025
+    volumes:
+      - mailpit_data:/data
+    environment:
+      MP_UI_AUTH: ${MP_UI_AUTH:?MP_UI_AUTH=user:password is missing in .env}
+      MP_WEBROOT: /mailpit
+      MP_DATABASE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "1000"
+
+volumes:
+  mailpit_data:
+    name: mailpit_data
